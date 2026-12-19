@@ -13,9 +13,18 @@ static class MountedEffects
 
 	public static GameObject Prefab( string name, string mountName ) => Exists( name, mountName ) ? GameObject.GetPrefab( ParticlePath( name, mountName ) ) : null;
 
-	public static GameObject Attach( string name, GameObject parent, string mountName, Transform? transform = null )
+	/// <summary>The system to play now: its replacement while as many of it are playing as it allows.</summary>
+	static GameObject Affordable( string name, string mountName )
 	{
 		var prefab = Prefab( name, mountName );
+		if ( !prefab.IsValid() || prefab.GetComponent<SourceParticleLimit>( true ) is not { } limit || Game.ActiveScene is not { } scene ) return prefab;
+		return scene.GetAllComponents<SourceParticleLimit>().Count( playing => playing.System == limit.System ) >= limit.Count
+			? Prefab( limit.Replacement, mountName ) ?? prefab : prefab;
+	}
+
+	public static GameObject Attach( string name, GameObject parent, string mountName, Transform? transform = null )
+	{
+		var prefab = Affordable( name, mountName );
 		if ( !prefab.IsValid() || !parent.IsValid() ) return null;
 		var effect = prefab.Clone( new CloneConfig { Parent = parent, Transform = transform ?? Transform.Zero, StartEnabled = false } );
 		effect.NetworkMode = NetworkMode.Never;
@@ -28,7 +37,7 @@ static class MountedEffects
 
 	public static GameObject Spawn( string name, Transform transform, string mountName, Vector3? endPoint = null )
 	{
-		var prefab = Prefab( name, mountName );
+		var prefab = Affordable( name, mountName );
 		if ( !prefab.IsValid() ) return null;
 		var effect = prefab.Clone( new CloneConfig { Transform = transform, StartEnabled = false } );
 		effect.NetworkMode = NetworkMode.Never;

@@ -80,10 +80,11 @@ internal sealed partial class MdlFile
 	/// Only the sequence tables are read here; each clip decodes its frames when asked for them.
 	/// Root motion is not applied.
 	/// <paramref name="shared"/> holds included animation models already read for another model of the same mount.
+	/// <paramref name="fadesLayers"/> reads the layers that a pose parameter fades in (<see cref="SourceModelSequenceData.LayerRamp.IsFadedIn"/>).
 	/// </summary>
 	internal ImportedAnimations ReadAnimations( Stream stream, string filename, Func<string, Stream> open,
-		Dictionary<string, WeakReference<AnimationFile>> shared = null )
-		=> new AnimationImporter( this, ReadFile( stream ), filename, open, shared ).Import();
+		Dictionary<string, WeakReference<AnimationFile>> shared = null, bool fadesLayers = false )
+		=> new AnimationImporter( this, ReadFile( stream ), filename, open, shared, fadesLayers ).Import();
 
 	internal static bool IsDataError( Exception e ) => e is IOException or InvalidDataException or NotSupportedException
 		or ArgumentException or IndexOutOfRangeException or ArithmeticException;
@@ -345,11 +346,13 @@ internal sealed partial class MdlFile
 		private readonly MdlFile master;
 		private readonly Transform[] bind;
 		private readonly Dictionary<string, WeakReference<AnimationFile>> shared;
+		private readonly bool fadesLayers;
 		private readonly List<AnimationSource> sources = [];
 		private readonly HashSet<string> visited = new( StringComparer.OrdinalIgnoreCase );
 		// The virtual model's sequence table: the first definition of a name wins.
 		private readonly List<(AnimationSource Source, int Index, string Name)> sequences = [];
 		private readonly Dictionary<string, int> sequenceSlots = new( StringComparer.OrdinalIgnoreCase );
+		private readonly Dictionary<string, (AnimationSource Source, int Index, (int X, int Y) Cell, Dictionary<string, float> Parameters)> blendCells = new( StringComparer.OrdinalIgnoreCase );
 		private readonly Dictionary<string, (float Start, float End, float Loop)> poseParameters = new( StringComparer.OrdinalIgnoreCase );
 		// Animations decoded for the clip being baked, the only state a bake changes: per thread, so a model's clips bake side by side.
 		[ThreadStatic] private static Dictionary<(AnimationSource, int), AnimationFrames> bakeFrames;
@@ -380,10 +383,11 @@ internal sealed partial class MdlFile
 			public Span<(IkRuleData Rule, int FrameCount, float Weight)> IkRules => ikRules ??= new (IkRuleData, int, float)[BlendCorners];
 		}
 
-		public AnimationImporter( MdlFile master, byte[] data, string path, Func<string, Stream> open, Dictionary<string, WeakReference<AnimationFile>> shared )
+		public AnimationImporter( MdlFile master, byte[] data, string path, Func<string, Stream> open, Dictionary<string, WeakReference<AnimationFile>> shared, bool fadesLayers )
 		{
 			this.master = master;
 			this.shared = shared;
+			this.fadesLayers = fadesLayers;
 			bind = master.Bones.Select( bone => new Transform( bone.Position, bone.Quaternion.Normal ) ).ToArray();
 			visited.Add( path );
 			Load( new AnimationFile( master, data, path, open ), open );
@@ -582,7 +586,11 @@ internal sealed partial class MdlFile
 					metadata.Delta = false;
 					metadata.PoseBlend = ramp;
 				}
-				var deltaLayers = DeltaLayers( source, index );
+				var faded = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+				var covered = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+				var deltaLayers = DeltaLayers( source, index, faded: faded, covered: covered );
+				if ( faded.Count > 0 ) metadata.LayerParameters = faded;
+				if ( covered.Count > 0 ) metadata.CoveredLayers = covered;
 				liveLayers = delta ? [] : deltaLayers.Where( layer => IsBlendGrid( layer.Source, layer.Index )
 					&& (layer.Source.Sequences[layer.Index].Flags & SequencePost) != 0 ).ToHashSet();
 				// A timed aim layer can occupy the parent's grid. Each cell then carries its authored
@@ -684,6 +692,11 @@ internal sealed partial class MdlFile
 				axes.Add( Axis( grid.Source, grid.Index, 1 ) );
 			if ( axes.Contains( null ) )
 				return;
+			if ( height == 1 )
+			{
+				axes[0] = WithFade( source, index, axes[0] );
+				width = axes[0].Positions.Length;
+			}
 
 			var single = true;
 
@@ -698,7 +711,7 @@ internal sealed partial class MdlFile
 			{
 				var x = cell % width;
 				var y = cell / width;
-				(int X, int Y) baseCell = grid == (source, index) ? (x, y) : (0, 0);
+				(int X, int Y) baseCell = grid == (source, index) ? (Math.Min( x, shape.GroupSize - 1 ), y) : (0, 0);
 				(movement[cell], speeds[cell]) = GroundMotion( source, index, baseCell );
 				var animation = source.Animation( index, baseCell.X, baseCell.Y );
 				if ( sameAnimation is not null && sameAnimation.TryGetValue( animation, out var existing ) )
@@ -720,6 +733,7 @@ internal sealed partial class MdlFile
 					AddUnlayeredClip( clip, rate, (sequence.Flags & SequenceLooping) != 0, frameCount,
 						() => Bake( source, index, frameCount, baseCell, parameters, masked, omit: liveLayers ) );
 				clips[cell] = clip;
+				blendCells[clip] = (source, index, baseCell, parameters);
 				sameAnimation?.Add( animation, clip );
 			}
 
@@ -836,21 +850,57 @@ internal sealed partial class MdlFile
 		}
 
 		// The delta sequences a sequence layers on itself, directly or through its non-delta layers.
-		private List<(AnimationSource Source, int Index)> DeltaLayers( AnimationSource source, int index, int depth = 0, List<(AnimationSource Source, int Index)> layers = null )
+		private List<(AnimationSource Source, int Index)> DeltaLayers( AnimationSource source, int index, int depth = 0, List<(AnimationSource Source, int Index)> layers = null,
+			Dictionary<string, string> faded = null, string parameter = null, Dictionary<string, string> covered = null )
 		{
 			layers ??= [];
 			var sequence = source.Sequences[index];
 			for ( var i = 0; i < sequence.NumAutoLayers && i < 64 && depth <= 8; i++ )
 			{
-				int layer = BinaryPrimitives.ReadInt16LittleEndian( source.SequenceData( index, sequence.AutoLayerIndex + i * 24L, 24 ) );
+				var entry = source.SequenceData( index, sequence.AutoLayerIndex + i * 24L, 24 );
+				int layer = BinaryPrimitives.ReadInt16LittleEndian( entry );
 				if ( (uint)layer >= source.Sequences.Length || Defined( source, layer ) is not { } child )
 					continue;
+				var fade = FadeParameter( source, entry ) ?? parameter;
 				if ( (child.Source.Sequences[child.Index].Flags & SequenceDelta) == 0 )
-					DeltaLayers( child.Source, child.Index, depth + 1, layers );
+				{
+					// Layers build up in order, so a whole pose faded in here replaces the ones before it.
+					if ( fade is not null && parameter is null && covered is not null )
+						foreach ( var before in layers )
+							if ( before.Source.SequenceName( before.Index ) is { Length: > 0 } name ) covered[name] = fade;
+					DeltaLayers( child.Source, child.Index, depth + 1, layers, faded, fade );
+				}
 				else if ( !layers.Contains( child ) )
+				{
 					layers.Add( child );
+					if ( fade is not null && faded is not null && child.Source.SequenceName( child.Index ) is { Length: > 0 } name ) faded[name] = fade;
+				}
 			}
 			return layers;
+		}
+
+		// The pose parameter that fades a layer in, when one does.
+		private string FadeParameter( AnimationSource source, ReadOnlySpan<byte> layer )
+		{
+			var flags = BinaryPrimitives.ReadInt32LittleEndian( layer[4..] );
+			int parameter = BinaryPrimitives.ReadInt16LittleEndian( layer[2..] );
+			return fadesLayers && (flags & LayerPose) != 0 && (uint)parameter < source.PoseParameters.Length && ReadRamp( layer, flags ).IsFadedIn
+				? source.PoseParameters[parameter].Name : null;
+		}
+
+		// A layer can go on fading in past the last column of the grid it is played over: MCV's viewmodels blend to
+		// halfway up by grid and the rest of the way by layer. The grid then needs a column for the end of the fade.
+		private SourceModelSequenceData.BlendAxis WithFade( AnimationSource source, int index, SourceModelSequenceData.BlendAxis axis )
+		{
+			var sequence = source.Sequences[index];
+			for ( var i = 0; i < sequence.NumAutoLayers && i < 64; i++ )
+			{
+				var layer = source.SequenceData( index, sequence.AutoLayerIndex + i * 24L, 24 );
+				var tail = BinaryPrimitives.ReadSingleLittleEndian( layer[16..] );
+				if ( FadeParameter( source, layer ) != axis.Parameter || tail <= axis.Positions[^1] || tail > axis.Max || axis.Positions[0] >= axis.Positions[^1] ) continue;
+				return new() { Parameter = axis.Parameter, Min = axis.Min, Max = axis.Max, Loop = axis.Loop, Positions = [.. axis.Positions, tail] };
+			}
+			return axis;
 		}
 
 		// A layer names a sequence of its own model, where a $declaresequence placeholder stands for the
@@ -1036,9 +1086,22 @@ internal sealed partial class MdlFile
 		// Evaluate the same sequence stack as the source character before changing skeletons.
 		private BakedClip BakeStack( string[] layers, Dictionary<string, float> parameters, int frames )
 		{
-			var stack = layers.Select( name => sequences[sequenceSlots[name]] ).ToArray();
-			var last = stack[^1];
-			try { return Bake( last.Source, last.Index, frames, null, parameters, underlying: stack[..^1] ); }
+			// The last layer may be one cell of a blend grid: its pose parameters hold for what is under it too.
+			(int X, int Y)? cell = null;
+			(AnimationSource Source, int Index) last;
+			if ( blendCells.TryGetValue( layers[^1], out var blend ) )
+			{
+				last = (blend.Source, blend.Index);
+				cell = blend.Cell;
+				parameters = new( blend.Parameters.Concat( parameters.Where( p => !blend.Parameters.ContainsKey( p.Key ) ) ), StringComparer.OrdinalIgnoreCase );
+			}
+			else
+			{
+				var (source, index, _) = sequences[sequenceSlots[layers[^1]]];
+				last = (source, index);
+			}
+			var stack = layers[..^1].Select( name => sequences[sequenceSlots[name]] ).ToArray();
+			try { return Bake( last.Source, last.Index, frames, cell, parameters, underlying: stack ); }
 			finally { bakeFrames?.Clear(); }
 		}
 
@@ -1196,6 +1259,8 @@ internal sealed partial class MdlFile
 					if ( !driven )
 						layerCycle = (position - blend.Start) / (blend.End - blend.Start);
 				}
+				else if ( fadesLayers && (flags & LayerPose) != 0 && blend.IsFadedIn )
+					layerWeight = weight * blend.FadeIn( ParameterValue( source, BinaryPrimitives.ReadInt16LittleEndian( layer[2..] ), parameters ) );
 				int child = BinaryPrimitives.ReadInt16LittleEndian( layer );
 				if ( Defined( source, child ) is not { } resolved || omit?.Contains( resolved ) == true )
 					continue;

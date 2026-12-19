@@ -62,6 +62,7 @@ partial class MapLoader
 			"func_dustmotes" => new DustMotesEntityLoader(),
 			"env_soundscape" => new SoundscapeEntityLoader(),
 			var pickup when mount?.MapPickup( pickup ) is { } definition => new UsablePickupLoader( definition.Model, definition.Configure ),
+			var prop when mount?.IsMapProp( prop ) == true => new ModelEntityLoader(),
 			var spawn when (mount?.PlayerStarts ?? SourceGameMount.CommonPlayerStarts).Contains( spawn ) => new SpawnEntityLoader(),
 			_ => null
 		};
@@ -83,8 +84,18 @@ partial class MapLoader
 	internal static Angles ReadEntityAngles( MapEntity entity ) =>
 		FindEntityLoader( entity.Get( "classname", "" ) )?.ReadAngles( entity ) ?? entity.Angles;
 
+	/// <summary>The names of the entities that a point_template takes out of the map as it starts.</summary>
+	private static HashSet<string> TemplateNames( BspFile bsp )
+	{
+		const int keepOriginals = 1;
+		return bsp.Entities.Where( e => e.Get( "classname" ) == "point_template" && (e.Integer( "spawnflags" ) & keepOriginals) == 0 )
+			.SelectMany( e => Enumerable.Range( 1, 16 ).Select( i => e.Get( $"Template{i:00}" ) ) )
+			.Where( name => !string.IsNullOrWhiteSpace( name ) ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+	}
+
 	private void BuildEntities( BspFile bsp, GameObject world, bool skybox = false )
 	{
+		var held = Host.HoldsTemplates ? TemplateNames( bsp ) : [];
 		var builder = new EntityBuilder( this, world, bsp, skybox );
 		foreach ( var prop in bsp.StaticProps )
 			if ( bsp.IsSkyboxProp( prop, skybox ) )
@@ -93,6 +104,7 @@ partial class MapLoader
 		List<MapEntity> hostageSpawns = [];
 		foreach ( var entity in bsp.Entities )
 		{
+			if ( held.Contains( entity.Get( "targetname", "" ) ) ) continue;
 			var className = entity.Get( "classname" );
 			if ( !skybox && className == "func_areaportalwindow" ) portalWindows.Add( entity );
 			var loader = className is null ? null : FindEntityLoader( className, Host );

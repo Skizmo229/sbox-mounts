@@ -47,6 +47,36 @@ public abstract partial class SourceGameMount : BaseGameMount
 	internal virtual Material LoadExternalMaterial( string name ) => null;
 	/// <summary>Called on the thread reading a model, ahead of its build on the main thread, to load what its materials need.</summary>
 	internal virtual void PrepareMaterials( MdlFile mdl ) { }
+	/// <summary>
+	/// Reads what CS:GO's branch fades: animation layers by a pose parameter, particle colors by the light, and costly particle
+	/// systems to a cheaper one. CS:GO itself has all three, but hasn't been tried with them.
+	/// </summary>
+	internal virtual bool HasFadedContent => false;
+	/// <summary>
+	/// This game's shooters hit a character's hitboxes, so that heads count and near misses miss. Otherwise their bullets stop at
+	/// the box it moves in. A character without hitboxes then needs <see cref="EntityPrefab.HitboxAt"/>. See <see cref="BulletRules"/>.
+	/// </summary>
+	internal virtual bool BulletsReachHitboxes => false;
+	/// <summary>The material to use when a model names one its game doesn't ship.</summary>
+	internal virtual string ReplacementMaterial( string name ) => null;
+
+	/// <summary>The file name of a material as a model names it, with or without a folder and extension.</summary>
+	private protected static string MaterialName( string name )
+	{
+		name = name[(name.LastIndexOfAny( ['/', '\\'] ) + 1)..].ToLowerInvariant();
+		return name.EndsWith( ".vmt", StringComparison.Ordinal ) ? name[..^".vmt".Length] : name;
+	}
+
+	/// <summary>A material by its file name alone, wherever the models' materials keep it.</summary>
+	private protected string FindModelMaterial( string name )
+	{
+		Dictionary<string, string> names;
+		lock ( indexLock )
+			names = index.ModelMaterials ??= index.Files.Keys.Where( path => path.StartsWith( "materials/models/", StringComparison.OrdinalIgnoreCase ) && path.EndsWith( ".vmt", StringComparison.OrdinalIgnoreCase ) )
+				.Select( path => path["materials/".Length..^".vmt".Length] ).GroupBy( path => path[(path.LastIndexOf( '/' ) + 1)..], StringComparer.OrdinalIgnoreCase )
+				.ToDictionary( group => group.Key, group => group.Order( StringComparer.OrdinalIgnoreCase ).First(), StringComparer.OrdinalIgnoreCase );
+		return names.GetValueOrDefault( MaterialName( name ) );
+	}
 
 	protected override void Initialize( InitializeContext context )
 	{
@@ -138,6 +168,8 @@ public abstract partial class SourceGameMount : BaseGameMount
 				context.Add( ResourceType.Scene, $"{resource.Path}_skybox", new RespawnMapLoader( resource.Path, skybox: true ) { Flags = ResourceFlags.DeveloperOnly } );
 		}
 
+		MountModels( context, current.Resources.Where( resource => resource.Factory.Type == ResourceType.Model ).Select( resource => resource.Path ) );
+
 		PlayerStarts = CommonPlayerStarts.Concat( PlayerStartClasses ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		MountDecals( context, current );
 		MountSoundscapes( context, current );
@@ -163,6 +195,9 @@ public abstract partial class SourceGameMount : BaseGameMount
 		IsMounted = true;
 		return Task.CompletedTask;
 	}
+
+	/// <summary>Registers more versions of a game's models, beside the ones its files are.</summary>
+	private protected virtual void MountModels( MountContext context, IEnumerable<string> models ) { }
 
 	void MountWeaponHolds( MountContext context )
 	{

@@ -27,6 +27,15 @@ public partial class ViewModel
 	string _sprintClip, _sprintRaise;
 
 	internal virtual bool UsesAdditiveActions => false;
+	/// <summary>The clip an additive action plays over, when that isn't the idle.</summary>
+	internal virtual string ActionBaseFor( ModelSequences sequences, string clip ) => null;
+	/// <summary>Adjusts the clips found by the shared activities, for a game with its own.</summary>
+	internal virtual WeaponClips ConfigureClips( Model model, WeaponClips clips ) => clips;
+	/// <summary>Whether a weapon waits for its bolt or pump before it can fire again.</summary>
+	internal virtual bool PumpSetsFireRate => true;
+	private protected virtual bool PumpsAfterShot => true;
+	/// <summary>Whether a shell-by-shell gun's empty reload loads a whole clip and closes the bolt, so nothing has to follow it.</summary>
+	private protected virtual bool EmptyReloadIsWhole => false;
 	protected virtual string ActionLayerActivity( string activity ) => null;
 
 	internal virtual SourceModelSequenceData[] ActionVariants( ModelSequences lookup, ModelClips clips, string name )
@@ -118,9 +127,14 @@ public partial class ViewModel
 		foreach ( var (name, _) in _choices )
 			if ( lookup.Get( name ) is { Delta: true } shot && (UsesAdditiveActions && name != _clips.Idle || name == _clips.LastShot || name == _clips.LastShotLeft || name == _clips.SingleRoundIdle) )
 				_animation.ActionLayers[name] = [shot];
+			// A shot that also moves a part outright, such as a bowstring, is a masked clip over the idle instead.
+			else if ( UsesAdditiveActions && _animation.UseActionGrids && name != _clips.Idle && lookup.Get( name ) is { Delta: false, BoneMask: not null } part )
+				_animation.ActionLayers[name] = [part];
 			else if ( ActionVariants( lookup, clips, name ) is { Length: > 0 } variants )
 				_animation.ActionLayers[name] = variants;
 		_animation.ActionBase = _clips.Idle;
+		foreach ( var name in _animation.ActionLayers.Keys )
+			if ( ActionBaseFor( lookup, name ) is { } pose ) _animation.ActionBases[name] = pose;
 		_animation.EventFired += OnSequenceEvent;
 		Renderer.RenderOptions.Overlay = true;
 		UpdateHands();

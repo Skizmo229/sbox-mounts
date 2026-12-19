@@ -242,6 +242,13 @@ public sealed class SourceModelSequenceData
 
 	public readonly record struct LayerRamp( float Start, float Peak, float Tail, float End, bool Spline )
 	{
+		/// <summary>
+		/// CS:GO's branch authors a layer that a pose parameter fades in with no end: from nothing at the start to all of it
+		/// at the tail. Its movement is mixed from walk, run and crouch layers this way.
+		/// </summary>
+		internal bool IsFadedIn => Start == End && Tail > Start;
+		internal float FadeIn( float parameter ) => System.Math.Clamp( (parameter - Start) / (Tail - Start), 0, 1 );
+
 		internal bool IsTimed => Start != End && float.IsFinite( Start ) && float.IsFinite( Peak ) && float.IsFinite( Tail ) && float.IsFinite( End );
 
 		internal float Weight( float cycle )
@@ -260,6 +267,12 @@ public sealed class SourceModelSequenceData
 	/// </summary>
 	[JsonIgnore( Condition = JsonIgnoreCondition.WhenWritingDefault )]
 	public string[] AdditiveLayers { get; set; } = [];
+	/// <summary>The pose parameter that fades in one of the <see cref="AdditiveLayers"/>, for those that aren't always on.</summary>
+	[JsonIgnore( Condition = JsonIgnoreCondition.WhenWritingDefault )]
+	public Dictionary<string, string> LayerParameters { get; set; }
+	/// <summary>The pose parameter that fades out one of the <see cref="AdditiveLayers"/>, by fading in a whole pose authored on top of it.</summary>
+	[JsonIgnore( Condition = JsonIgnoreCondition.WhenWritingDefault )]
+	public Dictionary<string, string> CoveredLayers { get; set; }
 	/// <summary>
 	/// Bones the sequence holds in place with IK, such as hands on a weapon that is animated on a bone of its own.
 	/// The hold is solved on the final pose: a clip played by itself already has it, but a consumer that layers

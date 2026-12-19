@@ -223,6 +223,19 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 		box.Scale = scale;
 	}
 
+	/// <summary>
+	/// Something for bullets to hit on a character whose model has no hitboxes, in games where they go through the box it
+	/// moves in (<see cref="SourceGameMount.BulletsReachHitboxes"/>).
+	/// </summary>
+	public void HitboxAt( Vector3 center, Vector3 scale )
+	{
+		if ( !mount.BulletsReachHitboxes ) return;
+		var hitbox = root.AddComponent<ManualHitbox>();
+		hitbox.Shape = ManualHitbox.HitboxShape.Box;
+		hitbox.CenterA = center;
+		hitbox.CenterB = scale;
+	}
+
 	public T Effect<T>( float lifetime ) where T : Component, new()
 	{
 		var effect = root.AddComponent<TemporaryEffect>();

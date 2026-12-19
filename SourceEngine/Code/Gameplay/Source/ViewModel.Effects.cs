@@ -145,7 +145,7 @@ public partial class ViewModel
 		var weapon = _weapon as Weapon;
 		particle ??= weapon?.MuzzleFlashParticle;
 		// Non-bullet weapons have muzzle flashes only when their sequence authors a particle.
-		if ( !weapon.IsValid() || (weapon is not BulletWeapon && particle is null)
+		if ( !weapon.IsValid() || !weapon.HasMuzzleFlash || (weapon is not BulletWeapon && particle is null)
 			|| weapon is BulletWeapon { Silenced: true } || GameObject.Tags.Has( "sniper_scoped" ) ) return;
 		if ( weapon.ViewMuzzleAttachment is { } port ) attachment = NamedAttachment( port ) ?? attachment;
 		attachment ??= _muzzle;
@@ -159,6 +159,9 @@ public partial class ViewModel
 	/// Like Source's FormatViewModelAttachment, world brass starts where the viewmodel draws the port; that only
 	/// moves the origin, so the port's axes are used as posed. A mirrored model reflects them with its bones.
 	/// </summary>
+	internal void EjectShell( string model, string attachment ) => EjectShell( new ShellEjection( model, attachment ) );
+	internal void EjectShell( ShellEjection shell ) => EjectShell( shell, NamedAttachment( shell.Attachment ) );
+
 	void EjectShell( ShellEjection shell, GameObject attachment )
 	{
 		if ( !attachment.IsValid() || !Scene.Camera.IsValid() ) return;

@@ -113,29 +113,56 @@ partial class MapLoader
 					throw new InvalidDataException( $"{face.Path}: sky texture coordinates overflow." );
 				var sx = (clampS ? Math.Clamp( uv.x, 0, 1 ) : uv.x - MathF.Floor( uv.x )) * width - 0.5f;
 				var sy = (clampT ? Math.Clamp( uv.y, 0, 1 ) : uv.y - MathF.Floor( uv.y )) * height - 0.5f;
-				var ix = (int)MathF.Floor( sx );
-				var iy = (int)MathF.Floor( sy );
-				Vector3 color;
-				if ( point )
-				{
-					color = pixels[SkyPixelIndex( (int)MathF.Floor( sx + 0.5f ), width, clampS ) + SkyPixelIndex( (int)MathF.Floor( sy + 0.5f ), height, clampT ) * width];
-				}
-				else
-				{
-					var x0 = SkyPixelIndex( ix, width, clampS );
-					var x1 = SkyPixelIndex( ix + 1, width, clampS );
-					var y0 = SkyPixelIndex( iy, height, clampT ) * width;
-					var y1 = SkyPixelIndex( iy + 1, height, clampT ) * width;
-					color = Vector3.Lerp( Vector3.Lerp( pixels[y0 + x0], pixels[y0 + x1], sx - ix ), Vector3.Lerp( pixels[y1 + x0], pixels[y1 + x1], sx - ix ), sy - iy );
-				}
-
-				var texel = output.Slice( (y * size + x) * 8, 8 );
-				BinaryPrimitives.WriteHalfLittleEndian( texel, (Half)color.x );
-				BinaryPrimitives.WriteHalfLittleEndian( texel[2..], (Half)color.y );
-				BinaryPrimitives.WriteHalfLittleEndian( texel[4..], (Half)color.z );
-				BinaryPrimitives.WriteHalfLittleEndian( texel[6..], (Half)1 );
+				var color = point
+					? pixels[SkyPixelIndex( (int)MathF.Floor( sx + 0.5f ), width, clampS ) + SkyPixelIndex( (int)MathF.Floor( sy + 0.5f ), height, clampT ) * width]
+					: SampleSky( pixels, width, height, sx, sy, clampS, clampT );
+				WriteSkyTexel( output.Slice( (y * size + x) * 8, 8 ), color );
 			}
 		}
+	}
+
+	// The picture is four times as wide as high if it stops at the horizon, and twice if it goes on to straight down. The
+	// compass runs backwards across it, with +Y at the left edge. A sky that stops at the horizon goes on down in its last row.
+	private static void WritePanoramaFaces( Span<byte> output, int size, Vector3[] pixels, SkyFace panorama )
+	{
+		var width = panorama.Header.Width;
+		var height = panorama.Header.Height;
+		for ( var i = 0; i < size * size * 6; i++ )
+		{
+			var s = (i % size + 0.5f) / size * 2 - 1;
+			var t = (i / size % size + 0.5f) / size * 2 - 1;
+			var view = (i / (size * size)) switch
+			{
+				0 => new Vector3( 1, -t, -s ),
+				1 => new Vector3( -1, -t, s ),
+				2 => new Vector3( s, 1, t ),
+				3 => new Vector3( s, -1, -t ),
+				4 => new Vector3( s, -t, 1 ),
+				_ => new Vector3( -s, -t, -1 )
+			};
+			var across = 0.25f - MathF.Atan2( view.y, view.x ) / MathF.Tau;
+			var down = 0.25f - MathF.Atan2( view.z, MathF.Sqrt( view.x * view.x + view.y * view.y ) ) / MathF.Tau;
+			WriteSkyTexel( output.Slice( i * 8, 8 ), SampleSky( pixels, width, height, across * width - 0.5f, down * width - 0.5f, clampS: false, clampT: true ) );
+		}
+	}
+
+	private static Vector3 SampleSky( Vector3[] pixels, int width, int height, float x, float y, bool clampS, bool clampT )
+	{
+		var ix = (int)MathF.Floor( x );
+		var iy = (int)MathF.Floor( y );
+		var x0 = SkyPixelIndex( ix, width, clampS );
+		var x1 = SkyPixelIndex( ix + 1, width, clampS );
+		var y0 = SkyPixelIndex( iy, height, clampT ) * width;
+		var y1 = SkyPixelIndex( iy + 1, height, clampT ) * width;
+		return Vector3.Lerp( Vector3.Lerp( pixels[y0 + x0], pixels[y0 + x1], x - ix ), Vector3.Lerp( pixels[y1 + x0], pixels[y1 + x1], x - ix ), y - iy );
+	}
+
+	private static void WriteSkyTexel( Span<byte> texel, Vector3 color )
+	{
+		BinaryPrimitives.WriteHalfLittleEndian( texel, (Half)color.x );
+		BinaryPrimitives.WriteHalfLittleEndian( texel[2..], (Half)color.y );
+		BinaryPrimitives.WriteHalfLittleEndian( texel[4..], (Half)color.z );
+		BinaryPrimitives.WriteHalfLittleEndian( texel[6..], (Half)1 );
 	}
 
 	private static int SkyPixelIndex( int value, int size, bool clamp ) => clamp ? Math.Clamp( value, 0, size - 1 ) : (value % size + size) % size;

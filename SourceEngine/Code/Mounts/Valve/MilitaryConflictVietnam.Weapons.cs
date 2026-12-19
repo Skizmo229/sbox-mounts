@@ -1,0 +1,292 @@
+using System;
+using Source1.Mcv;
+
+namespace Source1.Valve;
+
+public sealed partial class MilitaryConflictVietnam
+{
+	const string Rounds = "models/weapons/shells/";
+
+	internal override ViewModel AddWeaponViewModel( GameObject root ) => root.AddComponent<WeaponViewModel>();
+
+	internal override (string Model, Func<GameObject, Component> Configure)? MapPickup( string className ) => className switch
+	{
+		"item_ammobox_us" => ("models/weapons/w_box.mdl", go => SupplyBox.Place( go, false )),
+		"item_ammobox_vc" => ("models/weapons/w_vcammobox.mdl", go => SupplyBox.Place( go, false )),
+		_ => base.MapPickup( className )
+	};
+
+	internal override string WeaponHoldName( string name, SourceModelWeaponData script ) => HumanWeaponPose.HoldName( script?.PlayerAnimationExtension );
+
+	Model _checkedBody;
+	bool _bodyFits;
+
+	/// <summary>Players' other bodies move on the same skeleton as the human, if their arms are the same.</summary>
+	internal override bool FitsWeaponHolds( Model body )
+	{
+		if ( body == _checkedBody ) return _bodyFits;
+		_checkedBody = body;
+		var human = Model.Load( "models/citizen_human/human.vmdl" );
+		return _bodyFits = body is { IsError: false } && new[] { "spine_2", "clavicle_R", "arm_upper_R", "arm_lower_R", "hand_R", "hold_R", "arm_lower_L", "hand_L", "hold_L" }
+			.All( name => body.Bones.GetBone( name ) is { } bone && human.Bones.GetBone( name ) is { } own
+				&& bone.LocalTransform.Position.Distance( own.LocalTransform.Position ) < 0.1f && bone.LocalTransform.Rotation.Distance( own.LocalTransform.Rotation ) < 1 );
+	}
+
+	internal override bool AnchorsWeaponHold( Model body ) => FitsWeaponHolds( body );
+
+	/// <summary>The fists' models show nothing to make a picture of, but the game has one of its own.</summary>
+	const string FistsPicture = "materials/panorama/images/icons/equipment/weapon_fists.svg", FistsCard = "models/weapons/fists_icon";
+
+	private protected override string MountScriptIcon( MountContext context, string script, VmtNode root )
+	{
+		if ( !script.EndsWith( "weapon_fists.txt", StringComparison.OrdinalIgnoreCase ) || GetContentPath( FistsPicture ) is null ) return null;
+		var path = $"{script}.icon.vtex";
+		context.Add( ResourceType.Texture, path, new VectorIconLoader( FistsPicture ) );
+		context.Add( ResourceType.Model, FistsCard, new IconCardLoader( FistsPicture ) { Flags = ResourceFlags.DeveloperOnly } );
+		return $"mount://{Ident}/{path}";
+	}
+
+	internal override SourceModelWeaponData CreateWeaponData( VmtParameters script, VmtNode root ) => ScriptWeapon.Read( script, root );
+
+	static readonly int[] LoadoutYears = [1918, 1941, 1945, 1953, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970];
+	Dictionary<string, int> _carriers;
+
+	/// <summary>How many more of the Viet Cong's loadouts than the Americans' carry each weapon.</summary>
+	Dictionary<string, int> ReadLoadouts()
+	{
+		var carriers = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var path in LoadoutYears.SelectMany( year => (string[])[$"resource/loadouts/vietnam_loadout_{year}.txt", $"resource/loadouts/vietnam_loadout_special_{year}.txt"] ) )
+		{
+			if ( !TryOpenContentFile( path, out var stream ) ) continue;
+			using var reader = new System.IO.StreamReader( stream );
+			foreach ( var root in ScriptManifest.Parse( reader.ReadToEnd(), path, message => Log.Trace( message ) ) )
+				foreach ( var side in root.GetBlock( "weapons" )?.Children ?? [] )
+					Count( side, side.Name.Equals( "VC", StringComparison.OrdinalIgnoreCase ) ? 1 : -1 );
+		}
+		return carriers;
+
+		void Count( VmtNode node, int side )
+		{
+			foreach ( var child in node.Children )
+				if ( child.IsBlock ) Count( child, side );
+				else if ( child.Name.StartsWith( "weapon_", StringComparison.OrdinalIgnoreCase ) ) carriers[child.Name] = carriers.GetValueOrDefault( child.Name ) + side;
+		}
+	}
+
+	/// <summary>Whether a weapon is more the Viet Cong's than the Americans'. One in no loadout goes by the country it's from.</summary>
+	bool IsVietnamese( string weapon, string origin )
+	{
+		_carriers ??= ReadLoadouts();
+		var balance = _carriers.GetValueOrDefault( weapon );
+		return balance != 0 ? balance > 0 : origin?.TrimStart( '#' ).ToLowerInvariant() is "soviet_union" or "russian_empire" or "china" or "vietnam" or "north_vietnam"
+			or "czechslovakia" or "poland" or "polish_peoples_republic" or "nazi_germany" or "japan";
+	}
+
+	private protected override SourceModelWeaponData ReadWeaponScript( VmtNode root, string path, SkillConfig skill )
+	{
+		if ( base.ReadWeaponScript( root, path, skill ) is not { } data ) return null;
+
+		var script = new VmtParameters( root.Values, path );
+		// Viewmodels carry no arms of their own. These are for a player who isn't one of the game's soldiers.
+		data.SeparateHandsModel = IsVietnamese( data.ClassName, script.String( "origin" ) ) ? Soldiers.Vietnamese : Soldiers.American;
+		data.PlayerAnimationExtension = script.String( "anim_prefix" );
+		if ( script.Float( "DamageGeneric" ) is > 0 and var damage )
+			data.ScriptDamage = data.PlayerDamage = data.NpcDamage = damage;
+		// Rounds per minute.
+		if ( script.Float( "FireRate" ) is > 0 and var rate ) data.CycleTime = 60 / rate;
+		if ( script.Integer( "bullets_per_shot" ) is > 0 and var bullets ) data.Bullets = bullets;
+		if ( data is ScriptWeapon { Modes: [var first, ..] } ) data.FullAuto = first is FireModes.Auto or FireModes.Slow or FireModes.Fast;
+
+		var magazine = "clip_size";
+		if ( data is ScriptWeapon { ClipSize: < 0, SecondaryClipSize: > 0 } launcher )
+		{
+			// An underbarrel launcher is the second half of its rifle's model, and keeps to that half's fields.
+			magazine = "clip2_size";
+			(data.ClipSize, data.SecondaryClipSize) = (data.SecondaryClipSize, -1);
+			(data.PrimaryAmmo, data.SecondaryAmmo) = (data.SecondaryAmmo, null);
+			if ( launcher.AlternateDelay > 0 ) data.CycleTime = launcher.AlternateDelay;
+			if ( data.Sounds.Remove( "double_shot", out var shot ) ) data.Sounds["single_shot"] = shot;
+		}
+
+		// "30/90" is the magazine, then the reserve. The shared reader keeps only the magazine.
+		if ( script.String( magazine )?.Split( '/' ) is [_, var max] && int.TryParse( max, out var reserve ) && reserve > 0 )
+		{
+			data.PrimaryReserveMax = reserve;
+			data.PrimaryAmmo ??= data.ClassName;
+			data.DefaultClip = Math.Max( data.ClipSize, 0 ) + reserve;
+		}
+		return data;
+	}
+
+	static (string Hold, WeaponBucket Bucket)? Family( string type ) => type switch
+	{
+		"pistol" or "revolver" or "machinepistol" => ("pistol", WeaponBucket.Sidearm),
+		"submachinegun" => ("smg", WeaponBucket.Primary),
+		"rifle" or "carbine" or "battlerifle" or "boltactionrifle" or "machinegun" => ("rifle", WeaponBucket.Primary),
+		"sniperrifle" or "ptrd" => ("rifle", WeaponBucket.ShotgunOrPrecision),
+		"shotgun" => ("shotgun", WeaponBucket.ShotgunOrPrecision),
+		_ => null
+	};
+
+	private protected override IEnumerable<EntityDefinition> WeaponDefinitions( IEnumerable<SourceModelWeaponData> scripts )
+	{
+		yield return Css.Prefabs.Effects.Explosion( Ident, "explosion", "BaseExplosionEffect.Sound", 350 );
+		yield return SupplyBox.Item( Ident, "ammobox_us", "Ammunition Box (US)", "models/weapons/w_box.mdl", heals: false );
+		yield return SupplyBox.Item( Ident, "ammobox_vc", "Ammunition Box (Viet Cong)", "models/weapons/w_vcammobox.mdl", heals: false );
+		yield return SupplyBox.Item( Ident, "medicbox_us", "Medical Box (US)", "models/weapons/w_medicbox.mdl", heals: true );
+		yield return SupplyBox.Item( Ident, "medicbox_vc", "Medical Box (Viet Cong)", "models/weapons/w_vcmedicbox.mdl", heals: true );
+		foreach ( var data in scripts.OfType<ScriptWeapon>() )
+		{
+			var name = data.ClassName["weapon_".Length..];
+			var title = name.Replace( '_', ' ' ).ToUpperInvariant();
+			foreach ( var part in Weapon( data, name, title ) ?? [] ) yield return part;
+		}
+		foreach ( var soldier in SoldierDefinitions( scripts.OfType<ScriptWeapon>().Where( data => IsGun( data ) || data.WeaponType?.ToLowerInvariant() == "crossbow" ).Select( data => data.ClassName["weapon_".Length..] ).ToHashSet() ) ) yield return soldier;
+	}
+
+	static bool IsGun( ScriptWeapon data ) => data is { ClipSize: > 0, PlayerDamage: > 0, CycleTime: > 0 } && Family( data.WeaponType?.ToLowerInvariant() ) is not null;
+
+	IEnumerable<EntityDefinition> Weapon( ScriptWeapon data, string name, string title )
+	{
+		IEnumerable<EntityDefinition> Set<T>( WeaponBucket bucket, string hold, Action<T> configure, WeaponViewModel.ClipSets clips = default ) where T : Weapon, new() =>
+			EntityPrefab.WeaponSet<T>( Ident, bucket, name, title, data.WorldModel, data.ViewModel, weapon =>
+			{
+				weapon.DisplayName = title;
+				weapon.HoldType = hold;
+				configure( weapon );
+			}, view => ConfigureView( view, data, clips ) );
+
+		IEnumerable<EntityDefinition> Launcher( WeaponBucket bucket, string hold, string model, string trail, string family = null, string sound = null,
+			Launcher.RoundTypes round = default, WeaponViewModel.ClipSets clips = default ) => Set<Launcher>( bucket, hold, weapon =>
+			{
+				ConfigureGun( weapon, data );
+				weapon.PrimaryAutomatic = false;
+				(weapon.Round, weapon.RoundModel, weapon.RoundTrail, weapon.BlastFamily, weapon.BlastSound) = (round, model, trail, family, sound);
+				weapon.Npc = NpcThrow( weapon.Npc, 4096 );
+			}, clips );
+
+		IEnumerable<EntityDefinition> Thrown( GrenadeWeapon.Payloads payload ) => Set<GrenadeWeapon>( WeaponBucket.Explosive, "grenade", weapon =>
+		{
+			weapon.Payload = payload;
+			weapon.ProjectileModel = data.WorldModel;
+			weapon.ProjectileDamage = data.ExplosionDamage;
+			weapon.ExplosionRadius = data.ExplosionRadius;
+			weapon.Npc = NpcThrow( weapon.Npc, 2048 );
+		} );
+
+		var type = data.WeaponType?.ToLowerInvariant();
+		// Its script names a flare gun's flash, which its shot never asks for.
+		if ( type == "crossbow" ) data.Flash = data.AimedFlash = data.WorldMuzzleParticle = null;
+		if ( IsGun( data ) && Family( type ) is { } family )
+			return Set<Firearm>( family.Bucket, name.StartsWith( "dual_", StringComparison.Ordinal ) ? WeaponHolds.DualPistols : family.Hold, weapon =>
+			{
+				ConfigureGun( weapon, data );
+				weapon.Npc = NpcUse( type, weapon.PrimaryAutomatic, weapon.Npc );
+			} );
+
+		return type switch
+		{
+			"rocketlauncher" => name switch
+			{
+				"kolos" => Launcher( WeaponBucket.Explosive, "rpg", Rounds + "kolos_rocket.mdl", "kolos_missile_trail", "kolosmissile", "KolosMissileExplosionEffect.Sound" ),
+				"xm202" => Launcher( WeaponBucket.Explosive, "rpg", Rounds + "m202_rocket.mdl", "rpg_missile_trail", "xm202rocket", "XM202MissileExplosionEffect.Sound" ),
+				_ => Launcher( WeaponBucket.Explosive, "rpg", Rounds + name switch
+				{
+					"bazooka" => "bazooka_rocket.mdl",
+					"panzerschreck" => "panzerschreck_rocket.mdl",
+					"m72" => "m72_rocket.mdl",
+					"rpg2" => "rpg2_rocket.mdl",
+					_ => "rpg7_rocket.mdl"
+				}, "rpg_missile_trail", "rpgrocket" )
+			},
+			"grenadelauncher" => data.PrimaryAmmo is null ? null : Launcher( WeaponBucket.Explosive, "shotgun", Rounds + (name == "gp25" ? "gren_vog25.mdl" : "gren.mdl"), "vietnam_weaponeffect_ubgrenade",
+				"underbarrelgrenade", clips: name is "m203" or "xm148" or "gp25" ? WeaponViewModel.ClipSets.Underbarrel : default ),
+			"riflegrenade" => Launcher( WeaponBucket.Explosive, "rifle", Rounds + RifleGrenade( name ), "vietnam_weaponeffect_riflegrenade", "handgrenade", "BaseGrenade.Explode",
+				clips: WeaponViewModel.ClipSets.RifleGrenade ),
+			"crossbow" => Launcher( WeaponBucket.ShotgunOrPrecision, "rifle", "models/weapons/crossbow_bolt.mdl", "weapon_crossbow_bolt_trail", round: Mcv.Launcher.RoundTypes.Bolt ),
+			"flaregun" => Launcher( WeaponBucket.Equipment, "pistol", Rounds + "flare.mdl", name == "m8" ? "env_flare_us_trail" : "env_flare_trail", round: Mcv.Launcher.RoundTypes.Flare ),
+			"grenade" => Thrown( GrenadeWeapon.Payloads.Frag ),
+			"smokegrenade" => Thrown( name == "m6a1" ? GrenadeWeapon.Payloads.Gas : GrenadeWeapon.Payloads.Smoke ),
+			"incendiary" => Thrown( GrenadeWeapon.Payloads.Molotov ),
+			"c4" => Thrown( GrenadeWeapon.Payloads.Charge ),
+			"mine" => Set<MineLayer>( WeaponBucket.Explosive, "slam", _ => { } ),
+			"melee" => Set<Melee>( WeaponBucket.Melee, "melee", weapon =>
+			{
+				ConfigureKick( weapon, data );
+				// Measured between their feet, so it has the width of a body on top. Any farther, and soldiers stand and swing at the air.
+				weapon.Npc = weapon.Npc with { MinRange = 0, MaxRange = data.MeleeRange + 26, BurstMin = 1, BurstMax = 2, RestMin = 0.5f, RestMax = 1.2f };
+			} ),
+			"fists" => Set<Melee>( WeaponBucket.Melee, WeaponHolds.Fists, weapon => ConfigureKick( weapon, data ) )
+				.Select( part => part.Kind == EntityKind.Weapon && GetContentPath( FistsPicture ) is not null ? part with { PreviewModel = FistsCard } : part ),
+			"flamethrower" or "chainsaw" => Set<Sprayer>( WeaponBucket.Explosive, "shotgun", weapon =>
+			{
+				ConfigureGun( weapon, data );
+				weapon.PrimaryAutomatic = true;
+				weapon.Cuts = type == "chainsaw";
+				weapon.Npc = weapon.Npc with { MaxRange = weapon.Cuts ? 72 : 440, BurstMin = 10, BurstMax = 25 };
+			} ),
+			"equipment" => Equipment(),
+			_ => null
+		};
+
+		IEnumerable<EntityDefinition> Equipment() => name switch
+		{
+			_ when name.StartsWith( "binoculars", StringComparison.Ordinal ) => Set<Binoculars>( WeaponBucket.Equipment, "slam", weapon =>
+			{
+				ConfigureGun( weapon, data );
+				weapon.PrimaryAutomatic = false;
+				weapon.Support = name switch
+				{
+					"binoculars_artillery" => Strike.Kinds.Artillery,
+					"binoculars_barrage" => Strike.Kinds.Barrage,
+					"binoculars_napalm" => Strike.Kinds.Napalm,
+					"binoculars_phosphorus" => Strike.Kinds.Phosphorus,
+					_ => Strike.Kinds.None
+				};
+				weapon.UsesAmmo = weapon.Support != Strike.Kinds.None;
+			} ),
+			_ when name.StartsWith( "gasmask", StringComparison.Ordinal ) => Set<GasMask>( WeaponBucket.Equipment, "slam", weapon => weapon.UsesAmmo = false ),
+			"ammobox_us" or "ammobox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = true ),
+			"medicbox_us" or "medicbox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = weapon.Heals = true ),
+			"morphine" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Heals = true ),
+			_ => null
+		};
+	}
+
+	static string RifleGrenade( string name ) => name.Split( '_' )[0] switch
+	{
+		"g43" or "kar98k" or "vz24" => "shell_rg_ger.mdl",
+		"m14" or "m14l" or "m1903" or "m1c" or "m1g" or "m2c" or "mas36" or "mas49" => "shell_rg_us.mdl",
+		_ => "shell_rg_vc.mdl"
+	};
+
+	static void ConfigureGun( Firearm weapon, ScriptWeapon data )
+	{
+		weapon.PrimaryAutomatic = data.FullAuto == true;
+		weapon.MuzzleFlashParticle = data.Flash;
+		weapon.Ballistics = weapon.Ballistics with { SpreadBase = Vector2.One * data.Spread };
+		ConfigureKick( weapon, data );
+		if ( data.TracerFrequency > 0 ) weapon.TracerFrequency = data.TracerFrequency;
+	}
+
+	static void ConfigureKick( Weapon weapon, ScriptWeapon data )
+	{
+		// The view slides with each shot (Firearm.KickView). Only rifle grenades and blades jolt it as well.
+		weapon.RecoilPitch = weapon.RecoilYaw = weapon.PunchRoll = Vector2.Zero;
+		weapon.PunchResponse = Source1.Weapon.PunchResponses.AddImpulse;
+		if ( data.Shake.Scale > 0 ) (weapon.ShakeAmplitude, weapon.ShakeFrequency, weapon.ShakeDuration) = data.Shake;
+	}
+
+	static void ConfigureView( ViewModel model, ScriptWeapon data, WeaponViewModel.ClipSets clips )
+	{
+		if ( model is not WeaponViewModel view ) return;
+		view.WeaponClass = data.ClassName;
+		view.UseEmptyReload = true;
+		view.Parts = new( data.Parts );
+		view.ClipSet = clips;
+		// The first attachment of these models is the camera's. The second muzzle is a launcher's under the barrel, or a silencer's.
+		view.MuzzleAttachment = clips == WeaponViewModel.ClipSets.Underbarrel || data.Parts.GetValueOrDefault( "mk22_variants" ) > 0
+			&& !data.ClassName.StartsWith( "weapon_dual_", StringComparison.OrdinalIgnoreCase ) ? "muzzle2" : "muzzle";
+		view.ShellAttachment = "eject";
+	}
+}

@@ -15,7 +15,8 @@ partial class MapLoader
 				name = "sky_day03_02";
 			try
 			{
-				owner._skyMaterial ??= owner.CreateSkyMaterial( name );
+				owner._skyMaterial ??= owner.Host.SkyPanorama( bsp, owner.ContentRoot ) is { } panorama
+					? owner.CreatePanoramaSky( panorama ) : owner.CreateSkyMaterial( name );
 				var sky = new GameObject( false, "skybox" )
 				{
 					Parent = World,
@@ -34,12 +35,13 @@ partial class MapLoader
 		}
 	}
 
+	private string SkyResourceName => $"source1/{Host.Ident}/{System.IO.Path.ChangeExtension( FullPath, ".sky" )}";
+
 	private Material CreateSkyMaterial( string name )
 	{
-		var resourceName = $"source1/{Host.Ident}/{System.IO.Path.ChangeExtension( FullPath, ".sky" )}";
 		var firstPath = VmtFile.NormalizePath( $"skybox/{name}{SkySuffixes[0]}", ".vmt" );
 		var first = LoadSkyFace( firstPath );
-		if ( Host.CreateProceduralSky( first, resourceName, ContentRoot ) is { } procedural )
+		if ( Host.CreateProceduralSky( first, SkyResourceName, ContentRoot ) is { } procedural )
 			return procedural;
 
 		var faces = new SkyFace[6];
@@ -55,12 +57,26 @@ partial class MapLoader
 		for ( var i = 0; i < faces.Length; i++ )
 		{
 			var face = faces[i];
-			var source = Host.GetSourceTexture( face.Path, ContentRoot );
-			var vtf = source.ReadFrame( face.Frame );
-			var colors = ReadSkyPixels( vtf, face.Frame, face.CompressedHdr, face.Tint );
-			WriteSkyFace( pixels.AsSpan( i * size * size * 8, size * size * 8 ), size, colors, face, i );
+			WriteSkyFace( pixels.AsSpan( i * size * size * 8, size * size * 8 ), size, ReadSkyPixels( face ), face, i );
 		}
+		return CreateSkyMaterial( size, pixels );
+	}
 
+	private Material CreatePanoramaSky( string path )
+	{
+		var panorama = ReadSkyFace( path, LoadSkyFace( path ) );
+		var size = panorama.Header.Width / 4;
+		var pixels = new byte[checked(size * size * 6 * 8)];
+		WritePanoramaFaces( pixels, size, ReadSkyPixels( panorama ), panorama );
+		return CreateSkyMaterial( size, pixels );
+	}
+
+	private Vector3[] ReadSkyPixels( SkyFace face ) =>
+		ReadSkyPixels( Host.GetSourceTexture( face.Path, ContentRoot ).ReadFrame( face.Frame ), face.Frame, face.CompressedHdr, face.Tint );
+
+	private Material CreateSkyMaterial( int size, byte[] pixels )
+	{
+		var resourceName = SkyResourceName;
 		var texture = Texture.CreateCube( size, size, ImageFormat.RGBA16161616F ).WithName( resourceName ).WithData( pixels ).Finish();
 		if ( texture is null || !texture.IsValid || texture.IsError )
 			throw new InvalidOperationException( $"{FullPath}: could not create sky texture." );

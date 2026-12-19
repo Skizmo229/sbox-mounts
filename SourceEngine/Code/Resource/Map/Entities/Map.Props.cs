@@ -83,7 +83,10 @@ partial class MapLoader
 				GarrysMod.PhysicsGun.TagMapEntity( instance, entity );
 				// A physics prop flagged as debris, which characters walk through.
 				if ( prop.Physics == PropPhysics.Rigid && (entity.Integer( "spawnflags" ) & 4) != 0 )
+				{
 					instance.Tags.Add( Hl2.ZombieProps.DebrisTag );
+					if ( owner.Host.HasLooseDebris ) instance.Tags.Add( MapClipRules.LooseDebris );
+				}
 			}
 			if ( prop.EnableOnPhyscannon )
 				instance.Tags.Add( Hl2.GravityWeapon.EnableMotionTag );

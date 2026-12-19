@@ -90,7 +90,7 @@ public abstract class Weapon : BaseCombatWeapon
 	protected override void UpdateBodyAnimations( SkinnedModelRenderer body )
 	{
 		base.UpdateBodyAnimations( body );
-		if ( HoldGraph is null || !IsActive || body.Model?.ResourcePath != "models/citizen_human/human.vmdl" ) return;
+		if ( HoldGraph is null || !IsActive || ContentMount?.FitsWeaponHolds( body.Model ) != true ) return;
 		var slots = body.Animation.ExternalGraphs;
 		if ( !slots.Contains( "hold_pose" ) ) return;
 		if ( !slots.IsConnected( "hold_pose" ) )
@@ -178,7 +178,11 @@ public abstract class Weapon : BaseCombatWeapon
 	internal virtual string SelectReloadClip() => null;
 	internal virtual string ViewMuzzleAttachment => null;
 	internal virtual string WorldMuzzleAttachment => null;
+	/// <summary>The bone of the held model that carries a second gun, for the left hand to hold. Null for the usual names.</summary>
+	internal virtual string LeftGunBone => null;
 	internal virtual bool UseDefaultMuzzleFlash => true;
+	/// <summary>False for a weapon that draws what leaves its muzzle itself, whatever its animations ask for.</summary>
+	internal virtual bool HasMuzzleFlash => true;
 	internal virtual bool UsesDeployedClips => false;
 	internal virtual string DeployedActivitySuffix => "_DEPLOYED";
 	internal virtual string DeployActivity => "ACT_VM_DEPLOY";
@@ -489,7 +493,7 @@ public abstract class Weapon : BaseCombatWeapon
 
 	internal static string OwnedProjectileTag( GameObject owner ) => owner.Id.ToString( "N" );
 
-	/// <summary>Bullets go through hitboxes and skip the player controller's own collider.</summary>
+	/// <summary>Bullets go through hitboxes and, in games with <see cref="SourceGameMount.BulletsReachHitboxes"/>, skip the player controller's own collider.</summary>
 	protected override SceneTrace BulletTrace( Ray ray, float distance, float radius )
 	{
 		var attacker = Attacker;
@@ -500,8 +504,7 @@ public abstract class Weapon : BaseCombatWeapon
 		}
 		return Scene.Trace.Ray( ray, distance )
 			.IgnoreGameObjectHierarchy( AimIgnoreRoot )
-			.WithCollisionRules( "bullet" )
-			.WithoutTags( _bulletIgnoreTags )
+			.WithBulletRules( MountContent.OfWeapon( this ), _bulletIgnoreTags )
 			.Radius( radius )
 			.UseHitboxes();
 	}

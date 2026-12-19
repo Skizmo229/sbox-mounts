@@ -129,7 +129,7 @@ sealed record WeaponClips
 		}
 		var secondaryFire = Find( "ACT_VM_SECONDARYATTACK", names.SecondaryFire );
 		var burst = Muzzles( secondaryFire ).Length >= 3 ? secondaryFire : null;
-		return new WeaponClips
+		return names.ConfigureClips( model, new WeaponClips
 		{
 			Idle = Find( "ACT_VM_IDLE", names.Idle ),
 			BeltIdle = BeltClips( lookup, "ACT_VM_IDLE" + suffix ),
@@ -174,6 +174,6 @@ sealed record WeaponClips
 			PrimaryThrow = throws && launch is null ? new( release.Name, 0, Duration( model, release.Name ) ) : ReadRelease( release, launch ),
 			Lob = lowWindup is null ? default : AlternateRelease( "ACT_VM_HAULBACK", AnimEvents.WeaponThrow3 ),
 			Roll = lowWindup is null ? default : AlternateRelease( "ACT_VM_SECONDARYATTACK", AnimEvents.WeaponThrow2 )
-		};
+		} );
 	}
 }

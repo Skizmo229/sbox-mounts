@@ -235,7 +235,7 @@ sealed class WeaponSetup
 			if ( pump > 0 && !manualPump )
 			{
 				PumpDelay = Duration( clips.Fire );
-				weapon.PrimaryDelay = Math.Max( weapon.PrimaryDelay, PumpDelay.Value + pump );
+				if ( names.PumpSetsFireRate ) weapon.PrimaryDelay = Math.Max( weapon.PrimaryDelay, PumpDelay.Value + pump );
 			}
 		}
 		if ( weapon is BulletWeapon bullet )

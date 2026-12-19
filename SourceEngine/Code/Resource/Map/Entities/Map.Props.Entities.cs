@@ -23,6 +23,11 @@ partial class MapLoader
 		protected override Component Configure( MapEntity entity, GameObject instance )
 		{
 			var model = instance.GetComponent<Prop>( true )?.Model ?? instance.GetComponent<ModelRenderer>( true )?.Model;
+			if ( Mcv.SupplyBox.HealsAs( model ) is { } heals )
+			{
+				MakeUsable( entity, instance );
+				return Mcv.SupplyBox.Place( instance, heals, Mcv.SupplyBox.Sources.Prop );
+			}
 			if ( !model.IsValid() || (model.MaterialGroupCount < 2 && ModelClips.Of( model ).Count == 0) ) return null;
 			var initial = InitialSequence( entity, model );
 			if ( string.IsNullOrEmpty( initial ) && string.IsNullOrEmpty( entity.Get( "targetname" ) ) ) return null;
@@ -41,10 +46,13 @@ partial class MapLoader
 		}
 	}
 
-	private sealed class FurnitureEntityLoader : DynamicPropEntityLoader
+	private class ModelEntityLoader : DynamicPropEntityLoader
 	{
 		protected override string InitialSequence( MapEntity entity, Model model ) => ModelSequences.Of( model ).All.FirstOrDefault()?.Name;
+	}
 
+	private sealed class FurnitureEntityLoader : ModelEntityLoader
+	{
 		// Scripted furniture has no solid root. Maps can supply separate blocking brushes.
 		protected override MapProp Read( MapEntity entity ) => base.Read( entity ) with { Solid = 0 };
 	}

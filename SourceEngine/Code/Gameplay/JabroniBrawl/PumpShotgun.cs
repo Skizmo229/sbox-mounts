@@ -118,8 +118,8 @@ public sealed class PumpShotgun : BulletWeapon
 			var forward = direction.Normal;
 			if ( !(forward.Dot( aim.Forward ) > 0.995f) ) continue;
 			var contact = Scene.Trace.Ray( new Ray( aim.Position, forward ), Ballistics.Range )
-				.IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithCollisionRules( "bullet" )
-				.WithoutTags( "playercontroller", OwnedProjectileTag( Attacker ) ).UseHitboxes().Run();
+				.IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithBulletRules( Mount.GameId, "playercontroller", OwnedProjectileTag( Attacker ) )
+				.UseHitboxes().Run();
 			if ( !RicochetBullet.CanReflect( contact ) ) continue;
 
 			var reflected = forward - 2 * forward.Dot( contact.Normal ) * contact.Normal;

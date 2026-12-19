@@ -135,6 +135,7 @@ internal sealed partial class SourceModelBuilder
 				return external;
 			}
 			var path = FindMaterial( name );
+			if ( path is null && loader.Host.ReplacementMaterial( name ) is { } replacement ) path = FindMaterial( replacement );
 			if ( path == null )
 			{
 				Log.Trace( $"{loader.FullPath}: material '{name}' was not found in its MDL search paths or the materials root of mount '{loader.Host.Ident}'; using the error material." );

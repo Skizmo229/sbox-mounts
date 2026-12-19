@@ -45,7 +45,7 @@ internal sealed class VtfSheet
 		using var stream = new MemoryStream( data, false );
 		using var reader = new BinaryReader( stream );
 		var version = reader.ReadInt32();
-		if ( version is not (0 or 1) ) throw new NotSupportedException( $"VTF sheet version {version} is unsupported." );
+		if ( version is not (0 or 1 or 2) ) throw new NotSupportedException( $"VTF sheet version {version} is unsupported." );
 		var count = reader.ReadInt32();
 		if ( count is < 1 or > 256 ) throw new InvalidDataException( "Invalid VTF sheet sequence count." );
 		var sequences = new Dictionary<int, Sequence>();
@@ -55,6 +55,8 @@ internal sealed class VtfSheet
 			var flags = reader.ReadInt32();
 			var frameCount = reader.ReadInt32();
 			var duration = reader.ReadSingle();
+			// Version 2 sheets can hold an empty sequence, which draws the fallback like an index the sheet leaves out.
+			if ( version == 2 && id is >= 0 and <= 255 && frameCount == 0 ) continue;
 			if ( id is < 0 or > 255 || frameCount is < 1 or > 1024 || !float.IsFinite( duration ) || duration <= 0 )
 				throw new InvalidDataException( "Invalid VTF sheet sequence." );
 			var frames = new Frame[frameCount];
@@ -71,12 +73,14 @@ internal sealed class VtfSheet
 				frames[j] = new( frameDuration, new( Math.Max( 0, min.x ), Math.Max( 0, min.y ) ), new( Math.Min( 1, max.x ), Math.Min( 1, max.y ) ) );
 				// Version 1 stores four images for multi-texture shaders. Sprite
 				// rendering consumes the first; keep parsing to the correct boundary.
-				if ( version == 1 ) for ( var k = 0; k < 12; k++ ) reader.ReadSingle();
+				// Version 2 follows each image's rectangle with the 16 floats of its trimmed outline.
+				for ( var k = version switch { 1 => 12, 2 => 76, _ => 0 }; k > 0; k-- ) reader.ReadSingle();
 			}
 			// Shipped sheets can repeat an index; Source uses the last sequence at that index.
 			sequences[id] = new() { Loop = (flags & 1) == 0, Frames = frames };
 		}
 		if ( stream.Position != stream.Length ) throw new InvalidDataException( "Unexpected trailing VTF sheet data." );
+		if ( sequences.Count == 0 ) throw new InvalidDataException( "Invalid VTF sheet sequence count." );
 		var fallback = sequences.First().Value;
 		var sheet = new VtfSheet { Sequences = Enumerable.Range( 0, sequences.Keys.Max() + 1 ).Select( i => sequences.GetValueOrDefault( i, fallback ) ).ToArray() };
 		return sheet;

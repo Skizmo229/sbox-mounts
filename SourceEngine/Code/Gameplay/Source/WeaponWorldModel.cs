@@ -59,7 +59,7 @@ public sealed class WeaponWorldModel : BaseWeaponModel
 		{
 			var particle = weapon.Setup.Data?.WorldMuzzleParticle ?? weapon.MuzzleFlashParticle;
 			var muzzle = NextMuzzle( particle is not null );
-			if ( particle is not null || weapon.UseDefaultMuzzleFlash )
+			if ( weapon.HasMuzzleFlash && (particle is not null || weapon.UseDefaultMuzzleFlash) )
 				WeaponEffects.MuzzleFlash( type, muzzle, false, mount, weapon.Setup.FlashScale, particle );
 		}
 		if ( alternate && weapon.AlternateProjectile == Projectile.Kinds.ContactGrenade ) return;
@@ -148,7 +148,7 @@ public sealed class WeaponWorldModel : BaseWeaponModel
 		ReleaseLeftHand();
 		Renderer.LocalTransform = _prefabGrip;
 		// Counter-Strike's dual Elites carry their second gun on the left hand bone.
-		var left = Renderer.Model.Bones.GetBone( "ValveBiped.Bip01_L_Hand" )
+		var left = (_weapon is Weapon { LeftGunBone: { } second } ? Renderer.Model.Bones.GetBone( second ) : null) ?? Renderer.Model.Bones.GetBone( "ValveBiped.Bip01_L_Hand" )
 			?? (_weapon?.HoldType == WeaponHolds.DualPistols ? Renderer.Model.Bones.GetBone( "weapon_hand_L" ) : null);
 		if ( left is not null && Renderer.GetBoneObject( left ) is { } leftObject )
 		{
@@ -159,6 +159,7 @@ public sealed class WeaponWorldModel : BaseWeaponModel
 		if ( WristOffset( GameObject.Parent ) is not { } wrist ) return;
 		if ( hand is null && _weapon is Weapon { HoldGraph: not null }
 			&& Sandbox.Mounting.Directory.Get( MountContent.Of( Renderer.Model ) ) is SourceGameMount mount
+			&& mount.AnchorsWeaponHold( GameObject.Parent?.Components.GetInAncestors<SkinnedModelRenderer>()?.Model )
 			&& mount.WeaponHoldAnchor( Renderer.Model ) is { } anchor )
 		{
 			Renderer.LocalTransform = anchor.ToLocal( global::Transform.Zero );
@@ -192,7 +193,11 @@ public sealed class WeaponWorldModel : BaseWeaponModel
 		if ( !_leftHand.IsValid() ) return;
 		var hold = GameObject.Parent?.Components.GetInAncestors<SkinnedModelRenderer>()?.GetBoneObject( "hold_L" );
 		if ( hold is null || WristOffset( hold ) is not { } wrist ) return;
-		_leftHand.WorldTransform = _leftHand.Name == "weapon_hand_L" ? hold.WorldTransform : hold.WorldTransform.ToWorld( new Transform( wrist ) );
+		if ( _weapon is Weapon { LeftGunBone: { } name } && _leftHand.Name == name )
+			// As far from the left hand as the right gun is from the right one.
+			_leftHand.WorldTransform = hold.WorldTransform.ToWorld( Renderer.LocalTransform.ToWorld( Renderer.Model.Bones.GetBone( "ValveBiped.weapon_bone" )?.LocalTransform ?? global::Transform.Zero ) );
+		else
+			_leftHand.WorldTransform = _leftHand.Name == "weapon_hand_L" ? hold.WorldTransform : hold.WorldTransform.ToWorld( new Transform( wrist ) );
 	}
 
 	/// <summary>The holder's wrist, the hold bone's parent, relative to a hold bone object.</summary>

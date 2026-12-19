@@ -1,0 +1,122 @@
+using System;
+
+namespace Source1.Mcv;
+
+/// <summary>The game authors each explosion once per kind of ground.</summary>
+static class Blasts
+{
+	static string Ground( char material ) => material switch
+	{
+		'Q' => "asphalt",
+		'R' => "brick",
+		'D' or 'J' or (char)1 => "dirt",
+		'B' or 'F' or 'H' => "flesh",
+		'O' => "foliage",
+		'Y' => "glass",
+		'M' or 'G' or 'V' or 'P' or (char)12 or (char)14 or (char)15 or (char)16 => "metal",
+		(char)11 => "mud",
+		'U' or (char)8 => "paper",
+		(char)2 or (char)5 => "plaster",
+		'L' or (char)4 => "plastic",
+		'N' => "sand",
+		'K' => "snow",
+		'T' => "tile",
+		'S' or (char)10 => "water",
+		'W' or (char)13 => "wood",
+		(char)6 or (char)7 or (char)9 => "cloth",
+		_ => "default"
+	};
+
+	/// <summary>The particle for a family of explosions on the ground at or under a point. Families with a single effect are named in full.</summary>
+	internal static string Particle( Scene scene, string mount, string family, Vector3 position )
+	{
+		var name = $"vietnam_explosion_{family}";
+		var ground = scene.Trace.Ray( position + Vector3.Up * 8, position + Vector3.Down * 48 ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run();
+		var material = ground.Hit && Sandbox.Mounting.Directory.Get( mount ) is SourceGameMount source ? source.SurfaceGameMaterial( ground.Surface ) : '\0';
+		var surface = $"{name}_{Ground( material )}";
+		return MountedEffects.Exists( surface, mount ) ? surface : MountedEffects.Exists( $"{name}_default", mount ) ? $"{name}_default" : name;
+	}
+
+	/// <summary>Sets the characters and props around a burst alight that it can see.</summary>
+	internal static void Ignite( Scene scene, Vector3 origin, float radius, GameObject attacker, GameObject weapon, float damage )
+	{
+		if ( radius <= 0 ) return;
+		var reached = new HashSet<GameObject>();
+		foreach ( var found in scene.FindInPhysics( new Sphere( origin, radius ) ) )
+		{
+			if ( found.GetComponentInParent<Component.IDamageable>() is not Component victim || !reached.Add( victim.GameObject ) ) continue;
+			var sight = scene.Trace.Ray( origin + Vector3.Up * 8, victim.GameObject.GetBounds().Center ).WithoutTags( "trigger", "projectile" ).Run();
+			if ( sight.Hit && sight.GameObject?.GetComponentInParent<Component.IDamageable>() != (Component.IDamageable)victim ) continue;
+			Burning.Ignite( victim.GameObject, attacker, weapon, damage );
+		}
+	}
+}
+
+/// <summary>A character or prop set alight by phosphorus, a flare or a flamethrower.</summary>
+[Hide]
+public sealed class Burning : Component
+{
+	const float Duration = 5;
+	const float Interval = 0.5f;
+	[Sync( SyncFlags.FromHost )] TimeUntil Expires { get; set; }
+	TimeUntil _next;
+	float _damage;
+	GameObject _attacker, _weapon, _flames;
+
+	internal static void Ignite( GameObject target, GameObject attacker, GameObject weapon, float damage )
+	{
+		if ( !Networking.IsHost || !target.IsValid() ) return;
+		if ( target.GetComponent<Prop>() is { } prop )
+		{
+			if ( prop.Health > 0 ) PropFire.Ignite( prop );
+			return;
+		}
+		if ( !Npcs.IsCharacter( target ) || Npcs.HealthOf( target ) is not { Health: > 0 } ) return;
+		var burn = target.GetComponent<Burning>();
+		if ( !burn.IsValid() )
+		{
+			burn = target.AddComponent<Burning>();
+			target.Network.Refresh( burn );
+		}
+		if ( burn.Expires <= 0 ) burn._next = Interval;
+		burn.Expires = Duration;
+		burn._damage = damage;
+		burn._attacker = attacker;
+		burn._weapon = weapon;
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || Expires <= 0 || _next > 0 ) return;
+		if ( Npcs.HealthOf( GameObject ) is not { Health: > 0 } health || SourceWaterMap.IsUnderwater( Scene, WorldPosition + Vector3.Up * 24 ) )
+		{
+			Expires = 0;
+			return;
+		}
+		_next = Interval;
+		var hit = new DamageInfo( _damage * Interval, _attacker.IsValid() ? _attacker : null, _weapon.IsValid() ? _weapon : null ) { Position = WorldPosition };
+		hit.Tags.Add( "burn" );
+		health.OnDamage( hit );
+	}
+
+	protected override void OnUpdate()
+	{
+		var burning = Expires > 0;
+		if ( Application.IsDedicatedServer || _flames.IsValid() == burning ) return;
+		if ( !burning )
+		{
+			StopFlames();
+			return;
+		}
+		var renderer = GetComponent<PlayerController>()?.Renderer ?? GetComponentInChildren<SkinnedModelRenderer>();
+		if ( renderer.IsValid() ) _flames = MountedEffects.Attach( "burning_character", renderer.GameObject, Rounds.Mount );
+	}
+
+	protected override void OnDisabled() => StopFlames();
+
+	void StopFlames()
+	{
+		if ( _flames.IsValid() ) ITemporaryEffect.DisableLoopingEffects( _flames );
+		_flames = null;
+	}
+}

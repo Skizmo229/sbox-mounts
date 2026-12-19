@@ -127,7 +127,7 @@ public partial class ViewModel : BaseWeaponModel
 	bool Crouched => CrouchFraction >= 0.5f;
 	string Stance( string clip ) => clip is not null && Crouched && _crouched.TryGetValue( clip, out var variant ) ? variant : clip;
 	/// <summary>The playing clip by its standing name, a crouch variant mapped back, so checks against the clip set hold crouched too.</summary>
-	string Current => _animation?.Current is { } clip && _crouchedBase.TryGetValue( clip, out var standing ) ? standing : _animation?.Current;
+	internal string Current => _animation?.Current is { } clip && _crouchedBase.TryGetValue( clip, out var standing ) ? standing : _animation?.Current;
 	internal bool IsPlayingActivity( string activity ) => _animation is { Finished: false } && Renderer?.Model is { } model
 		&& ModelSequences.Of( model ).Get( Current )?.Activity == activity;
 	bool IsIdle( string clip ) => clip is not null && (clip == IdleClip || clip == Stance( IdleClip ));
@@ -482,7 +482,7 @@ public partial class ViewModel : BaseWeaponModel
 	{
 		_reloading = false;
 		_reloadFinish = null;
-		_pumpAfterShot = !string.IsNullOrEmpty( _clips.Pump ) && _weapon is not BulletWeapon { AutomaticPump: false };
+		_pumpAfterShot = !string.IsNullOrEmpty( _clips.Pump ) && PumpsAfterShot && _weapon is not BulletWeapon { AutomaticPump: false };
 	}
 
 	// Authored events own muzzle timing when the played clip has them. Brass is
@@ -576,7 +576,8 @@ public partial class ViewModel : BaseWeaponModel
 		_reloading = false;
 		// A magazine can be ready while the action layer is still returning the hand to the grip.
 		if ( !_clips.Incremental && _animation?.Current is { } current && _animation.ActionLayers.ContainsKey( current ) ) return;
-		Play( ReloadStages.End ?? IdleClip );
+		var clipLoaded = EmptyReloadIsWhole && _clips.Incremental && _clips.EmptyReload is not null && Current == _clips.EmptyReload;
+		Play( (clipLoaded ? null : ReloadStages.End) ?? IdleClip );
 	}
 
 	public override void OnReloadCancel()

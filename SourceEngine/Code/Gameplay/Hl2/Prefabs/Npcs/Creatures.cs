@@ -174,6 +174,7 @@ public static class Creatures
 				npc.Aquatic = true;
 				npc.EyeHeight = 0;
 				p.BoxAt( Vector3.Zero, new( 12, 12, 8 ) );
+				p.HitboxAt( Vector3.Zero, new( 12, 12, 8 ) );
 			}
 		};
 

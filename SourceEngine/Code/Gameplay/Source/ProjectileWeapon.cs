@@ -456,7 +456,7 @@ public partial class ProjectileWeapon : Weapon
 		var (origin, velocity) = LaunchTransform( eye, forward, inherited, style );
 		var radius = IsLauncher ? damage * 2 : ExplosionRadius;
 		attacker = ResolveLaunchAttacker( attacker );
-		if ( Kind == Projectile.Kinds.Grenade && style != ThrowStyle.Overhand )
+		if ( Kind == Projectile.Kinds.Grenade && style != ThrowStyle.Overhand && !OwnsUnderhandThrow )
 		{
 			var roll = style == ThrowStyle.Roll;
 			var rotation = roll ? Rotation.From( 0, Rotation.LookAt( forward ).Yaw(), -90 ) : Rotation.Identity;
@@ -485,6 +485,9 @@ public partial class ProjectileWeapon : Weapon
 			if ( Active ) _ = RetireSpentItem( Inventory );
 		}
 	}
+
+	/// <summary>Whether an underhand throw launches <see cref="SpawnProjectile"/> too, instead of HL2's grenade.</summary>
+	protected virtual bool OwnsUnderhandThrow => false;
 
 	protected virtual Projectile SpawnProjectile( GameObject attacker, Vector3 origin, Vector3 velocity, float damage, float radius ) =>
 		Projectile.Launch( this, attacker, Kind, origin, velocity, damage, radius, ProjectileModel );

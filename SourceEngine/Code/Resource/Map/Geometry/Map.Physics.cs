@@ -63,6 +63,7 @@ partial class MapLoader
 					BspCollisionKind.PlayerClip => MapClipRules.PlayerClip,
 					BspCollisionKind.NpcClip => MapClipRules.NpcClip,
 					BspCollisionKind.ActorClip => MapClipRules.ActorClip,
+					BspCollisionKind.GrenadeClip => MapClipRules.GrenadeClip,
 					_ => null
 				};
 				if ( kind != BspCollisionKind.Solid )

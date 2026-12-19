@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Source1;
 
-internal enum BspCollisionKind { Solid, PlayerClip, NpcClip, ActorClip, Sky, Window }
+internal enum BspCollisionKind { Solid, PlayerClip, NpcClip, ActorClip, GrenadeClip, Sky, Window }
 
 internal sealed class BspPhysicsMesh
 {
@@ -25,6 +25,8 @@ internal partial class BspFile
 	const int MaskShot = 0x46004003;
 	const int ContentsSlime = 0x10;
 	internal const int ContentsWindow = 0x2;
+	const int ContentsGrate = 0x8;
+	const int ContentsGrenadeClip = 0x80000;
 	internal static bool IsWindowOnly( int contents ) => (contents & MaskShot) == ContentsWindow;
 
 	static BspCollisionKind ClipKind( int contents )
@@ -35,6 +37,7 @@ internal partial class BspFile
 			0x10000 => BspCollisionKind.PlayerClip,
 			0x20000 => BspCollisionKind.NpcClip,
 			0x30000 => BspCollisionKind.ActorClip,
+			_ when (contents & (ContentsGrenadeClip | ContentsGrate)) == ContentsGrenadeClip => BspCollisionKind.GrenadeClip,
 			_ => BspCollisionKind.Solid
 		};
 	}

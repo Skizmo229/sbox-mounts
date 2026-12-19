@@ -32,7 +32,17 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			throw new InvalidDataException( "Cyclic or excessively deep particle children." );
 
 		var root = parent is null ? new GameObject( true, system.Name ) : new GameObject( parent, true, system.Name );
-		if ( parent is null ) root.AddComponent<TemporaryEffect>().BecomeOrphan = true;
+		if ( parent is null )
+		{
+			root.AddComponent<TemporaryEffect>().BecomeOrphan = true;
+			if ( Host.HasFadedContent && system.Text( "fallback replacement definition" ) is { Length: > 0 } cheaper && system.Number( "fallback max count", -1 ) is > 0 and var most )
+			{
+				var limit = root.AddComponent<SourceParticleLimit>();
+				limit.System = system.Name;
+				limit.Count = (int)most;
+				limit.Replacement = cheaper;
+			}
+		}
 
 		var import = new SystemImport( this, system, root, parentImport );
 		import.Run( delay );
@@ -317,6 +327,19 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					timedFields.Remove( AlphaField );
 					alphaMin = op.Number( "alpha_min", 255 ) / 255;
 					alphaMax = op.Number( "alpha_max", 255 ) / 255;
+					break;
+				case "color lit per particle" when loader.Host.HasFadedContent:
+					// A random color blended toward the light where the particle starts, between two limits. Drawn as in full light.
+					var litAlpha = ColorValue( system, "color", Color.White ).a;
+					var fullLight = ColorValue( op, "tint clamp max", Color.White ) * op.Number( "light amplification amount", 1 );
+					Color Lit( string key ) => Color.Lerp( ColorValue( op, key, Color.White ), fullLight, op.Number( "light bias" ) ).WithAlpha( litAlpha );
+					effect.Gradient = new ParticleGradient
+					{
+						Type = ParticleGradient.ValueType.Range,
+						Evaluation = ParticleGradient.EvaluationType.Particle,
+						ConstantA = Lit( "color1" ),
+						ConstantB = Lit( "color2" )
+					};
 					break;
 				case "color random":
 					if ( op.Number( "tint_perc" ) != 0 ) Skip( op, "world lighting tint" );
@@ -1474,6 +1497,14 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		prefab = null;
 		base.Shutdown();
 	}
+}
+
+/// <summary>CS:GO's branch caps how many of a costly system play at once. Past that, its cheaper replacement plays instead.</summary>
+public sealed class SourceParticleLimit : Component
+{
+	[Property] public string System { get; set; }
+	[Property] public int Count { get; set; }
+	[Property] public string Replacement { get; set; }
 }
 
 /// <summary>Initial velocity contributions of Source initializers, split by the space they are applied in.</summary>

@@ -117,6 +117,14 @@ public sealed partial class AnimationPlayer : IDisposable
 	public bool UseBlendGrids { get; set; }
 	internal IReadOnlyDictionary<string, string> SequenceStances { get; init; }
 	internal string ActionBase { get; set; }
+	/// <summary>Actions that play over another pose than <see cref="ActionBase"/>, such as a gun's shots while it rests on its bipod.</summary>
+	internal Dictionary<string, string> ActionBases { get; } = new( StringComparer.OrdinalIgnoreCase );
+	string BaseOf( string action ) => ActionBases.GetValueOrDefault( action ) ?? ActionBase;
+	/// <summary>
+	/// Additive actions play their own blend grid rather than its neutral cell, and a pose parameter spans the range of every
+	/// sequence that reads it rather than only the first one's. For viewmodels whose shots are authored at the hip and aimed.
+	/// </summary>
+	public bool UseActionGrids { get; set; }
 	internal Dictionary<string, SourceModelSequenceData[]> ActionLayers { get; set; } = new();
 	internal IReadOnlyDictionary<string, string> GripHands { get; init; }
 
@@ -546,7 +554,7 @@ public sealed partial class AnimationPlayer : IDisposable
 				: null;
 			var incoming = action ?? _sequences.Get( name );
 			// The action already blends from its base pose using the authored fade.
-			var fromActionBase = action is not null && Current == ActionBase;
+			var fromActionBase = action is not null && Current == BaseOf( action.Name );
 			_fade = incoming is null || outgoing is null ? 0.08f
 				: !blend && (incoming.Snap || fromActionBase) ? 0 : MathF.Min( outgoing.FadeOut, incoming.FadeIn );
 			Current = name;

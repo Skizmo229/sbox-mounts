@@ -27,8 +27,10 @@ internal partial class BspFile
 	public Vector3[] VertNormals;
 	public ushort[] VertNormalIndices;
 	public int[] FaceVertexNormalOffsets;
+	internal BspFormat Format { get; }
 	public BspFile( Stream stream, BspFormat format = null, IReadOnlySet<string> playerStarts = null, Stream entityPatch = null )
 	{
+		Format = format ?? BspFormat.Default;
 		var header = new BspHeader( stream, format );
 		var fileStart = header.Start;
 		var lumps = header.Lumps;
@@ -257,9 +259,13 @@ internal partial class BspFile
 				throw new InvalidDataException( "BSP contains a non-finite displacement start position." );
 		}
 
-		foreach ( var vertex in DispVerts )
-			if ( !IsFinite( vertex.Vector ) || !float.IsFinite( vertex.Dist ) || !float.IsFinite( vertex.Alpha ) )
+		foreach ( ref var vertex in DispVerts.AsSpan() )
+		{
+			if ( !IsFinite( vertex.Vector ) || !float.IsFinite( vertex.Dist ) )
 				throw new InvalidDataException( "BSP contains a non-finite displacement vertex." );
+			// Shipped maps can have a stray NaN texture blend on otherwise valid terrain.
+			if ( !float.IsFinite( vertex.Alpha ) ) vertex.Alpha = 0;
+		}
 		if ( VertNormalIndices.Length > 0 )
 		{
 			ValidateRange( 0, normalCount, VertNormalIndices.Length, "Face vertex normals" );

@@ -11,6 +11,14 @@ public abstract partial class SourceGameMount
 
 	internal virtual string TriggerTag( string className ) => null;
 	internal virtual (string Model, Func<GameObject, Component> Configure)? MapPickup( string className ) => null;
+	/// <summary>A game's own entities that draw their model where the map places them, such as an objective's flag.</summary>
+	internal virtual bool IsMapProp( string className ) => false;
+	/// <summary>Leave out what a point_template holds until something spawns it, such as a plane's wreckage. Nothing spawns it here yet.</summary>
+	internal virtual bool HoldsTemplates => false;
+	/// <summary>Physics props flagged as debris pass through characters and each other.</summary>
+	internal virtual bool HasLooseDebris => false;
+	/// <summary>The material of a whole-sky picture that a map's own entity shows in place of the six-sided sky in its settings.</summary>
+	internal virtual string SkyPanorama( BspFile bsp, string contentRoot ) => null;
 
 	internal static string GetMapPakRoot( string path ) => $"{Path.ChangeExtension( path, null )}/pak/";
 

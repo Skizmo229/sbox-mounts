@@ -309,22 +309,22 @@ static partial class WeaponEffects
 	/// <summary>The shell model of an HL2 CL_EVENT_EJECTBRASS1 type.</summary>
 	public static string ShellModel( int type ) => Shells[Math.Clamp( type, 0, Shells.Length - 1 )];
 
-	internal static void EjectBrass( string model, Vector3 position, Vector3 forward, Rotation facing, string mount )
+	internal static GameObject EjectBrass( string model, Vector3 position, Vector3 forward, Rotation facing, string mount, string bounce = null )
 	{
 		var velocity = forward * Game.Random.Float( 150, 200 ) + new Vector3( Game.Random.Float( -64, 64 ), Game.Random.Float( -64, 64 ), Game.Random.Float( 0, 64 ) );
 		var spin = new Angles( Game.Random.Float( -1024, 1024 ), Game.Random.Float( -1024, 1024 ), Game.Random.Float( -1024, 1024 ) );
-		var bounce = model == Shells[2] ? "Bounce.ShotgunShell" : "Bounce.Shell";
-		SpawnShell( model, position, facing, velocity, spin, mount, Game.Random.Float( 1, 2 ), bounce );
+		bounce ??= model == Shells[2] ? "Bounce.ShotgunShell" : "Bounce.Shell";
+		return SpawnShell( model, position, facing, velocity, spin, mount, Game.Random.Float( 1, 2 ), bounce );
 	}
 
-	internal static void SpawnShell( string model, Vector3 position, Rotation facing, Vector3 velocity, Angles spin, string mount,
+	internal static GameObject SpawnShell( string model, Vector3 position, Rotation facing, Vector3 velocity, Angles spin, string mount,
 		float lifetime, string bounce, bool casing = true, bool viewModelLayer = false )
 	{
-		if ( Application.IsDedicatedServer || string.IsNullOrWhiteSpace( model ) ) return;
+		if ( Application.IsDedicatedServer || string.IsNullOrWhiteSpace( model ) ) return null;
 		var path = $"mount://{mount}/{model}.vmdl";
-		if ( Sandbox.Mounting.Directory.Get( mount )?.GetByPath( path ) is null ) return;
+		if ( Sandbox.Mounting.Directory.Get( mount )?.GetByPath( path ) is null ) return null;
 		var mesh = Model.Load( path );
-		if ( !mesh.IsValid() || mesh.IsError ) return;
+		if ( !mesh.IsValid() || mesh.IsError ) return null;
 		var go = new GameObject( false, "Shell casing" );
 		go.NetworkMode = NetworkMode.Never;
 		go.Tags.Add( "debris", "nocollide_props" );
@@ -347,6 +347,7 @@ static partial class WeaponEffects
 		body.Velocity = velocity;
 		// Tempent spin is pitch, yaw and roll in degrees per second.
 		body.AngularVelocity = (facing.Right * spin.pitch + facing.Up * spin.yaw + facing.Forward * spin.roll).Normal * spin.AsVector3().Length.DegreeToRadian();
+		return go;
 	}
 
 	/// <summary>Approximation: trail particles fall and slow down; these streaks fly straight for at most this long.</summary>

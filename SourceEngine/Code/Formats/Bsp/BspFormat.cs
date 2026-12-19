@@ -8,6 +8,8 @@ internal class BspFormat
 	internal virtual int MaxVersion => 21;
 	internal virtual bool VersionFirstLumps => false;
 	internal virtual int? MultiblendLump => null;
+	/// <summary>Whether a surface that is flagged as a trigger is one, and so isn't drawn.</summary>
+	internal virtual bool IsTriggerSurface( string material ) => true;
 	internal virtual PropLayout StaticProps( int version ) => version switch
 	{
 		4 => new( 56 ),

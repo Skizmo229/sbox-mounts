@@ -161,7 +161,9 @@ public abstract partial class SourceGameMount
 		public readonly Dictionary<string, Lazy<SourceTexture>> TextureSources = new( StringComparer.OrdinalIgnoreCase );
 		public readonly Dictionary<Material, SourceMaterialVariant> MaterialVariants = new( ReferenceEqualityComparer.Instance );
 		public readonly Dictionary<string, MapImportEntry> MapImports = new( StringComparer.OrdinalIgnoreCase );
+		public Dictionary<string, string> ModelMaterials;
 		public Texture CameraRenderTarget;
+		public Texture ScopeRenderTarget;
 
 		public readonly List<SourceFile> TalkerManifests = [];
 
@@ -244,6 +246,7 @@ public abstract partial class SourceGameMount
 			MaterialSources.Clear();
 			MaterialVariants.Clear();
 			CameraRenderTarget?.Dispose();
+			ScopeRenderTarget?.Dispose();
 			foreach ( var package in Packages )
 				package.Dispose();
 			Packages.Clear();
@@ -329,6 +332,18 @@ public abstract partial class SourceGameMount
 			return index.CameraRenderTarget = texture;
 		}
 	}
+
+	/// <summary>CS:GO's _rt_SniperScope, the picture the lenses of its scopes show. The scope in use draws it.</summary>
+	internal Texture GetScopeRenderTarget()
+	{
+		lock ( indexLock )
+		{
+			return index.ScopeRenderTarget ??= Texture.CreateRenderTarget().WithSize( 1024, 1024 )
+				.WithFormat( ImageFormat.RGBA8888 ).WithInitialColor( Color.Black )
+				.Create( $"source1/{Ident}/_rt_sniperscope" );
+		}
+	}
+
 	internal byte[] GetFileBytes( string filename )
 	{
 		using var stream = OpenContentFile( filename );

@@ -14,7 +14,7 @@ internal static class WeaponScript
 				throw new NotSupportedException( $"{path}: encrypted weapon script has no known key." );
 			new IceKey( Encoding.ASCII.GetBytes( iceKey ) ).Decrypt( data );
 		}
-		return Encoding.UTF8.GetString( data ).TrimEnd( '\0' );
+		return Encoding.UTF8.GetString( data ).TrimStart( '\uFEFF' ).TrimEnd( '\0' );
 	}
 
 	internal static SourceModelWeaponData Read( string text, string path, SkillConfig skill ) => Read( Parse( text, path ), path, skill );

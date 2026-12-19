@@ -11,12 +11,15 @@ public sealed partial class AnimationPlayer
 		builder.WithSkeleton( targetSkeleton ?? _model.AnimationSkeleton() );
 		var clips = _model.AnimationClips();
 		var actions = ActionLayers.Values.SelectMany( variants => variants ).DistinctBy( s => s.Name ).ToDictionary( s => s.Name );
+		// A masked action blended by a pose parameter needs each of its cells filled in from the idle, as the whole clip is.
+		var maskedCells = !UseActionGrids ? [] : actions.Values.Where( s => !s.Delta && s.BoneMask is not null ).SelectMany( s => s.BlendGrid ?? [] ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		var fitted = retarget is null ? null : new Dictionary<string, Clip>( StringComparer.OrdinalIgnoreCase );
 		Clip ResolveClip( string name )
 		{
 			var stance = SequenceStances?.GetValueOrDefault( name );
 			if ( stance is null && actions.TryGetValue( name, out var action ) && !action.Delta && action.BoneMask is not null )
 				stance = ActionBase;
+			if ( stance is null && maskedCells.Contains( name ) ) stance = ActionBase;
 			var source = stance is null ? clips[name] : clips.OverPose( _model, stance, name );
 			if ( retarget is null ) return source;
 			if ( fitted.TryGetValue( name, out var clip ) ) return clip;
@@ -67,7 +70,8 @@ public sealed partial class AnimationPlayer
 		var adjustPose = targetSkeleton is null && retarget is null && UseBlendGrids
 			&& Sandbox.Mounting.Directory.Get( MountContent.Of( _model ) ) is SourceGameMount mount
 			? mount.CreatePoseAdjustment( _model, names, builder, Parameter ) : null;
-		foreach ( var axis in gridded.Concat( clipLayers.Values.SelectMany( layers => layers ).Distinct() ).SelectMany( s => s.BlendAxes ) )
+		var actionGrids = actions.Values.Where( s => UseActionGrids && s.Delta && HasGrid( s ) ).ToHashSet();
+		foreach ( var axis in gridded.Concat( clipLayers.Values.SelectMany( layers => layers ).Distinct() ).Concat( actionGrids ).SelectMany( s => s.BlendAxes ) )
 			Parameter( axis );
 		_gestures = Gestures.Where( x => _sequences.Get( x ) is { Delta: true } && HasClip( x ) ).Distinct().ToArray();
 		var gestureKeys = SlotKeys( _gestures );
@@ -119,6 +123,11 @@ public sealed partial class AnimationPlayer
 
 		GraphBuilder.Node Parameter( SourceModelSequenceData.BlendAxis axis )
 		{
+			if ( UseActionGrids && !_axes.ContainsKey( axis.Parameter ) && axis.Loop == 0 )
+			{
+				var shared = _sequences.All.SelectMany( s => s.BlendAxes ?? [] ).Where( a => string.Equals( a.Parameter, axis.Parameter, StringComparison.OrdinalIgnoreCase ) ).ToArray();
+				axis = new() { Parameter = axis.Parameter, Positions = axis.Positions, Min = shared.Min( a => a.Min ), Max = shared.Max( a => a.Max ) };
+			}
 			_axes.TryAdd( axis.Parameter, axis );
 			if ( poseParameters.TryGetValue( axis.Parameter, out var existing ) )
 				return existing;
@@ -172,7 +181,7 @@ public sealed partial class AnimationPlayer
 		// Aiming is authored per sequence. Layer its grids before the state machine blends
 		// the pose, so a run, shot or reload each carries its own arm position.
 		var poseGrids = new Dictionary<string, GraphBuilder.Node>( StringComparer.OrdinalIgnoreCase );
-		GraphBuilder.Node aimedIdle = null;
+		var aimedIdles = new Dictionary<string, GraphBuilder.Node>( StringComparer.OrdinalIgnoreCase );
 		GraphBuilder.Node Playback( string name, bool loop, bool solve = true, GraphBuilder.Node idleWeight = null, GraphBuilder.Node cycle = null )
 		{
 			if ( solve && actions.TryGetValue( name, out var sequence ) )
@@ -181,20 +190,35 @@ public sealed partial class AnimationPlayer
 				GraphBuilder.Node pose;
 				if ( sequence.Delta )
 				{
-					var layers = builder.Layers( aimedIdle ??= Playback( ActionBase, true, solve: false ) );
+					if ( !aimedIdles.TryGetValue( BaseOf( name ), out var aimedIdle ) )
+						aimedIdle = aimedIdles[BaseOf( name )] = Playback( BaseOf( name ), true, solve: false );
+					var layers = builder.Layers( aimedIdle );
 					foreach ( var target in sequence.IkTargets )
 						if ( GripHands is null || GripHands.ContainsKey( target.Bone ) )
 							layers.AddLayer( builder.ReferencePose(), new() { BoneMask = builder.BoneMask( target.TargetBone ) } );
-					layers.AddLayer( builder.TimeControlledClip( ResolveClip( name ), cycle, new() { SampleRootMotion = false } ), new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true } );
+					GraphBuilder.Node Action( string clip ) => builder.TimeControlledClip( ResolveClip( clip ), cycle, new() { SampleRootMotion = false } );
+					layers.AddLayer( actionGrids.Contains( sequence ) ? SourceBlendGrid.Build( builder, sequence, Parameter, Action ) : Action( name ),
+						new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true } );
 					pose = layers;
-					targets = targets.Concat( _sequences.Get( ActionBase ).IkTargets ).DistinctBy( target => target.Bone );
+					targets = targets.Concat( _sequences.Get( BaseOf( name ) ).IkTargets ).DistinctBy( target => target.Bone );
 				}
-				else pose = Playback( name, loop, solve: false, cycle: cycle );
+				else
+				{
+					pose = Playback( name, loop, solve: false, cycle: cycle );
+					// What its mask leaves out, such as the recoil of a shot that also moves a bowstring.
+					if ( UseActionGrids && sequence.AdditiveLayers.FirstOrDefault( layer => layer.StartsWith( "__additive/", StringComparison.Ordinal ) ) is { } rest && HasClip( rest ) )
+					{
+						var layers = builder.Layers( pose );
+						layers.AddLayer( builder.TimeControlledClip( ResolveClip( rest ), cycle, new() { SampleRootMotion = false } ),
+							new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true } );
+						pose = layers;
+					}
+				}
 
 				pose = SolveGrips( pose, targets );
 				if ( sequence.Snap ) return pose;
 				var fade = builder.Layers( pose );
-				fade.AddLayer( Playback( ActionBase, true ), new() { Weight = idleWeight } );
+				fade.AddLayer( Playback( BaseOf( name ), true ), new() { Weight = idleWeight } );
 				return fade;
 			}
 			if ( !clipLayers.TryGetValue( name, out var companions ) || companions.Length == 0 )
@@ -209,7 +233,11 @@ public sealed partial class AnimationPlayer
 					if ( companion.BlendGrid.All( cell => _model.AnimationClips()[cell].FrameCount <= 1 ) )
 						poseGrids[companion.Name] = grid;
 				}
-				layered.AddLayer( grid, new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true } );
+				var layering = _sequences.Get( name );
+				var weight = layering.LayerParameters?.GetValueOrDefault( companion.Name ) is { } parameter ? poseParameters.GetValueOrDefault( parameter )
+					: layering.CoveredLayers?.GetValueOrDefault( companion.Name ) is { } cover && poseParameters.GetValueOrDefault( cover ) is { } covering
+						? builder.Remap( covering, new Vector2( 0, 1 ), new Vector2( 1, 0 ) ) : null;
+				layered.AddLayer( grid, new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true, Weight = weight } );
 			}
 			GraphBuilder.Node result = adjustPose?.Invoke( name, layered ) ?? layered;
 			if ( !solve ) return result;

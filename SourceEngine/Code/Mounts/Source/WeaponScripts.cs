@@ -133,6 +133,10 @@ public abstract partial class SourceGameMount
 	protected virtual string WeaponScriptPrefix => "scripts/weapon_";
 
 	internal virtual string WeaponHoldName( string name, SourceModelWeaponData script ) => null;
+	/// <summary>Whether a player's body has the skeleton that the holds are made for.</summary>
+	internal virtual bool FitsWeaponHolds( Model body ) => body?.ResourcePath == "models/citizen_human/human.vmdl";
+	/// <summary>Whether a weapon with a hold is placed for it on this body.</summary>
+	internal virtual bool AnchorsWeaponHold( Model body ) => true;
 	internal virtual Transform? WeaponHoldAnchor( Model model ) =>
 		(model.Bones.GetBone( "ValveBiped.weapon_bone" ) ?? model.Bones.GetBone( "ValveBiped.weapon_bone_left" ))?.LocalTransform;
 

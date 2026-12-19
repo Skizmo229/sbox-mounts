@@ -17,7 +17,7 @@ internal sealed class HumanHoldRetarget
 	readonly Rotation[] _bindFrames;
 	readonly Rotation _humanToSourceBind;
 
-	internal HumanHoldRetarget( Skeleton source, Skeleton human, string weaponBone, bool leftHandWeapon, bool fullBody = false )
+	internal HumanHoldRetarget( Skeleton source, Skeleton human, string weaponBone, bool leftHandWeapon, bool fullBody = false, string leftWeaponBone = "weapon_hand_L" )
 	{
 		_leftHandWeapon = leftHandWeapon;
 		_source = source;
@@ -54,7 +54,7 @@ internal sealed class HumanHoldRetarget
 
 		var indices = source.Bones.ToDictionary( bone => bone.Name, bone => bone.Index );
 		_weaponBone = weaponBone is null ? -1 : indices[weaponBone];
-		_leftWeaponBone = leftHandWeapon && indices.TryGetValue( "weapon_hand_L", out var leftWeapon ) ? leftWeapon : -1;
+		_leftWeaponBone = leftHandWeapon && indices.TryGetValue( leftWeaponBone, out var leftWeapon ) ? leftWeapon : -1;
 		var valveBiped = indices.ContainsKey( "ValveBiped.Bip01_Pelvis" );
 		string SourceName( string humanName, string valveName ) => valveBiped ? $"ValveBiped.Bip01_{valveName}"
 			: humanName switch { "head" => "head_0", "spine_2" => "spine_3", _ => humanName };

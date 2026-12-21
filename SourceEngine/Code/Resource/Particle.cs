@@ -5,6 +5,9 @@ namespace Source1;
 /// <summary>Converts a Source particle system definition to the engine's ordinary particle components.</summary>
 internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFile> file, string name ) : ResourceLoader<SourceGameMount>
 {
+	/// <summary>Tags a system whose color is control point 1's, which the game sets as the effect's tint (MCV's smoke and gas).</summary>
+	internal const string ControlPointColorTag = "source1_cp1_color";
+
 	private PrefabFile prefab;
 	internal string SourcePath => sourcePath;
 	private readonly SortedSet<string> unsupported = new( StringComparer.OrdinalIgnoreCase );
@@ -165,6 +168,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		readonly List<PcfFile.Element> yawSpinOps = new();
 		readonly List<PcfFile.Element> rotationOscillations = new();
 		readonly List<PcfFile.Element> colorFades = new();
+		/// <summary>The color is control point 1's, set every frame: the game hands it over as the effect's tint.</summary>
+		bool colorFromControlPoint;
 		readonly List<Func<float, float?>> radiusGraphs = new();
 		readonly List<Func<float, float?>> alphaGraphs = new();
 		PcfFile.Element ropePercentageAlpha;
@@ -265,6 +270,13 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			}
 			ApplyRadius();
 			ApplyRotation();
+			if ( colorFromControlPoint )
+			{
+				// Written each frame, it wins over the birth color and any fade; the tint carries the color itself.
+				effect.Gradient = Color.White.WithAlpha( ColorValue( system, "color", Color.White ).a );
+				colorFades.Clear();
+				root.Tags.Add( ControlPointColorTag );
+			}
 			ApplyColorFades();
 			ApplyVelocity();
 			if ( lateInitializers.Count > 0 ) initialization.Steps = [.. initializers, .. lateInitializers];
@@ -388,6 +400,10 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "lifetime random":
 					timedFields.Remove( LifetimeField );
 					effect.Lifetime = Range( op, "lifetime_min", "lifetime_max", 0, "lifetime_random_exponent" );
+					// Source ends a particle the frame after its life runs out, however short. s&box keeps one that starts with less than about
+					// 0.0001 s for good, so a random life from 0 left glows on Military Conflict: Vietnam's debris for ever.
+					if ( loader.Host.HasFadedContent && op.Number( "lifetime_min", 0 ) < ShortestLife )
+						effect.Lifetime = RandomRange( ShortestLife, Math.Max( op.Number( "lifetime_max", 0 ), ShortestLife ), op.Number( "lifetime_random_exponent", 1 ) );
 					break;
 				case "trail length random":
 					trailLength = Range( op, "length_min", "length_max", 0.1f, "length_random_exponent" );
@@ -614,6 +630,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		const int RadiusField = 3;
 		const int TrailLengthField = 10;
 		const int RollField = 4;
+		const int ColorField = 6;
 		const int AlphaField = 7;
 		/// <summary>Source's PARTICLE_ATTRIBUTE_ALPHA2, the alternate alpha.</summary>
 		const int AlternateAlphaField = 16;
@@ -666,7 +683,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			switch ( field )
 			{
 				case LifetimeField:
-					effect.Lifetime = new ParticleFloat( min, max );
+					effect.Lifetime = loader.Host.HasFadedContent ? new ParticleFloat( Math.Max( min, ShortestLife ), Math.Max( max, ShortestLife ) ) : new ParticleFloat( min, max );
 					break;
 				case RadiusField:
 					effect.InitialScale = new ParticleFloat( min * 2, max * 2 );
@@ -792,6 +809,17 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "alpha fade and decay":
 					AddAlphaFade( op );
 					break;
+				// CS:GO's branch: a SimpleSpline fade over a share of the life, from the initial alpha (MCV's client.dll).
+				case "alpha fade in simple" when loader.Host.HasFadedContent:
+				case "alpha fade out simple" when loader.Host.HasFadedContent:
+					var outward = name == "alpha fade out simple";
+					var share = op.Number( outward ? "proportional fade out time" : "proportional fade in time", 0.25f );
+					var simple = AlphaOperator<SourceParticleAlphaFade>();
+					(simple.FadeOut, simple.Offset, simple.Duration, simple.Edge, simple.Proportional, simple.Ease) = (outward, 0, new( share, share ), 0, true, true);
+					break;
+				case "movement max velocity" when loader.Host.HasFadedContent:
+					root.AddComponent<SourceParticleMaxVelocity>().Maximum = op.Number( "Maximum Velocity" );
+					break;
 				case "radius scale":
 					radiusOps.Add( op );
 					break;
@@ -847,6 +875,13 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					break;
 				case "color fade":
 					colorFades.Add( op );
+					break;
+				// MCV's smoke and gas grenades (CS:GO's branch) copy control point 1 into the color, 0 to 255 in and out, so the point's
+				// value is the color as it is. The game sets it from the grenade's own color, which reaches the effect as its tint.
+				case "remap control point to vector" when loader.Host.HasFadedContent && (int)op.Number( "output field" ) == ColorField
+					&& (int)op.Number( "input control point number" ) == 1 && op.Number( "input maximum" ) == op.Number( "output maximum" )
+					&& op.Number( "input minimum" ) == op.Number( "output minimum" ) && op.Number( "input minimum" ) == 0:
+					colorFromControlPoint = true;
 					break;
 				case "graph scalar":
 					GraphScalar( op );
@@ -1386,6 +1421,17 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				ModelRenderer( op );
 				return;
 			}
+			// CS:GO's branch: an explosion's flash, a dynamic light at each particle (MCV's client.dll).
+			if ( name == "Render lights" && loader.Host.HasFadedContent )
+			{
+				var lights = root.AddComponent<SourceParticleLights>();
+				lights.Primary = ColorValue( op, "Primary Color", Color.White );
+				lights.Secondary = ColorValue( op, "Secondary Color", Color.White );
+				lights.Exponent = (int)op.Number( "Exponent" );
+				lights.Radius = new( op.Number( "Radius Min", 100 ), op.Number( "Radius Max", 100 ) );
+				lights.Lifetime = op.Number( "Lifetime" );
+				return;
+			}
 			if ( name is not "render_animated_sprites" and not "render_sprite_trail" and not "render_rope" )
 			{
 				Skip( op );
@@ -1407,7 +1453,11 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				return;
 
 			// Visibility-proxy flashes are camera effects. Their flat texture would draw as a world-space rectangle.
-			if ( parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0 )
+			var proxied = parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0;
+			// MCV's flares, fires and fuses glow this way: drawn over the world while their point can be seen (the overlay layer).
+			if ( proxied && loader.Host.HasFadedContent && op.Number( "Visibility Proxy Input Control Point Number", -1 ) == 0 )
+				root.AddComponent<SourceParticleVisibilityProxy>().Radius = op.Number( "Visibility Proxy Radius", 1 );
+			else if ( proxied )
 			{
 				Skip( op, "camera visibility proxy" );
 				return;
@@ -1587,6 +1637,9 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		var b = op.Number( max, fallback ) * scale;
 		return RandomRange( a, b, exponent is null ? 1 : op.Number( exponent, 1 ) );
 	}
+
+	/// <summary>The shortest life s&box ends by itself, in seconds: below about 0.0001 a particle stays for good.</summary>
+	const float ShortestLife = 0.001f;
 
 	static ParticleFloat RandomRange( float a, float b, float power )
 	{

@@ -36,8 +36,9 @@ static class MilitaryConflictVietnamZombies
 
 	/// <param name="key">What the settings call this kind.</param>
 	static EntityDefinition Kind( string name, string title, string description, string key, string model, string cries,
-		(float Health, float Run, float Walk, float Damage, float Range, float Reach) otherwise, Action<EntityPrefab, Zombie, Settings> configure = null, Vector2? size = null, string attackCry = "Attack" ) =>
-		new( Rounds.Mount, EntityKind.Npc, $"zombie_{name}", title, $"{Folder}{model}.mdl", "idle01" )
+		(float Health, float Run, float Walk, float Damage, float Range, float Reach) otherwise, Action<EntityPrefab, Zombie, Settings> configure = null, Vector2? size = null, string attackCry = "Attack",
+		string idle = "idle01", float? swing = null ) =>
+		new( Rounds.Mount, EntityKind.Npc, $"zombie_{name}", title, model.Contains( '/' ) ? $"{model}.mdl" : $"{Folder}{model}.mdl", idle )
 		{
 			Description = description,
 			Build = p =>
@@ -51,8 +52,8 @@ static class MilitaryConflictVietnamZombies
 				zombie.WalkSpeed = settings[$"{prefix}walk_speed", otherwise.Walk];
 				var attack = key == "" ? "regular_" : prefix;
 				zombie.AttackDamage = settings[$"{attack}attack_damage", otherwise.Damage];
-				zombie.Idle = "idle01";
-				zombie.Move = "walk01";
+				zombie.Idle = idle;
+				zombie.Move = idle == "idle01" ? "walk01" : "walk";
 				zombie.Attack = null;
 				zombie.EyeHeight = 64;
 				zombie.BloodImpactParticle = "greenblood_impact_red_01";
@@ -73,7 +74,7 @@ static class MilitaryConflictVietnamZombies
 				// Asked in this order, so whatever a kind can do comes before its claws.
 				configure?.Invoke( p, zombie, settings );
 				var claws = p.Root.AddComponent<ZombieClaws>();
-				claws.Range = settings[$"{attack}attack_range", otherwise.Range];
+				claws.Range = swing ?? settings[$"{attack}attack_range", otherwise.Range];
 				claws.LungeRange = reach;
 				claws.AttackCry = attackCry;
 			}
@@ -194,5 +195,58 @@ static class MilitaryConflictVietnamZombies
 			scream.Interval = settings["screamer_scream_interval_damage", 0.2f];
 			scream.Length = settings["screamer_scream_duration_damage", 2.5f];
 		}, attackCry: "AttackShort" );
+
+		// The animals of the zombie mode. Their clips follow the humanoids' names, so the claws, flinches and rising serve them too.
+		const string Critters = "models/props_critters/";
+
+		yield return Kind( "hound", "Zombie Hound", "Runs you down and leaps at your throat", "dog", $"{Critters}zombie_dog", "Dog", (45, 315, 150, 8, 20, 160), ( p, zombie, _ ) =>
+		{
+			zombie.EyeHeight = 30;
+			zombie.MeleeHitSound = "Vietnam_Zombie_Dog.Bite";
+			// Its fur, or the bald skin.
+			zombie.Skins = [0, 1];
+		}, new( 36, 40 ), idle: "idle", swing: 20 );
+
+		yield return Kind( "hound_burning", "Zombie Burning Hound", "A hound on fire, which sets you on fire", "dog_burning", $"{Critters}zombie_dog", "Dog", (40, 315, 150, 8, 20, 160), ( p, zombie, settings ) =>
+		{
+			zombie.EyeHeight = 30;
+			zombie.MeleeHitSound = "Vietnam_Zombie_Dog.Bite";
+			zombie.FireProof = true;
+			zombie.Skins = [2];
+			zombie.Parts = new() { ["flame"] = 1 };
+			var fire = p.Root.AddComponent<ZombieFire>();
+			fire.Damage = settings["dog_burning_flame_damage", 3];
+			fire.Interval = settings["dog_burning_flame_damage_interval", 0.2f];
+			fire.BurnTime = settings["dog_burning_ignite_damage_lifetime", 4];
+		}, new( 36, 40 ), idle: "idle", swing: 20 );
+
+		yield return Kind( "buffalo", "Zombie Buffalo", "Gores whoever it reaches, and charges from afar", "buffalo", $"{Critters}zombie_buffalo", "Buffalo", (2300, 200, 100, 42, 42, 108), ( p, zombie, settings ) =>
+		{
+			// Its settings name its speeds the other way round from everyone else's.
+			zombie.RunSpeed = zombie.MoveSpeed = settings["run_speed_buffalo", 200];
+			zombie.WalkSpeed = settings["walk_speed_buffalo", 100];
+			zombie.EyeHeight = 52;
+			zombie.MeleeHitSound = "Vietnam_Zombie_Buffalo.Ram";
+			zombie.MeleeHullHalfSize = new( 20, 20, 24 );
+		}, new( 60, 64 ), idle: "idle" );
+
+		yield return Kind( "rat", "Zombie Rat", "Small and quick; it bursts after a while", "rat", $"{Critters}zombie_rat", "Rat", (8, 255, 110, 2, 108, 108), ( p, zombie, settings ) =>
+		{
+			zombie.EyeHeight = 8;
+			zombie.MeleeHitSound = "Vietnam_Zombie_Rat.Bite";
+			zombie.MeleeHullHalfSize = new( 8, 8, 8 );
+			zombie.Skins = [0, 1];
+			p.Root.AddComponent<ZombieFuse>().Delay = settings["rat_explode_time", 45];
+		}, new( 14, 14 ), idle: "idle", swing: 16 );
+
+		yield return Kind( "elephant", "Zombie Elephant", "Slow and huge; it gives birth to rats", "elephant", $"{Critters}zombie_elephant", "Elephant", (7475, 70, 70, 192, 96, 96), ( p, zombie, settings ) =>
+		{
+			zombie.EyeHeight = 100;
+			zombie.MeleeHitSound = "Vietnam_Zombie_Elephant.TuskHit";
+			zombie.MeleeHullHalfSize = new( 24, 24, 32 );
+			zombie.StaggerShare = 1;
+			zombie.Topples = true;
+			p.Root.AddComponent<ZombieBirth>().Interval = settings["elephant_spawn_rat_timer", 3.5f];
+		}, new( 110, 112 ), idle: "idle" );
 	}
 }

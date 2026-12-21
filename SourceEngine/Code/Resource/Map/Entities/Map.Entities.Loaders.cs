@@ -63,6 +63,7 @@ partial class MapLoader
 			"info_particle_system" when mount?.HasMapParticles == true => new ParticleSystemLoader(),
 			"func_precipitation" when mount?.HasParticlePrecipitation == true => new PrecipitationLoader(),
 			"func_precipitation_blocker" when mount?.HasParticlePrecipitation == true => new PrecipitationBlockerLoader(),
+			"func_airstrike_blocker" when mount?.HasFadedContent == true => new StrikeBlockerLoader(),
 			"point_spotlight" when mount?.HasMapSpotlights == true => new SpotlightLoader(),
 			"env_soundscape" => new SoundscapeEntityLoader(),
 			var pickup when mount?.MapPickup( pickup ) is { } definition => new UsablePickupLoader( definition.Model, definition.Configure ),

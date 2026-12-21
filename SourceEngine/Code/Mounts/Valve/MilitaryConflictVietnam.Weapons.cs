@@ -34,15 +34,25 @@ public sealed partial class MilitaryConflictVietnam
 
 	internal override bool AnchorsWeaponHold( Model body ) => FitsWeaponHolds( body );
 
-	/// <summary>The fists' models show nothing to make a picture of, but the game has one of its own.</summary>
-	const string FistsPicture = "materials/panorama/images/icons/equipment/weapon_fists.svg", FistsCard = "models/weapons/fists_icon";
+	/// <summary>
+	/// Weapons that the spawn menu pictures by the game's own icon on a card: the fists' models show nothing to make a picture of, and the
+	/// morphine's syrette (w_morph, under 4 units long) is a speck in its tile.
+	/// </summary>
+	static readonly string[] IconCarded = ["fists", "morphine"];
+	static string Picture( string name ) => $"materials/panorama/images/icons/equipment/weapon_{name}.svg";
+	static string IconCard( string name ) => $"models/weapons/{name}_icon";
+	bool HasIconCard( string name ) => IconCarded.Contains( name ) && GetContentPath( Picture( name ) ) is not null;
 
 	private protected override string MountScriptIcon( MountContext context, string script, VmtNode root )
 	{
-		if ( !script.EndsWith( "weapon_fists.txt", StringComparison.OrdinalIgnoreCase ) || GetContentPath( FistsPicture ) is null ) return null;
+		var file = System.IO.Path.GetFileNameWithoutExtension( script ).ToLowerInvariant();
+		var name = file.StartsWith( "weapon_", StringComparison.Ordinal ) ? file["weapon_".Length..] : null;
+		if ( name is null || !HasIconCard( name ) ) return null;
+		context.Add( ResourceType.Model, IconCard( name ), new IconCardLoader( Picture( name ) ) { Flags = ResourceFlags.DeveloperOnly } );
+		// The weapon bar shows the fists' icon too. The morphine's is there to choose in its options.
+		if ( name != "fists" ) return null;
 		var path = $"{script}.icon.vtex";
-		context.Add( ResourceType.Texture, path, new VectorIconLoader( FistsPicture ) );
-		context.Add( ResourceType.Model, FistsCard, new IconCardLoader( FistsPicture ) { Flags = ResourceFlags.DeveloperOnly } );
+		context.Add( ResourceType.Texture, path, new VectorIconLoader( Picture( name ) ) );
 		return $"mount://{Ident}/{path}";
 	}
 
@@ -183,6 +193,7 @@ public sealed partial class MilitaryConflictVietnam
 				weapon.DisplayName = title;
 				weapon.HoldType = hold;
 				weapon.AddComponent<WeaponWeight>().Real = data.Mass;
+				weapon.AddComponent<WeaponOptions>();
 				configure( weapon );
 			}, view => ConfigureView( view, data, clips ) );
 
@@ -215,8 +226,14 @@ public sealed partial class MilitaryConflictVietnam
 				ConfigureGun( weapon, data );
 				weapon.Npc = NpcUse( type, weapon.PrimaryAutomatic, weapon.Npc );
 				if ( grenade is null ) return;
+				// The game carries the launcher under a barrel as an item of its own. A rifle grenade is put on the rifle.
+				if ( IsUnderbarrel( grenade ) )
+				{
+					weapon.LauncherWeapon = grenade;
+					return;
+				}
 				weapon.GrenadeScript = "weapon_" + grenade;
-				weapon.GrenadeClips = IsUnderbarrel( grenade ) ? WeaponViewModel.ClipSets.Underbarrel : WeaponViewModel.ClipSets.RifleGrenade;
+				weapon.GrenadeClips = WeaponViewModel.ClipSets.RifleGrenade;
 				(weapon.RoundModel, weapon.RoundTrail, weapon.BlastFamily, weapon.BlastSound) = GrenadeRound( grenade );
 			} );
 
@@ -250,8 +267,7 @@ public sealed partial class MilitaryConflictVietnam
 				// Measured between their feet, so it has the width of a body on top. Any farther, and soldiers stand and swing at the air.
 				weapon.Npc = weapon.Npc with { MinRange = 0, MaxRange = data.MeleeRange + 26, BurstMin = 1, BurstMax = 2, RestMin = 0.5f, RestMax = 1.2f };
 			} ),
-			"fists" => Set<Melee>( WeaponBucket.Melee, WeaponHolds.Fists, weapon => ConfigureKick( weapon, data ) )
-				.Select( part => part.Kind == EntityKind.Weapon && GetContentPath( FistsPicture ) is not null ? part with { PreviewModel = FistsCard } : part ),
+			"fists" => Carded( Set<Melee>( WeaponBucket.Melee, WeaponHolds.Fists, weapon => ConfigureKick( weapon, data ) ) ),
 			"flamethrower" or "chainsaw" => Set<Sprayer>( WeaponBucket.Explosive, "shotgun", weapon =>
 			{
 				ConfigureGun( weapon, data );
@@ -262,6 +278,9 @@ public sealed partial class MilitaryConflictVietnam
 			"equipment" => Equipment(),
 			_ => null
 		};
+
+		IEnumerable<EntityDefinition> Carded( IEnumerable<EntityDefinition> parts ) =>
+			parts.Select( part => part.Kind == EntityKind.Weapon && HasIconCard( name ) ? part with { PreviewModel = IconCard( name ) } : part );
 
 		// China Lake and the M79s are launchers of their own, and fire what goes under a barrel.
 		IEnumerable<EntityDefinition> GrenadeWeaponOnly( string hold, WeaponViewModel.ClipSets clips )
@@ -293,7 +312,7 @@ public sealed partial class MilitaryConflictVietnam
 			_ when name.StartsWith( "gasmask", StringComparison.Ordinal ) => Set<GasMask>( WeaponBucket.Equipment, "slam", weapon => weapon.UsesAmmo = false ),
 			"ammobox_us" or "ammobox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = true ),
 			"medicbox_us" or "medicbox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = weapon.Heals = true ),
-			"morphine" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Heals = true ),
+			"morphine" => Carded( Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Heals = true ) ),
 			_ => null
 		};
 	}

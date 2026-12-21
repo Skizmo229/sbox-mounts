@@ -8,6 +8,8 @@ internal sealed class SourceModel( SourceGameMount mount, string path, (MdlFile 
 	internal (MdlFile Mdl, VtxFile Vtx, PhyFile Physics) Source { get; } = source;
 	internal Transform[] ReferencePose { get; } = referencePose;
 	internal Rotation? BindHeading { get; } = bindHeading;
+	/// <summary>Its clips, when it was read with them.</summary>
+	internal MdlFile.ImportedAnimations Animations => animations;
 
 	internal Model Build( string name, bool mirrored = false )
 	{

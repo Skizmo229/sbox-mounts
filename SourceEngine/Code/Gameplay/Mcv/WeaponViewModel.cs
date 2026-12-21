@@ -28,7 +28,13 @@ public sealed class WeaponViewModel : ViewModel
 	private protected override bool PumpsAfterShot => Holder is not { UsesPrimaryClip: true, Clip1: 0 } || !_keepsBoltOpen;
 	bool _keepsBoltOpen;
 
-	internal override AnimationPlayer CreatePlayer( ModelSequences sequences, string idle ) => new() { UseBlendGrids = true, UseActionGrids = true };
+	// The clips already hold each hand where MCV's animators put it on the weapon. Solving the hand holds again at runtime
+	// turned the hand round its wrist, so melee weapons and grenades sat beside the hand instead of in it.
+	internal override AnimationPlayer CreatePlayer( ModelSequences sequences, string idle ) => new()
+	{
+		UseBlendGrids = true, UseActionGrids = true, GripHands = Holder is Melee or GrenadeWeapon ? NoGrips : null
+	};
+	static readonly Dictionary<string, string> NoGrips = [];
 
 	protected override IEnumerable<(string Name, bool Loop)> InteractionClips( ModelSequences sequences )
 	{
@@ -161,6 +167,10 @@ public sealed class WeaponViewModel : ViewModel
 		{
 			_dressed = model;
 			script.Dress( Renderer, (Holder as ISkinChoice)?.ChosenSkin );
+			// A script's parts are for its world model too, which can have more choices: the German and VC shovels ask for the
+			// third and second of a view model that has one, and drew nothing. The game leaves a part it hasn't got as it was.
+			foreach ( var part in model.Parts.All )
+				if ( (uint)Renderer.GetBodyGroup( part.Index ) >= (uint)part.Choices.Count ) Renderer.SetBodyGroup( part.Index, 0 );
 			_skin = (Holder as ISkinChoice)?.ChosenSkin ?? script.Skin;
 			_rounds = [.. model.Parts.All.Select( part => (part.Name, Round: part.Name.StartsWith( "bullet", StringComparison.OrdinalIgnoreCase )
 				&& int.TryParse( part.Name.AsSpan( "bullet".Length ), out var round ) ? round : 0) ).Where( part => part.Round > 0 )];
@@ -178,6 +188,18 @@ public sealed class WeaponViewModel : ViewModel
 		}
 		base.OnUpdate();
 		DressArms();
+		HideArmsWithoutWeapon();
+	}
+
+	/// <summary>
+	/// The arms are merged onto the weapon's bones. While the weapon is hidden (its clips still loading on a first draw) they
+	/// have no pose to take and showed alone for a moment, so they are drawn only with it.
+	/// </summary>
+	void HideArmsWithoutWeapon()
+	{
+		if ( MergedRenderer?.SceneModel is not { } arms || !arms.IsValid() ) return;
+		var shown = Renderer?.SceneModel is { } model && model.IsValid() && model.RenderingEnabled;
+		if ( arms.RenderingEnabled != shown ) arms.RenderingEnabled = shown;
 	}
 
 	int _skin;
@@ -210,6 +232,9 @@ public sealed class WeaponViewModel : ViewModel
 		// A reload moves its own rounds, by events in its clip.
 		// A rifle set to its grenades counts those, and its magazine stays as it was.
 		if ( weapon is { UsesPrimaryClip: true, IsReloading: false } and not Firearm { GrenadeMode: true } ) ShowRounds( weapon, weapon.Clip1 );
+		// A launcher's reload has the hand bring the next round in, but its clip only says so for some of them: the bazooka's
+		// rocket stayed hidden until the reload was over. Where the clip sets no parts, the next round shows from the start.
+		else if ( weapon is Launcher { IsReloading: true } && !SetsParts( Current ) ) ShowBelt( Math.Min( weapon.Clip1 + weapon.Ammo1, weapon.PrimaryClipSize ) );
 		if ( ClipSet == ClipSets.RifleGrenade ) SetPart( "grenade", weapon is { Clip1: 0, IsReloading: false } ? 0 : 1 );
 		else if ( weapon is Firearm { GrenadeScript: not null, GrenadeClips: ClipSets.RifleGrenade } gun )
 		{
@@ -218,6 +243,9 @@ public sealed class WeaponViewModel : ViewModel
 		}
 		foreach ( var (name, value) in _poses ) player.SetPoseParameter( name, value );
 	}
+
+	bool SetsParts( string clip ) => clip is not null && Renderer?.Model is { } model
+		&& ModelSequences.Of( model ).Get( clip )?.Events.Any( e => e.Name?.StartsWith( "AE_CL_BODYGROUP", StringComparison.Ordinal ) == true ) == true;
 
 	void ShowRounds( Weapon weapon, int rounds )
 	{

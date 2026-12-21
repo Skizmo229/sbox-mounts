@@ -65,8 +65,7 @@ public partial class Firearm
 			_contextHeld = true;
 			_useAlone = false;
 			if ( Occupied || IsReloading ) return;
-			if ( HasLauncher ) SwitchGrenade();
-			else if ( script.Barrels > 1 ) FireBarrels( script );
+			if ( script.Barrels > 1 ) FireBarrels( script );
 			else if ( GrenadeMode ) Hint.Show( Scene, "Take the rifle grenade off first" );
 			else if ( script.HasSpecial ) UseAttachment( script );
 			else NextSkin( script );
@@ -79,9 +78,8 @@ public partial class Firearm
 		}
 	}
 
-	bool HasLauncher => GrenadeScript is not null && GrenadeClips == WeaponViewModel.ClipSets.Underbarrel;
 	/// <summary>Whether it does something with use and attack2.</summary>
-	bool HasSpecialKey( ScriptWeapon script ) => script.HasSpecial || HasLauncher || HasSkins;
+	bool HasSpecialKey( ScriptWeapon script ) => script.HasSpecial || HasSkins;
 	/// <summary>Whether use and reload changes something.</summary>
 	protected virtual bool HasChoices => Script is { Modes.Count: > 1 } || GrenadeScript is not null;
 	/// <summary>What use and reload does: the next fire mode, then the grenade, then round again.</summary>
@@ -95,7 +93,7 @@ public partial class Firearm
 		}
 		else if ( GrenadeScript is not null && (script.Modes.Count < 2 || ModeIndex % script.Modes.Count == script.Modes.Count - 1)
 			// A rifle grenade goes on where the bayonet does.
-			&& (HasLauncher || !BayonetFixed) )
+			&& !BayonetFixed )
 			SwitchGrenade();
 		else if ( script.Modes.Count > 1 ) NextMode( script );
 		else Hint.Show( Scene, "Take the bayonet off first" );
@@ -119,9 +117,8 @@ public partial class Firearm
 	void Explain( ScriptWeapon script )
 	{
 		var actions = new List<string>();
-		var rifleGrenade = GrenadeScript is not null && !HasLauncher;
+		var rifleGrenade = GrenadeScript is not null;
 		if ( script.Modes.Count > 1 || rifleGrenade ) actions.Add( $"{Key( "reload" )} {(!rifleGrenade ? "fire mode" : script.Modes.Count > 1 ? "fire mode and rifle grenade" : "rifle grenade")}" );
-		if ( HasLauncher ) actions.Add( $"{Key( "attack2" )} grenade launcher" );
 		if ( OwnChoice is { } choice ) actions.Add( $"{Key( "reload" )} {choice}" );
 		if ( Clip( "ACT_VM_BASH" ) is not null ) actions.Add( $"{Key( "attack1" )} bash" );
 		if ( script.HasBipod ) actions.Add( $"{Key( "attack2" )} bipod" );
@@ -373,6 +370,7 @@ public partial class Firearm
 		base.OnAdded( inventory );
 		if ( chambered > 0 ) Clip1 += chambered;
 		GiveGrenades( inventory );
+		LinkLauncher( inventory );
 	}
 
 	internal override string SelectIdleClip( WeaponClips clips ) => BipodDown ? Clip( "ACT_VM_DEPLOY" ) : _walled ? Clip( "ACT_VM_NEARWALL" ) : null;

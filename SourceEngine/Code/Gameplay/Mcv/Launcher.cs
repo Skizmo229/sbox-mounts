@@ -9,6 +9,19 @@ public sealed class Launcher : Firearm
 	[Property] public RoundTypes Round { get; set; }
 
 	public override void PrimaryAttack() => FireRound( Round );
+
+	// A round's model loads the first time one is drawn, which took about as long as a rocket flies: the first rocket of a
+	// session crossed the map unseen. It loads with the launcher instead, and is kept.
+	Model _round;
+
+	protected override void OnEquipped()
+	{
+		base.OnEquipped();
+		if ( _round is null && !string.IsNullOrEmpty( RoundModel ) && !Application.IsDedicatedServer && MountContent.OfWeapon( this ) is { } mount )
+			_ = KeepRound( $"mount://{mount}/{RoundModel}.vmdl" );
+	}
+
+	async Task KeepRound( string path ) => _round = await ModelLoader.LoadAsync( path );
 }
 
 /// <summary>Firing a rocket, a grenade or the like, which a rifle does too once it's set to its grenades.</summary>
@@ -77,6 +90,8 @@ public sealed class ExplosiveRound : Projectile
 	internal string Family { get; set; } = "underbarrelgrenade";
 	internal string BlastSound { get; set; }
 	internal float IgniteRadius { get; set; }
+	// The face it hit. The game turns some blasts to face out of it.
+	Vector3? _surface;
 	/// <summary>How fast it falls. A recoilless rifle's shell flies straight.</summary>
 	[Property] internal float Fall { get; set; } = Rounds.Gravity;
 
@@ -99,6 +114,7 @@ public sealed class ExplosiveRound : Projectile
 		if ( Piercing > 0 && tr.GameObject?.GetComponentInParent<VehicleHealth>() is { } vehicle ) vehicle.Pierce( Piercing, Attacker, tr.EndPosition );
 		// The blast starts in the open rather than inside what was hit.
 		WorldPosition = tr.EndPosition + tr.Normal * 4;
+		_surface = tr.Normal;
 		Detonate();
 	}
 
@@ -107,7 +123,7 @@ public sealed class ExplosiveRound : Projectile
 	void Detonate()
 	{
 		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null, 20 );
-		Explode( particle: Blasts.Particle( Scene, MountName, Family, WorldPosition ), sound: BlastSound ?? "BaseExplosionEffect.Sound" );
+		Explode( particle: Blasts.Particle( Scene, MountName, Family, WorldPosition ), rotation: Blasts.Facing( Scene, Family, WorldPosition, _surface ), sound: BlastSound ?? "BaseExplosionEffect.Sound" );
 	}
 }
 

@@ -297,11 +297,11 @@ public sealed partial class Soldier : CombatNpc
 		// The first choice of a part is the usual one, and the roll picks from the rest.
 		void Other( string part, int roll )
 		{
-			if ( roll > 0 && model.Parts.Get( part )?.Choices.Count is > 1 and var count ) Choose( part, 1 + roll % (count - 1) );
+			if ( roll > 0 && SoldierParts.Find( model, part )?.Choices.Count is > 1 and var count ) Choose( part, 1 + roll % (count - 1) );
 		}
 		void Choose( string part, int choice )
 		{
-			if ( model.Parts.Get( part ) is { } choices && choice < choices.Choices.Count ) Renderer.SetBodyGroup( part, choice );
+			if ( SoldierParts.Find( model, part ) is { } choices && choice < choices.Choices.Count ) Renderer.SetBodyGroup( choices.Index, choice );
 		}
 	}
 

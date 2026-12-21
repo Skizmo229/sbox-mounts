@@ -21,7 +21,26 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 	[Property] public float Damage { get; set; } = 55;
 	/// <summary>How far a shot can stray for each unit it goes.</summary>
 	[Property] public float Spread { get; set; }
-	[Property] public float HeatPerShot { get; set; }
+
+	// Heat runs from 0 (cold) to 1 (overheated). The defaults are the game's own (its server's vietnam_mountedgun_* settings).
+
+	/// <summary>
+	/// Heat each round adds, as a share of full heat (1 = overheated) per shot. Times the fire rate, that's the heat a
+	/// second while firing. The game: 0.013 for the machine guns (77 rounds from cold), 0.1 for the Mk 19, 0 for the recoilless guns.
+	/// </summary>
+	[Property, Group( "Heat" ), Title( "Heat Per Shot (share of full)" )] public float HeatPerShot { get; set; }
+	/// <summary>Seconds after the next round was due before a gun that isn't overheated starts to cool. The game: 0.5 s (a quarter of its overheat time).</summary>
+	[Property, Group( "Heat" ), Title( "Cooling Delay (s)" )] public float CoolingDelay { get; set; } = 0.5f;
+	/// <summary>Heat it loses each second while it rests, as a share of full heat per second. The game: 1.4 a second (twice its cooldown rate), so 0.7 s from full to cold.</summary>
+	[Property, Group( "Heat" ), Title( "Cooling Rate (share of full / s)" )] public float CoolingRate { get; set; } = 1.4f;
+	/// <summary>Seconds after its last round was due before an overheated gun starts to cool. The game: 2 s.</summary>
+	[Property, Group( "Heat" ), Title( "Overheat Time (s)" )] public float OverheatTime { get; set; } = 2;
+	/// <summary>Heat an overheated gun loses each second once it cools, as a share of full heat per second. The game: 0.7 a second, so 1.4 s from full to cold.</summary>
+	[Property, Group( "Heat" ), Title( "Overheat Cooling Rate (share of full / s)" )] public float OverheatCoolingRate { get; set; } = 0.7f;
+	/// <summary>An overheated gun fires again once it has cooled to this share of full heat. The game: 0, cold again.</summary>
+	[Property, Group( "Heat" ), Title( "Fires Again At (share of full)" )] public float ReadyHeat { get; set; }
+	/// <summary>Cooling is multiplied by this while its barrels still turn (a factor, no unit). The game: 0.8.</summary>
+	[Property, Group( "Heat" ), Title( "Spinning Cooling Scale (x)" )] public float SpinningCoolingScale { get; set; } = 0.8f;
 	/// <summary>How long its barrels take to get up to speed before the first round. Zero for a gun whose barrels don't turn.</summary>
 	[Property] public float WindUp { get; set; }
 	[Property] public float WindDown { get; set; }
@@ -54,7 +73,7 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 	/// <summary>How fast the barrels turn, from 0 to the 1 they fire at.</summary>
 	[Sync( SyncFlags.FromHost )] public float Spin { get; private set; }
 
-	const float Range = 8192, CoolingRate = 0.7f, SpinningCooling = 0.8f, OverheatTime = 2, NoLeaving = 0.5f, Refill = 0.385f;
+	const float Range = 8192, NoLeaving = 0.5f, Refill = 0.385f;
 	static readonly (string, bool)[] Sequences = [("idle", true), ("activate", false), ("fire", false), ("retract", false), ("idle_inactive", true)];
 	static readonly TagSet BulletTags = new( [DamageTags.Bullet] );
 
@@ -62,7 +81,7 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 	PlayerController _triggerOwner;
 	SkinnedModelRenderer _body;
 	SoundHandle _motor, _chatter;
-	TimeUntil _nextShot, _cooled, _returns;
+	TimeUntil _nextShot, _returns;
 	TimeSince _manned, _lastShot, _shown;
 	float _barrels;
 	GameObject _barrel;
@@ -290,12 +309,10 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 			return;
 		}
 		if ( !_triggerOwner.IsValid() || _triggerOwner != GetOccupant() ) _triggerOwner = null;
-		if ( Overheated && _cooled ) Overheated = false;
+		Cool();
 		var held = _triggerOwner.IsValid() && !Overheated && Ammo > 0;
 		if ( WindUp > 0 ) Spin = Spin.Approach( held ? 1 : 0, Time.Delta / (held ? WindUp : WindDown) );
 		var firing = held && (WindUp <= 0 || Spin >= 1);
-		// It only cools while it rests.
-		if ( !firing && _lastShot > 1 / FireRate ) Heat = Heat.Approach( 0, Time.Delta * CoolingRate * (Spin > 0 ? SpinningCooling : 1) );
 		if ( !firing )
 		{
 			if ( _nextShot < 0 ) _nextShot = 0;
@@ -305,6 +322,18 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 		// Carry the part of an interval that a step overshot, so that the rate holds.
 		_nextShot = Math.Max( (float)_nextShot, -Time.Delta ) + 1 / FireRate;
 		Fire( _triggerOwner );
+	}
+
+	/// <summary>
+	/// As the game does it: a gun cools once it has rested a while after the round that was due last, and one that overheated
+	/// waits longer, cools slower, and fires again only once it is cool enough.
+	/// </summary>
+	void Cool()
+	{
+		var rested = _lastShot - (FireRate > 0 ? 1 / FireRate : 0);
+		if ( rested > (Overheated ? OverheatTime : CoolingDelay) )
+			Heat = Heat.Approach( 0, Time.Delta * (Overheated ? OverheatCoolingRate : CoolingRate) * (Spin > 0 ? SpinningCoolingScale : 1) );
+		if ( Overheated && Heat <= ReadyHeat ) Overheated = false;
 	}
 
 	void Fire( PlayerController player )
@@ -324,11 +353,7 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 		Ammo--;
 		_lastShot = 0;
 		Heat = MathF.Min( 1, Heat + HeatPerShot );
-		if ( Heat >= 1 )
-		{
-			Overheated = true;
-			_cooled = OverheatTime;
-		}
+		if ( Heat >= 1 ) Overheated = true;
 		if ( BlastRadius > 0 )
 		{
 			var round = Projectile.Spawn<ExplosiveRound>( player.GameObject, MountName, muzzle, direction * RoundSpeed, Damage, BlastRadius, RoundModel, RoundTrail );

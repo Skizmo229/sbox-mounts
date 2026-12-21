@@ -153,7 +153,7 @@ internal sealed partial class SourceMaterialBuilder
 
 		var source = Host.GetSourceTexture( path, contentRoot );
 		var selectedFrame = animation?.StaticFrame ?? (animation.HasValue ? 0 : frame);
-		if ( animation?.StaticFrame is not null && (selectedFrame < 0 || selectedFrame >= source.Header.Frames) )
+		if ( (animation?.StaticFrame is not null || Host.WrapsMissingTextureFrames) && (selectedFrame < 0 || selectedFrame >= source.Header.Frames) )
 			selectedFrame = 0;
 		var animated = animation is { FrameRate: > 0 };
 		var texture = animated ? source.GetAnimationFrames() : source.GetFrame( selectedFrame );

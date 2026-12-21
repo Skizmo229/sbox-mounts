@@ -49,6 +49,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HasRadialFog => true;
 	internal override bool ZeroAlphaReferenceIsDefault => true;
 	internal override bool HasWorldPhong => true;
+	// The gas mask's view asks for frame 1 of a normal map with one.
+	internal override bool WrapsMissingTextureFrames => true;
 
 	/// <summary>
 	/// The game draws its sky and clouds live from env_sky and ignores skyname, which mostly names skies that don't exist. Every
@@ -74,6 +76,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 		foreach ( var path in models.Where( path => path.StartsWith( view, StringComparison.OrdinalIgnoreCase ) && path.IndexOf( '/', view.Length ) < 0
 			&& !path.Equals( view + "fist.mdl", StringComparison.OrdinalIgnoreCase ) ) )
 			context.Add( ResourceType.Model, $"{weapons}view_models/view_{path[weapons.Length..]}", new ViewModelPropLoader( path ) );
+		MountStandingGuns( context );
 	}
 
 	internal override IEnumerable<string> PlayerStartClasses => ["info_player_usa", "info_player_vc"];

@@ -206,7 +206,7 @@ public sealed class Frag : Thrown
 	protected override void Expire()
 	{
 		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null, 20 );
-		if ( IgniteRadius > 0 ) Explode( particle: "vietnam_explosion_m34grenade", sound: "M34GrenadeExplosionEffect.Sound" );
+		if ( IgniteRadius > 0 ) Explode( particle: "vietnam_explosion_m34grenade", rotation: Blasts.Facing( Scene, "m34grenade", WorldPosition ), sound: "M34GrenadeExplosionEffect.Sound" );
 		else Explode( particle: Blasts.Particle( Scene, MountName, "handgrenade", WorldPosition ), sound: "BaseGrenade.Explode" );
 	}
 }
@@ -282,9 +282,13 @@ public sealed class Canister : Thrown, ISmokeCloud
 		base.OnUpdate();
 		if ( !Lit || _smoke.IsValid() || Application.IsDedicatedServer || !Visual.IsValid() ) return;
 		if ( !Networking.IsHost ) _lit = 0;
-		_smoke = MountedEffects.Attach( Toxic ? "vietnam_gasgrenade_attached" : "vietnam_smokegrenade_attached", GameObject, MountName );
+		// As in the game: the colour-coded smoke, whose clouds take the colour from the grenade. The script's colour is gamma-encoded and the
+		// game raises it to 2.2 first (client.dll); sparks and flash keep their own colours.
+		_smoke = MountedEffects.Attach( Toxic ? "vietnam_gasgrenade_attached" : "vietnam_smokegrenade_colorcoded", GameObject, MountName );
 		if ( !_smoke.IsValid() ) return;
-		foreach ( var effect in _smoke.GetComponentsInChildren<ParticleEffect>( true ) ) effect.Tint = Color;
+		var linear = new Color( MathF.Pow( Color.r, 2.2f ), MathF.Pow( Color.g, 2.2f ), MathF.Pow( Color.b, 2.2f ), Color.a );
+		foreach ( var effect in _smoke.GetComponentsInChildren<ParticleEffect>( true ) )
+			if ( effect.GameObject.Tags.Has( SourceParticlePrefabLoader.ControlPointColorTag ) ) effect.Tint = linear;
 		var canister = Toxic ? "Weapon_M6A1" : "Weapon_M18";
 		if ( Sounds.Sound( $"{canister}.Sound", MountName ) is { } start ) Sound.Play( start, WorldPosition );
 		if ( Sounds.Sound( $"{canister}.SoundLoop", MountName ) is { } loop ) _hiss = GameObject.PlaySound( loop );

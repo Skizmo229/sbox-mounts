@@ -38,7 +38,7 @@ internal sealed partial class SourceModelBuilder
 		return transform;
 	}
 
-	private static string[] AddBodyGroups( ModelBuilder builder, MdlFile mdl )
+	private string[] AddBodyGroups( ModelBuilder builder, MdlFile mdl )
 	{
 		long choices = 0;
 		for ( var part = 0; part < mdl.BodyPartCount; part++ )
@@ -53,6 +53,8 @@ internal sealed partial class SourceModelBuilder
 			var sourceName = mdl.GetBodyPartName( part );
 			if ( string.IsNullOrWhiteSpace( sourceName ) )
 				sourceName = $"bodypart_{part}";
+			else if ( Host.BodyGroupTitle( FullPath, sourceName ) is { Length: > 0 } title )
+				sourceName = title;
 			var name = sourceName;
 			for ( var suffix = 1; !usedNames.Add( name ); suffix++ )
 				name = $"{sourceName}_{suffix}";

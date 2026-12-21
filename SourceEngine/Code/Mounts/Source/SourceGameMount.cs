@@ -64,8 +64,21 @@ public abstract partial class SourceGameMount : BaseGameMount
 	/// own wait does run queued work, and whatever in there asks for the same model, or for the prefab that needs it, gets null.
 	/// </summary>
 	internal virtual bool LoadsModelsUndisturbed => false;
+	/// <summary>A material that asks for a frame its texture doesn't have gets the first, as in Source, instead of failing to load.</summary>
+	internal virtual bool WrapsMissingTextureFrames => false;
 	/// <summary>The material to use when a model names one its game doesn't ship.</summary>
 	internal virtual string ReplacementMaterial( string name ) => null;
+	/// <summary>A readable name for a model's bodygroup, or null to keep the one in its files. Only names change.</summary>
+	internal virtual string BodyGroupTitle( string model, string part ) => null;
+	/// <summary>A readable name for a choice of a model's bodygroup, or null to keep the one in its files.</summary>
+	internal virtual string BodyGroupChoiceTitle( string model, string part, int choice, int count ) => null;
+	/// <summary>
+	/// Whether a model with two eyeballs gets the bones eye_L and eye_R at their centres, with the eyeballs skinned to them, so
+	/// that tools that turn eye bones (the Sandbox's eye poser) can turn them. Unposed, they sit still and change nothing.
+	/// </summary>
+	internal virtual bool HasEyeBones => false;
+	/// <summary>A model whose face shapes a model without any of its own borrows, or null.</summary>
+	internal virtual string FaceShapeDonor( string model ) => null;
 
 	/// <summary>The file name of a material as a model names it, with or without a folder and extension.</summary>
 	private protected static string MaterialName( string name )

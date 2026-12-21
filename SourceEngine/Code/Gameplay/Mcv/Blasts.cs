@@ -37,6 +37,26 @@ static class Blasts
 		return MountedEffects.Exists( surface, mount ) ? surface : MountedEffects.Exists( $"{name}_default", mount ) ? $"{name}_default" : name;
 	}
 
+	/// <summary>
+	/// Which way an explosion faces, as the game's explosion manifest has it: the hand grenade's, mortar's, artillery's and phosphorus's
+	/// stand upright; the others (rockets, launcher grenades, M34, XM202) face out of what they hit, along their own x axis. Without a
+	/// surface given, the ground under the point is used; in the open, up.
+	/// </summary>
+	internal static Rotation Facing( Scene scene, string family, Vector3 position, Vector3? surface = null )
+	{
+		if ( family is "handgrenade" or "mortarshell" or "artillery" or "phosphorus" or "napamstrike_main" ) return Rotation.Identity;
+		var normal = surface ?? scene.Trace.Ray( position + Vector3.Up * 8, position + Vector3.Down * 48 ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run() switch
+		{
+			{ Hit: true } ground => ground.Normal,
+			_ => Vector3.Up
+		};
+		// Source's VectorAngles: straight up or down keeps a yaw of 0.
+		var flat = normal.WithZ( 0 ).Length;
+		var yaw = flat < 0.0001f ? 0 : MathF.Atan2( normal.y, normal.x ).RadianToDegree();
+		var pitch = MathF.Atan2( -normal.z, flat ).RadianToDegree();
+		return Rotation.From( pitch, yaw, 0 );
+	}
+
 	/// <summary>Sets the characters and props around a burst alight that it can see.</summary>
 	internal static void Ignite( Scene scene, Vector3 origin, float radius, GameObject attacker, GameObject weapon, float damage )
 	{
@@ -118,5 +138,64 @@ public sealed class Burning : Component
 	{
 		if ( _flames.IsValid() ) ITemporaryEffect.DisableLoopingEffects( _flames );
 		_flames = null;
+	}
+}
+
+/// <summary>
+/// One of the burning pieces a phosphorus strike throws: twenty of them leave the blast 14 units out of the ground, each on its own way
+/// out of it at 525 units a second sideways and 770 up, burn for 5 s with the game's tendril trail and set alight what they land by.
+/// </summary>
+[Hide]
+public sealed class PhosphorusBit : Projectile
+{
+	const int Count = 20;
+	const float Out = 14, Across = 525, Up = 770, Burns = 5;
+	// What a piece does to who it lands by is a guess: the game's own (phosphorus_particle) is not decoded yet.
+	const float Reach = 48, Damage = 6;
+
+	protected override float Gravity => Rounds.Gravity;
+	protected override float Lifetime => Burns;
+	protected override bool DrawModel => false;
+	protected override float TraceRadius => 1;
+
+	/// <summary>Throws a phosphorus strike's pieces out of a surface.</summary>
+	internal static void Throw( GameObject attacker, string mount, Vector3 position, Vector3 normal )
+	{
+		var from = position + normal * Out;
+		for ( var i = 0; i < Count; i++ )
+		{
+			var way = Vector3.Random.Normal;
+			if ( way.Dot( normal ) < 0 ) way = -way;
+			Spawn<PhosphorusBit>( attacker, mount, from, new Vector3( way.x * Across, way.y * Across, way.z * Up ), 0, 0, null,
+				"vietnam_explosion_phosphorusstrike_tendrils" );
+		}
+	}
+
+	protected override void Hit( SceneTraceResult tr )
+	{
+		if ( tr.HasTag( "source1_sky" ) )
+		{
+			GameObject.Destroy();
+			return;
+		}
+		WorldPosition = tr.EndPosition + tr.Normal * 2;
+		Land();
+	}
+
+	protected override void Expire() => Land();
+
+	void Land()
+	{
+		Blasts.Ignite( Scene, WorldPosition, Reach, Attacker, null, Damage );
+		Landed( WorldPosition, MountName );
+		GameObject.Destroy();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	static void Landed( Vector3 position, string mount )
+	{
+		if ( Application.IsDedicatedServer ) return;
+		MountedEffects.Spawn( "vietnam_explosion_phosphorusstrike_tendrilshit", new Transform( position ), mount );
+		if ( Sounds.Sound( "PhosphorusStrike.CollideSizzleTouch", mount ) is { } sizzle ) Sound.Play( sizzle, position );
 	}
 }

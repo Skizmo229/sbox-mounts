@@ -17,6 +17,12 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 	[Property] public List<string> Bodies { get; set; } = [];
 	[Property] public List<string> Hats { get; set; } = [];
 	[Property] public float HatChance { get; set; } = 0.5f;
+	/// <summary>The skins one is picked from. Empty keeps the model's first.</summary>
+	[Property] public List<int> Skins { get; set; } = [];
+	/// <summary>Body groups it always shows, such as a burning hound's flames.</summary>
+	[Property] public Dictionary<string, int> Parts { get; set; } = [];
+	/// <summary>Whether its body is pushed over when it dies. The elephant's ragdoll would stay standing on its four stiff legs.</summary>
+	[Property] public bool Topples { get; set; }
 	[Property] public float WalkSpeed { get; set; } = 125;
 	[Property] public float RunSpeed { get; set; } = 225;
 	[Property] public bool FireProof { get; set; }
@@ -24,6 +30,14 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 	[Property] public float StaggerShare { get; set; } = 0.25f;
 	[Property] public float MedicDrop { get; set; }
 	[Property] public float AmmoDrop { get; set; }
+
+	/// <summary>
+	/// What colour its clothes are dyed; white leaves the cloth as the game paints it. Only the horde's bodies take it: their textures
+	/// mark the cloth for tinting ($blendtintbybasealpha), and no other zombie's do.
+	/// </summary>
+	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Group( "Clothes" )] public Color ClothesColor { get; set; } = Color.White;
+	/// <summary>Dyes its clothes a colour of its own when it comes, or at once when this is switched on.</summary>
+	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Group( "Clothes" )] public bool RandomClothes { get; set; }
 
 	[Sync( SyncFlags.FromHost )] public string Hat { get; private set; }
 	/// <summary>Which of its body's choices it has, where the model has any to choose from at random.</summary>
@@ -36,7 +50,9 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 	TimeSince _path = 10;
 	TimeUntil _nextCry, _nextPain;
 	bool _chosen;
-	Model _dressed, _fitted;
+	Model _dressed, _fitted, _dyedModel;
+	Color _dyed;
+	bool _wasRandom;
 	GameObject _hat;
 	SoundHandle _voice;
 	ZombieBehaviour[] _parts = [];
@@ -52,6 +68,8 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		if ( !Networking.IsHost || _chosen ) return;
 		_chosen = true;
 		Look = Game.Random.Int( 0, 1000 );
+		if ( RandomClothes ) ClothesColor = ZombieClothes.Random();
+		_wasRandom = RandomClothes;
 		if ( Hats.Count > 0 && Game.Random.Float() < HatChance ) Hat = Game.Random.FromList( Hats );
 		if ( Bodies.Count > 0 && Renderer?.GetComponent<MountedModel>( true ) is { } mounted ) mounted.SpawnModel = Game.Random.FromList( Bodies );
 	}
@@ -93,6 +111,7 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		Show( CurrentSequence is not null );
 		if ( CurrentSequence is null ) return;
 		Dress();
+		Dye();
 		if ( !Networking.IsHost || !NpcConVars.Enabled || _nextCry > 0 ) return;
 		_nextCry = Game.Random.Float( 5, 14 );
 		Cry( "Idle" );
@@ -108,6 +127,8 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		if ( Renderer.Model is not { IsError: false } model || _dressed == model ) return;
 		_dressed = model;
 		if ( model.Parts.Get( "ammo" ) is { } ammo ) Renderer.SetBodyGroup( "ammo", Look % ammo.Choices.Count );
+		if ( Skins.Count > 0 && model.MaterialGroupCount > 1 ) Renderer.MaterialGroup = model.GetMaterialGroupName( Skins[Look % Skins.Count] % model.MaterialGroupCount );
+		foreach ( var (group, choice) in Parts ) Renderer.SetBodyGroup( group, choice );
 		_hat?.Destroy();
 		_hat = null;
 		if ( string.IsNullOrEmpty( Hat ) ) return;
@@ -123,6 +144,17 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		mounted.ModelPath = Hat;
 		mounted.Renderer = renderer;
 		_hat.Enabled = true;
+	}
+
+	void Dye()
+	{
+		// Switching the random choice on picks a colour then, as one that comes with it on would.
+		if ( RandomClothes && !_wasRandom && _chosen && Networking.IsHost ) ClothesColor = ZombieClothes.Random();
+		_wasRandom = RandomClothes;
+		if ( Application.IsDedicatedServer || (_dyedModel == Renderer.Model && _dyed == ClothesColor) ) return;
+		_dyedModel = Renderer.Model;
+		_dyed = ClothesColor;
+		ZombieClothes.Dye( Renderer, ClothesColor, MountContent.Of( GameObject ) );
 	}
 
 	/// <summary>Lets the parts add what their hands do to however the legs are moving.</summary>
@@ -233,6 +265,19 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		if ( Game.Random.Float() < MedicDrop ) SupplyBox.Throw( GameObject, mount, "models/weapons/w_medicbox.mdl", true, from, Vector3.Up * 120 );
 		else if ( Game.Random.Float() < AmmoDrop ) SupplyBox.Throw( GameObject, mount, "models/weapons/w_box.mdl", false, from, Vector3.Up * 120 );
 		base.OnDeath( death );
+	}
+
+	/// <summary>A zombie rat's model has no ragdoll; it falls on its side as an animal without one does.</summary>
+	protected override GameObject CreateRagdoll()
+	{
+		if ( Renderer.IsValid() && Renderer.Model is { } model && !(model.Physics?.Parts.Count > 1) ) return Animal.Fall( Renderer, GameObject.Name );
+		var corpse = base.CreateRagdoll();
+		if ( !Topples || !corpse.IsValid() ) return corpse;
+		// The higher a part, the harder it is pushed, so that the body tips over sideways.
+		var side = WorldRotation.Right * (Game.Random.Int( 0, 1 ) == 0 ? 1 : -1);
+		foreach ( var part in corpse.GetComponentsInChildren<Rigidbody>( true ) )
+			part.Velocity += side * Math.Max( part.WorldPosition.z - WorldPosition.z, 0 ) * 3;
+		return corpse;
 	}
 
 	/// <summary>One voice: a new cry cuts the last one short.</summary>

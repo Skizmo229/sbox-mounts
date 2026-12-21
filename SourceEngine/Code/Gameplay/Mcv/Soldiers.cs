@@ -81,7 +81,7 @@ internal static class Soldiers
 		void Choose( string part, int otherwise )
 		{
 			if ( arms.Model.Parts.Get( part ) is not null )
-				arms.SetBodyGroup( part, pair is not null && soldier.Model.Parts.Get( part ) is not null ? soldier.GetBodyGroup( part ) : otherwise );
+				arms.SetBodyGroup( part, pair is not null && SoldierParts.Find( soldier.Model, part ) is { } worn ? soldier.GetBodyGroup( worn.Index ) : otherwise );
 		}
 	}
 }

@@ -104,6 +104,7 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 		var bodyGroupNames = AddBodyGroups( builder, mdl );
 		var materials = new MaterialSlots( this, mdl, vtx, lighting );
 		var boneTransforms = GetBoneTransforms( mdl, referencePose );
+		BorrowFaceShapes( mdl, vtx );
 		VertexTransform[] skinTransforms = null;
 		if ( bindHeading is { } turn )
 		{
@@ -127,12 +128,17 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 					bone.PointToWorld( new Vector3( matrix.M14, matrix.M24, matrix.M34 ) ) );
 			}
 		}
+		_eyeBones = vtx is null ? null : PlanEyeBones( mdl, boneTransforms );
 		var viewBounds = GetViewBounds( mdl, vtx, skinTransforms );
 		var boneBounds = AddGeometry( builder, mdl, vtx, materials, viewBounds, bodyGroupNames, flexNames, skinTransforms, lighting,
 			retainBoneSurfaces: animations is not null );
 		materials.AddGroups( builder );
 
 		var boneNames = AddSkeleton( builder, mdl, boneBounds, boneTransforms, parentLocal: vtx == null );
+		// Straight after the skeleton, so that they get the indices the eyeballs were skinned to.
+		var eyeBones = _eyeBones?.Where( bone => bone.Name is not null ).OrderBy( bone => bone.Index ).ToArray() ?? [];
+		foreach ( var bone in eyeBones )
+			builder.AddBone( bone.Name, bone.Bind.Position, bone.Bind.Rotation, bone.Parent );
 		foreach ( var rule in mdl.QuaternionBones )
 			builder.AddPoseConstraint( boneNames[rule.Driver], boneNames[rule.Target], rule.Samples );
 
@@ -170,7 +176,7 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 			builder.WithData( animations.Clips.Where( animation => animation.PoseLayer is not null ).Select( animation => animation.PoseLayer ).Distinct().ToArray() );
 			builder.WithData( animations.PoseParameters );
 			// IK target bones ride on the bone their rule is relative to; the clips animate them.
-			animatedBones = [.. boneNames, .. animations.IkBones.Select( x => x.Name )];
+			animatedBones = [.. boneNames, .. animations.IkBones.Select( x => x.Name ), .. eyeBones.Select( x => x.Name )];
 			foreach ( var (target, parent) in animations.IkBones )
 			{
 				if ( parent < 0 ) continue;
@@ -197,7 +203,7 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 			// The skeleton and clips are mounted resources of their own, created when something first loads them.
 			Host.AddAnimations( name, new SourceAnimations( animatedBones.Select( ( bone, index ) =>
 			{
-				if ( index >= boneNames.Length && animations.IkBones[index - boneNames.Length].Parent < 0 )
+				if ( index >= boneNames.Length && index - boneNames.Length < animations.IkBones.Count && animations.IkBones[index - boneNames.Length].Parent < 0 )
 					return (bone, SourceAnimations.ModelSpace, Transform.Zero);
 				var built = result.Bones.GetBone( bone );
 				if ( built is null ) return (bone, (string)null, Transform.Zero);

@@ -112,7 +112,8 @@ internal sealed class SkeletonLoader : ResourceLoader<SourceGameMount>
 			var weights = new Dictionary<string, float>();
 			for ( var bone = 0; bone < animations.Bones.Length; bone++ )
 			{
-				weights[animations.Bones[bone].Name] = Math.Clamp( mask.Weights[bone], 0, 1 );
+				// Bones a mount adds after the file's own (eye bones) have no weight of their own, and hold still in every clip.
+				weights[animations.Bones[bone].Name] = bone < mask.Weights.Length ? Math.Clamp( mask.Weights[bone], 0, 1 ) : 0;
 			}
 			foreach ( var foot in animations.GroundBones )
 				foreach ( var channel in GroundFoot.Channels ) weights[GroundFoot.Channel( foot, channel )] = weights[foot];

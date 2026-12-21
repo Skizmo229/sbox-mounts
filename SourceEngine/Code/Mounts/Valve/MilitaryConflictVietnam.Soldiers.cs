@@ -11,6 +11,16 @@ public sealed partial class MilitaryConflictVietnam
 	internal override bool BulletsReachHitboxes => true;
 	// A squad's blades need the pose of a soldier who may be among them, and still be loading.
 	internal override bool LoadsModelsUndisturbed => true;
+	internal override string BodyGroupTitle( string model, string part ) => SoldierParts.Title( model, part );
+	internal override string BodyGroupChoiceTitle( string model, string part, int choice, int count ) => SoldierParts.Choice( model, part, choice, count );
+	internal override bool HasEyeBones => true;
+	// The soldiers' heads have no face shapes of their own; the older class models of their side have the game's.
+	internal override string FaceShapeDonor( string model ) => System.IO.Path.GetFileName( model )?.ToLowerInvariant() switch
+	{
+		{ } file when file.StartsWith( "soldier_vc_", StringComparison.Ordinal ) => "models/player/vc_assault.mdl",
+		{ } file when file.StartsWith( "soldier_", StringComparison.Ordinal ) => "models/player/us_assault.mdl",
+		_ => null
+	};
 
 	Loadouts _loadouts;
 

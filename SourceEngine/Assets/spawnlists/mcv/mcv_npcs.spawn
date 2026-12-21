@@ -1,0 +1,229 @@
+{
+  "Title": "Military Conflict: Vietnam NPCs",
+  "Description": "MCV's soldiers, zombies and animals, by side",
+  "Icon": "military_tech",
+  "RequiredMount": "mcv",
+  "Parent": null,
+  "Order": 40,
+  "HideInSidebar": false,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "US",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/us_assault.prefab",
+      "Title": "Assault",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/us_engineer.prefab",
+      "Title": "Engineer",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/us_gunner.prefab",
+      "Title": "Gunner",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/us_medic.prefab",
+      "Title": "Medic",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/us_radioman.prefab",
+      "Title": "Radioman",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/us_sniper.prefab",
+      "Title": "Sniper",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "VC",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/vc_assault.prefab",
+      "Title": "Assault",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/vc_engineer.prefab",
+      "Title": "Engineer",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/vc_gunner.prefab",
+      "Title": "Gunner",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/vc_medic.prefab",
+      "Title": "Medic",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/vc_radioman.prefab",
+      "Title": "Radioman",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/vc_sniper.prefab",
+      "Title": "Sniper",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Zombies",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_horde.prefab",
+      "Title": "Horde",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_armor.prefab",
+      "Title": "Armor",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_punji.prefab",
+      "Title": "Punji",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_gunner.prefab",
+      "Title": "Gunner",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_havoc.prefab",
+      "Title": "Havoc",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_bloat.prefab",
+      "Title": "Bloat",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_orange.prefab",
+      "Title": "Orange",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_napalm.prefab",
+      "Title": "Napalm",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_kamikaze.prefab",
+      "Title": "Kamikaze",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_slasher.prefab",
+      "Title": "Slasher",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_screamer.prefab",
+      "Title": "Screamer",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_hound.prefab",
+      "Title": "Hound",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_hound_burning.prefab",
+      "Title": "Burning Hound",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_buffalo.prefab",
+      "Title": "Buffalo",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_rat.prefab",
+      "Title": "Rat",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/zombie_elephant.prefab",
+      "Title": "Elephant",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Animals",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/animal_chicken.prefab",
+      "Title": "Chicken",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/animal_rooster.prefab",
+      "Title": "Rooster",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/animal_buffalo.prefab",
+      "Title": "Water Buffalo",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/animal_rat.prefab",
+      "Title": "Rat",
+      "Icon": null
+    }
+  ],
+  "__references": [],
+  "__version": 0
+}

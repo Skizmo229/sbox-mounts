@@ -115,7 +115,7 @@ public sealed class WeaponCards : GameObjectSystem<WeaponCards>
 		if ( !inventory.IsValid() ) return;
 
 		var carried = inventory.Items.OfType<Weapon>().ToHashSet();
-		if ( _armed && carried.Where( weapon => !_carried.Contains( weapon ) && Script( weapon ) is not null ).ToArray() is { Length: > 0 } arrived )
+		if ( _armed && carried.Where( weapon => !_carried.Contains( weapon ) && Script( weapon ) is not null && !LinkedLauncher.IsLinked( weapon ) ).ToArray() is { Length: > 0 } arrived )
 		{
 			_arrived.AddRange( arrived );
 			_settled = Settling;
@@ -131,6 +131,7 @@ public sealed class WeaponCards : GameObjectSystem<WeaponCards>
 
 	void Show( Valve.MilitaryConflictVietnam mount, Weapon weapon )
 	{
+		if ( weapon.GetComponent<WeaponOptions>( true ) is { StatsCard: false } ) return;
 		if ( Script( weapon ) is not { } script || mount.WeaponFacts is not { } about || about.About( script ) is not { Count: > 0 } facts ) return;
 		if ( _shown.TryGetValue( script.ClassName, out var since ) && since < Again ) return;
 		_shown[script.ClassName] = 0;
@@ -139,6 +140,6 @@ public sealed class WeaponCards : GameObjectSystem<WeaponCards>
 	}
 
 	/// <summary>The game's script of a weapon, or null if it is another game's. A weapon can come over the network before its models do.</summary>
-	static ScriptWeapon Script( Weapon weapon ) => (weapon.Setup.Data ?? WeaponSetup.ReadData( weapon )
+	internal static ScriptWeapon Script( Weapon weapon ) => (weapon.Setup.Data ?? WeaponSetup.ReadData( weapon )
 		?? (weapon.GameObject.PrefabInstanceSource is { Length: > 0 } path && GameObject.GetPrefab( path )?.GetComponent<Weapon>( true ) is { } prefab ? WeaponSetup.ReadData( prefab ) : null)) as ScriptWeapon;
 }

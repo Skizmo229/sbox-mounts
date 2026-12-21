@@ -128,10 +128,15 @@ internal sealed partial class SourceModelBuilder
 
 					var lightingKey = (bodyPartIndex, modelIndex, lod, meshIndex);
 					var material = materials.GetForMesh( mesh.Material, lod, lightingKey );
-					var renderMesh = new Mesh( material );
+					// The engine names a bodygroup choice after its meshes.
+					var renderMesh = Host.BodyGroupChoiceTitle( FullPath, mdl.GetBodyPartName( bodyPartIndex ), modelIndex, bodyPart.NumModels ) is { Length: > 0 } choiceName
+						? new Mesh( choiceName, material )
+						: new Mesh( material );
 					var morphBounds = mesh.NumFlexes > 0
 						? AddMeshMorphs( mdl, mesh, originalToOutput, flexNames, renderMesh, uniqueVerts.Length, vertexTransforms )
 						: null;
+					if ( _borrowedShapes?.GetValueOrDefault( (bodyPartIndex, modelIndex, meshIndex) ) is { } borrowed )
+						morphBounds = AddBorrowedMorphs( borrowed, originalToOutput, renderMesh, uniqueVerts.Length, vertexTransforms, morphBounds );
 					AddBoneBounds( mdl, uniqueVerts, morphBounds, boneBounds );
 					if ( lod == 0 )
 					{
@@ -151,7 +156,9 @@ internal sealed partial class SourceModelBuilder
 					else if ( mesh.MaterialType == 1 )
 					{
 						var eye = mdl.GetEyeball( bodyPartIndex, modelIndex, mesh.MaterialParam );
-						var eyeVertices = CreateEyeVertices( uniqueVerts, eye, mdl.Bones[eye.Bone].PoseToBone, mdl.GetModel( bodyPartIndex, modelIndex ).EyeBallIndex + mesh.MaterialParam, vertexTransforms );
+						var eyeIndex = mdl.GetModel( bodyPartIndex, modelIndex ).EyeBallIndex + mesh.MaterialParam;
+						SkinToEyeBone( uniqueVerts, eyeIndex );
+						var eyeVertices = CreateEyeVertices( uniqueVerts, eye, mdl.Bones[eye.Bone].PoseToBone, eyeIndex, vertexTransforms );
 						renderMesh.CreateVertexBuffer<EyeVertex>( eyeVertices.Length, eyeVertices );
 					}
 					else

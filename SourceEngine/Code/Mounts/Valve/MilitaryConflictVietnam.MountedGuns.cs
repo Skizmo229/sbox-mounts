@@ -65,11 +65,38 @@ public sealed partial class MilitaryConflictVietnam
 	[Entities.Definitions]
 	public static IEnumerable<EntityDefinition> MountedGuns() => Guns().Select( MountedGunDefinition );
 
+	/// <summary>
+	/// The gun as it stands, for the spawn menu's picture and the outline shown while placing it. Its model's rest pose has
+	/// the tripod upside down with the gun hanging under it, and only the gun's animations set it up, which a picture never plays.
+	/// </summary>
+	static string StandingModel( GunKind kind ) => $"models/weapons/{kind.Model}_standing";
+
+	/// <summary>The gun in the first frame of its idle animation: on its tripod, barrel level, as the game's own icon draws it.</summary>
+	sealed class StandingGunLoader( string model ) : ResourceLoader<SourceGameMount>
+	{
+		protected override object Load()
+		{
+			var source = Host.ReadSourceModel( model, animated: true );
+			var idle = source.Animations?.Clips.FirstOrDefault( clip => clip.Name.Equals( "idle", System.StringComparison.OrdinalIgnoreCase ) && !clip.Delta );
+			if ( idle?.ReadFrames().Frames is not [var pose, ..] ) return source.Build( Path );
+			var (mdl, vtx, physics) = source.Source;
+			return new SourceModelBuilder( Host, model ).BuildModel( mdl, vtx, physics, Path, pose );
+		}
+	}
+
+	/// <summary>Registers <see cref="StandingModel"/> of each gun, before the entities that show it.</summary>
+	void MountStandingGuns( MountContext context )
+	{
+		foreach ( var kind in Guns().Where( kind => GetContentPath( $"models/weapons/{kind.Model}.mdl" ) is not null ) )
+			context.Add( ResourceType.Model, StandingModel( kind ), new StandingGunLoader( $"models/weapons/{kind.Model}.mdl" ) { Flags = ResourceFlags.DeveloperOnly } );
+	}
+
 	static EntityDefinition MountedGunDefinition( GunKind kind )
 	{
 		const string mount = "mcv";
-		return new( mount, EntityKind.Building, kind.Name, kind.Title, $"models/weapons/{kind.Model}.mdl", "idle" )
+		return new( mount, EntityKind.Building, kind.Name, kind.Title, StandingModel( kind ), "idle" )
 		{
+			ModelPath = $"models/weapons/{kind.Model}.mdl",
 			Build = p =>
 			{
 				p.Root.NetworkMode = NetworkMode.Object;

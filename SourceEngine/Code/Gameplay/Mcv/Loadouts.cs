@@ -103,8 +103,9 @@ internal sealed class Loadouts
 	internal int HairColors( string side, string hair ) =>
 		int.TryParse( Find( _loadout, "wearables", "hairstyles", side, hair )?.Values.GetValueOrDefault( "skincount" ), out var count ) ? Math.Max( count, 1 ) : 1;
 
+	/// <summary>A hairstyle's model and its choice of haircut. The file counts haircuts from one: its 8, hair without a beard, is the eighth.</summary>
 	internal (string Model, int Part)? Hair( string side, string name ) => Find( _loadout, "wearables", "hairstyles", side, name ) is { } hair && ModelOf( hair ) is { } model
-		? (model, int.TryParse( hair.Values.GetValueOrDefault( "body" ), out var part ) ? part : 0) : null;
+		? (model, int.TryParse( hair.Values.GetValueOrDefault( "body" ), out var part ) ? Math.Max( part - 1, 0 ) : 0) : null;
 
 	/// <summary>The glasses soldiers can have, each a skin of the same model in the order they're listed.</summary>
 	internal string Glasses( string side ) => Find( _loadout, "wearables", "glasses", side )?.Values.Values.FirstOrDefault()?.Replace( '\\', '/' ).ToLowerInvariant();

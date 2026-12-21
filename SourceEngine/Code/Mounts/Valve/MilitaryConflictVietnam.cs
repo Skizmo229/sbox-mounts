@@ -7,6 +7,11 @@ internal sealed class MilitaryConflictMapFormat : LaterMapFormat
 	/// <summary>Static prop version 12 is CS:GO's version 11 followed by the prop's LOD distance scale.</summary>
 	internal override PropLayout StaticProps( int version ) => version == 12
 		? new( 84, TintOffset: 64, ScaleOffset: 76 ) : base.StaticProps( version );
+	internal override bool HasDetailSprites => true;
+	internal override bool HasThinBrushSides => true;
+	internal override bool HasBakedSunAmount => true;
+	internal override bool BakesBumpMappedProps => true;
+	internal override int? MultiblendLump => 63;
 
 	/// <summary>The trigger flag is also on thousands of ordinary walls and floors, up to two in five of a map's surfaces.</summary>
 	internal override bool IsTriggerSurface( string material ) => material.StartsWith( "tools/toolstrigger", StringComparison.OrdinalIgnoreCase )
@@ -21,9 +26,29 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HasVtxTopology => true;
 
 	/// <summary>Objectives draw their own models, which nothing else in the map places.</summary>
-	internal override bool IsMapProp( string className ) => className is "vietnam_conquest_point" or "vietnam_ctf_point"
-		or "vietnam_demolition_target" or "vietnam_demolition_controller";
+	internal override bool IsObjectiveFlag( string className ) => className is "vietnam_conquest_point" or "vietnam_ctf_point";
+	internal override bool IsDemolitionObject( string className ) => className is "vietnam_demolition_target" or "vietnam_demolition_controller";
 	internal override bool HoldsTemplates => true;
+	internal override bool HasTonemapCurves => true;
+	internal override bool HasMapParticles => true;
+	internal override bool HasParticlePrecipitation => true;
+	/// <summary>The rain's streaks. The heat haze of explosions, fire and muzzle smoke, in other PCFs, isn't drawn yet.</summary>
+	internal override bool RefractsParticles( string pcf ) => pcf.Equals( "particles/vietnam_precipitation_effects.pcf", StringComparison.OrdinalIgnoreCase );
+	internal override bool HasTreeSway => true;
+	/// <summary>Players' configs run it temporal (mat_ssao_mode 2); the game's default is off.</summary>
+	internal override bool HasMapAmbientOcclusion => true;
+	internal override bool HasMapSpotlights => true;
+	/// <summary>
+	/// Measured, not decoded: with every beam rule read from the game in place (texture read raw, brightness from renderamt, colour scale,
+	/// fade, no dimming by viewing angle), the beams in Depot's hangars still came out brighter than in the game's own pictures, by the
+	/// same share from every view; this brings them down to match.
+	/// </summary>
+	internal override float MapSpotlightBeamScale => 0.38f;
+	internal override bool HasMapSunShafts => true;
+	internal override bool HasWeightedBloom => true;
+	internal override bool HasRadialFog => true;
+	internal override bool ZeroAlphaReferenceIsDefault => true;
+	internal override bool HasWorldPhong => true;
 
 	/// <summary>
 	/// The game draws its sky and clouds live from env_sky and ignores skyname, which mostly names skies that don't exist. Every
@@ -33,6 +58,10 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 		new[] { "env_sky", "env_atmosphere" }.SelectMany( name => bsp.Entities.Where( e => e.Get( "classname" ) == name ) )
 			.Select( e => e.Get( "staticskytexpath" ) ).Where( path => !string.IsNullOrWhiteSpace( path ) )
 			.Select( path => VmtFile.NormalizePath( path, ".vmt" ) ).FirstOrDefault( path => GetContentPath( path, contentRoot ) is not null );
+
+	/// <summary>The game draws its sky live when mat_sky_force_static is 0, which the still picture above was taken from; so does this, unless mcv_sky_live is off.</summary>
+	internal override void DressSky( GameObject sky, SkyBox2D box, BspFile bsp, string contentRoot ) =>
+		Mcv.LiveSky.Attach( this, sky, box, bsp, contentRoot );
 
 	/// <summary>
 	/// The Sandbox game's spawn menu leaves out weapon models named v_*, because viewmodels don't work as props. Here are ones

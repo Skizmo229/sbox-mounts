@@ -81,10 +81,12 @@ internal sealed partial class MdlFile
 	/// Root motion is not applied.
 	/// <paramref name="shared"/> holds included animation models already read for another model of the same mount.
 	/// <paramref name="fadesLayers"/> reads the layers that a pose parameter fades in (<see cref="SourceModelSequenceData.LayerRamp.IsFadedIn"/>).
+	/// <paramref name="twoFramePoses"/> takes an aiming pose stored as two frames for a still one, and its first frame for the pose.
 	/// </summary>
 	internal ImportedAnimations ReadAnimations( Stream stream, string filename, Func<string, Stream> open,
-		Dictionary<string, WeakReference<AnimationFile>> shared = null, bool fadesLayers = false )
-		=> new AnimationImporter( this, ReadFile( stream ), filename, open, shared, fadesLayers ).Import();
+		Dictionary<string, WeakReference<AnimationFile>> shared = null, bool fadesLayers = false,
+		bool twoFramePoses = false )
+		=> new AnimationImporter( this, ReadFile( stream ), filename, open, shared, fadesLayers ) { TwoFramePoses = twoFramePoses }.Import();
 
 	internal static bool IsDataError( Exception e ) => e is IOException or InvalidDataException or NotSupportedException
 		or ArgumentException or IndexOutOfRangeException or ArithmeticException;
@@ -347,6 +349,7 @@ internal sealed partial class MdlFile
 		private readonly Transform[] bind;
 		private readonly Dictionary<string, WeakReference<AnimationFile>> shared;
 		private readonly bool fadesLayers;
+		internal bool TwoFramePoses { get; init; }
 		private readonly List<AnimationSource> sources = [];
 		private readonly HashSet<string> visited = new( StringComparer.OrdinalIgnoreCase );
 		// The virtual model's sequence table: the first definition of a name wins.
@@ -772,7 +775,7 @@ internal sealed partial class MdlFile
 			for ( var i = 0; i < sequence.NumBlends; i++ )
 			{
 				var animation = source.Mdl.ReadAnimationDescriptor( source.Data, source.Animation( index, i % sequence.GroupSize, i / sequence.GroupSize ) );
-				if ( animation.NumFrames != 1 || ((animation.Flags & AnimationDelta) != 0) != delta )
+				if ( animation.NumFrames != 1 && !(TwoFramePoses && animation.NumFrames == 2) || ((animation.Flags & AnimationDelta) != 0) != delta )
 					return;
 			}
 			var clips = Enumerable.Range( 0, sequence.NumBlends ).Select( i => $"__pose/{label}/{i}" ).ToArray();

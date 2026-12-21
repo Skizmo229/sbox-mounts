@@ -9,6 +9,7 @@ public partial class ViewModel
 	WeaponClips _deployedClips;
 	string _deployClip, _undeployClip, _deployedFire;
 	WeaponClips _silencedClips;
+	WeaponClips _switchedClips;
 
 	string BeltClip( string[] clips ) => _weapon is { UsesPrimaryClip: true, Clip1: >= 0 } && _weapon.Clip1 < clips.Length ? clips[_weapon.Clip1] : null;
 	string IdleClip => (_weapon as Weapon)?.SelectIdleClip( _clips ) ?? BeltClip( _clips.BeltIdle ) ?? _weapon switch
@@ -31,6 +32,8 @@ public partial class ViewModel
 	internal virtual string ActionBaseFor( ModelSequences sequences, string clip ) => null;
 	/// <summary>Adjusts the clips found by the shared activities, for a game with its own.</summary>
 	internal virtual WeaponClips ConfigureClips( Model model, WeaponClips clips ) => clips;
+	/// <summary>The clips of a weapon's other use, such as a launcher under a rifle's barrel. Null for a weapon without one.</summary>
+	internal virtual WeaponClips ResolveSwitchedClips( Model model ) => null;
 	/// <summary>Whether a weapon waits for its bolt or pump before it can fire again.</summary>
 	internal virtual bool PumpSetsFireRate => true;
 	private protected virtual bool PumpsAfterShot => true;
@@ -88,6 +91,7 @@ public partial class ViewModel
 		_burstAttacks = _plainClips.Burst is null ? [] : Activities( "ACT_VM_SECONDARYATTACK" );
 		_silencedClips = _plainClips.AttachSilencer is null ? null : WeaponClips.Resolve( model, this, "_SILENCED" );
 		_silencedAttacks = _silencedClips is null ? [] : Activities( "ACT_VM_PRIMARYATTACK_SILENCED" );
+		_switchedClips = ResolveSwitchedClips( model );
 		_clips = _plainClips;
 		var suffix = (_weapon as Weapon)?.DeployedActivitySuffix ?? "_DEPLOYED";
 		_deployedFire = lookup.FindActivity( "ACT_VM_PRIMARYATTACK" + suffix );
@@ -98,6 +102,7 @@ public partial class ViewModel
 		if ( _pending == Draw ) _pending = DrawClip;
 		IsIncremental = _clips.Incremental;
 		_choices = [.. InteractionClips( lookup ), .. Choices( _plainClips ), .. _silencedClips is null ? [] : Choices( _silencedClips ),
+			.. _switchedClips is null ? [] : Choices( _switchedClips ),
 			.. _deployedClips is null ? [] : Choices( _deployedClips ), (_deployClip, false), (_undeployClip, false), (_deployedFire, false),
 			.. _hitSwings.Concat( _missSwings ).Concat( _primaryAttacks ).Concat( _burstAttacks ).Concat( _silencedAttacks ).Select( s => (s.Name, false) )];
 		if ( AdditionalActivityPrefix is { Length: > 0 } prefix )
@@ -132,7 +137,8 @@ public partial class ViewModel
 				_animation.ActionLayers[name] = [part];
 			else if ( ActionVariants( lookup, clips, name ) is { Length: > 0 } variants )
 				_animation.ActionLayers[name] = variants;
-		_animation.ActionBase = _clips.Idle;
+		// A weapon with a second use keeps its own idle under its own actions, whichever it's set to now.
+		_animation.ActionBase = (_switchedClips is null ? _clips : _plainClips).Idle;
 		foreach ( var name in _animation.ActionLayers.Keys )
 			if ( ActionBaseFor( lookup, name ) is { } pose ) _animation.ActionBases[name] = pose;
 		_animation.EventFired += OnSequenceEvent;
@@ -150,9 +156,23 @@ public partial class ViewModel
 	void SelectClips() => _clips = _weapon switch
 	{
 		Weapon { UsesDeployedClips: true } => _deployedClips ?? _plainClips,
+		Weapon { UsesSwitchedClips: true } => _switchedClips ?? _plainClips,
 		BulletWeapon { Silenced: true } => _silencedClips ?? _plainClips,
 		_ => _plainClips
 	};
+
+	/// <summary>Takes up the clips of the weapon's other use, or goes back to its own, playing <paramref name="clip"/> on the way.</summary>
+	internal void OnSwitched( string clip )
+	{
+		if ( _plainClips is null || _animation is null ) return;
+		_reloading = false;
+		_reloadFinish = null;
+		_pumpAfterShot = false;
+		SelectClips();
+		IsIncremental = _clips.Incremental;
+		ResetBurst();
+		Play( clip ?? IdleClip );
+	}
 
 	internal void OnDeployChanged( bool deployed )
 	{

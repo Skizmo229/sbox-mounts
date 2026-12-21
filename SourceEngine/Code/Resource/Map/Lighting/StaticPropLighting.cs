@@ -8,7 +8,8 @@ internal sealed class StaticPropLighting( string name, string contentRoot, VtxFi
 	public string ContentRoot { get; } = contentRoot;
 	public SourceMaterialOverrides BakedShadowBindings { get; init; }
 
-	private readonly Dictionary<(int BodyPart, int Model, int Lod, int Mesh), Vector3[]> colors = [];
+	// Light in xyz. w is how much of it is the sun's, for maps that say
+	private readonly Dictionary<(int BodyPart, int Model, int Lod, int Mesh), Vector4[]> colors = [];
 	private readonly Dictionary<(int BodyPart, int Model, int Lod, int Mesh), Texture> textures = [];
 	private PropLightingState fallback;
 	private Transform worldTransform;
@@ -36,7 +37,7 @@ internal sealed class StaticPropLighting( string name, string contentRoot, VtxFi
 				var file = new VhvFile( stream, checksum );
 				if ( file.Meshes.Length != vtx.LightingMeshes.Count )
 					throw new InvalidDataException( "VHV and VTX hardware mesh counts do not match." );
-				var mapped = MapVertexColors( file, vtx.LightingMeshes );
+				var mapped = MapVertexColors( file, vtx.LightingMeshes, BakedShadowBindings?.PropSun ?? default );
 				foreach ( var entry in mapped )
 					colors.Add( entry.Key, entry.Value );
 				return true;
@@ -96,9 +97,9 @@ internal sealed class StaticPropLighting( string name, string contentRoot, VtxFi
 		return result;
 	}
 
-	internal static Dictionary<(int BodyPart, int Model, int Lod, int Mesh), Vector3[]> MapVertexColors( VhvFile file, IReadOnlyList<VtxFile.LightingMesh> meshes )
+	internal static Dictionary<(int BodyPart, int Model, int Lod, int Mesh), Vector4[]> MapVertexColors( VhvFile file, IReadOnlyList<VtxFile.LightingMesh> meshes, Vector3 sun = default )
 	{
-		var result = new Dictionary<(int, int, int, int), Vector3[]>();
+		var result = new Dictionary<(int, int, int, int), Vector4[]>();
 		if ( file.Meshes.Length != meshes.Count )
 			throw new InvalidDataException( "VHV and VTX hardware mesh counts do not match." );
 		for ( int i = 0; i < meshes.Count; i++ )
@@ -111,20 +112,25 @@ internal sealed class StaticPropLighting( string name, string contentRoot, VtxFi
 			int count = source.Vertices.Length == 0 ? 0 : source.Vertices.Max() + 1;
 			if ( !result.TryGetValue( key, out var vertices ) )
 			{
-				vertices = new Vector3[count];
-				Array.Fill( vertices, new Vector3( float.NaN ) );
+				vertices = new Vector4[count];
+				Array.Fill( vertices, new Vector4( float.NaN ) );
 			}
 			else if ( vertices.Length < count )
 			{
 				int previous = vertices.Length;
 				Array.Resize( ref vertices, count );
-				Array.Fill( vertices, new Vector3( float.NaN ), previous, count - previous );
+				Array.Fill( vertices, new Vector4( float.NaN ), previous, count - previous );
 			}
 
 			for ( int vertex = 0; vertex < source.Vertices.Length; vertex++ )
 			{
 				int original = source.Vertices[vertex];
-				var color = mesh.GetColor( vertex );
+				var color = new Vector4( mesh.GetColor( vertex ), 0 );
+				if ( sun != default )
+				{
+					var amount = mesh.GetSunAmount( vertex );
+					color += new Vector4( sun * amount, amount );
+				}
 				if ( float.IsFinite( vertices[original].x ) && vertices[original] != color )
 					throw new InvalidDataException( "VHV strip groups disagree on their original vertex lighting." );
 				vertices[original] = color;
@@ -136,12 +142,12 @@ internal sealed class StaticPropLighting( string name, string contentRoot, VtxFi
 		return result;
 	}
 
-	public Vector3 GetColor( (int BodyPart, int Model, int Lod, int Mesh) key, int vertex, Vector3 position, Vector3 normal )
+	public Vector4 GetColor( (int BodyPart, int Model, int Lod, int Mesh) key, int vertex, Vector3 position, Vector3 normal )
 	{
 		if ( fallback != null && vertexLit )
-			return fallback.VertexColor( worldTransform.PointToWorld( position ), worldTransform.Rotation * normal, directionalDot );
+			return new Vector4( fallback.VertexColor( worldTransform.PointToWorld( position ), worldTransform.Rotation * normal, directionalDot ), 0 );
 		if ( !colors.TryGetValue( key, out var vertices ) )
-			return Vector3.Zero;
+			return Vector4.Zero;
 		if ( (uint)vertex >= vertices.Length || !float.IsFinite( vertices[vertex].x ) )
 			throw new InvalidDataException( "A rendered VTX vertex has no baked VHV lighting." );
 		return vertices[vertex];

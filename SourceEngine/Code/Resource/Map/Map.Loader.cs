@@ -115,6 +115,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 
 		var atmosphere = BuildFog( bsp, world );
 		BuildWater( bsp, geometry, atmosphere );
+		BuildDetailSprites( bsp, geometry );
 		BuildWorldPhysics( bsp, geometry );
 		var worldBrushes = GetModelBrushes( bsp, 0 );
 		BuildBrushLadders( bsp, world, worldBrushes );

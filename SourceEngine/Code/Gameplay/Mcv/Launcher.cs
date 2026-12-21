@@ -7,13 +7,20 @@ public sealed class Launcher : Firearm
 {
 	public enum RoundTypes { Explosive, Bolt, Flare }
 	[Property] public RoundTypes Round { get; set; }
+
+	public override void PrimaryAttack() => FireRound( Round );
+}
+
+/// <summary>Firing a rocket, a grenade or the like, which a rifle does too once it's set to its grenades.</summary>
+public partial class Firearm
+{
 	[Property] public string RoundModel { get; set; }
 	[Property] public string RoundTrail { get; set; }
 	/// <summary>Which of the game's explosions its rounds make.</summary>
 	[Property] public string BlastFamily { get; set; }
 	[Property] public string BlastSound { get; set; }
 
-	public override void PrimaryAttack()
+	private protected void FireRound( Launcher.RoundTypes round )
 	{
 		if ( IsHeld && !TakePrimaryAmmo( 1 ) )
 		{
@@ -26,22 +33,22 @@ public sealed class Launcher : Firearm
 		KickView();
 		var spread = CurrentSpread.x * 0.5f;
 		var aim = Rotation.LookAt( AimRay.Forward ) * Rotation.From( Game.Random.Float( -spread, spread ), Game.Random.Float( -spread, spread ), 0 );
-		Launch( AimRay.Position, aim.Forward );
+		Launch( AimRay.Position, aim.Forward, round, GrenadeMode );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Launch( Vector3 eye, Vector3 forward )
+	void Launch( Vector3 eye, Vector3 forward, Launcher.RoundTypes type, bool grenade )
 	{
-		if ( Script is not { } script ) return;
+		if ( (grenade ? Grenade : Script) is not { } script ) return;
 		var attacker = AttackInstigator;
 		var velocity = forward * script.LaunchSpeed * Rounds.Metre;
 		var mount = MountContent.OfWeapon( this );
-		switch ( Round )
+		switch ( type )
 		{
-			case RoundTypes.Bolt:
+			case Launcher.RoundTypes.Bolt:
 				Projectile.Spawn<Bolt>( attacker, mount, eye, velocity, Ballistics.Damage, 0, RoundModel, RoundTrail, this ).Script = script;
 				break;
-			case RoundTypes.Flare:
+			case Launcher.RoundTypes.Flare:
 				Projectile.Spawn<Flare>( attacker, mount, eye, velocity, Ballistics.Damage, 0, RoundModel, RoundTrail, this );
 				break;
 			default:
@@ -70,9 +77,16 @@ public sealed class ExplosiveRound : Projectile
 	internal string Family { get; set; } = "underbarrelgrenade";
 	internal string BlastSound { get; set; }
 	internal float IgniteRadius { get; set; }
+	/// <summary>How fast it falls. A recoilless rifle's shell flies straight.</summary>
+	[Property] internal float Fall { get; set; } = Rounds.Gravity;
 
-	protected override float Gravity => Rounds.Gravity;
-	protected override float MaxSpeedPerAxis => 10000;
+	/// <summary>No faster than this along any axis, as the game has it. The shells of a real cannon are.</summary>
+	internal float TopSpeed { get; set; } = 10000;
+	/// <summary>What it does to a vehicle that it hits, on top of its blast.</summary>
+	internal float Piercing { get; set; }
+
+	protected override float Gravity => Fall;
+	protected override float MaxSpeedPerAxis => TopSpeed;
 	protected override float TraceRadius => 2;
 
 	protected override void Hit( SceneTraceResult tr )
@@ -82,6 +96,7 @@ public sealed class ExplosiveRound : Projectile
 			GameObject.Destroy();
 			return;
 		}
+		if ( Piercing > 0 && tr.GameObject?.GetComponentInParent<VehicleHealth>() is { } vehicle ) vehicle.Pierce( Piercing, Attacker, tr.EndPosition );
 		// The blast starts in the open rather than inside what was hit.
 		WorldPosition = tr.EndPosition + tr.Normal * 4;
 		Detonate();

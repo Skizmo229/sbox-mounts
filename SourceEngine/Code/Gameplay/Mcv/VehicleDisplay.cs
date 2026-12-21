@@ -21,13 +21,15 @@ public sealed class VehicleDisplay : Component
 	[Property] public float MaxRpm { get; set; }
 	/// <summary>The bar for the engine's speed is red above this.</summary>
 	[Property] public float RedLine { get; set; }
+	/// <summary>For a boat, whose speed is in knots and which has no gears.</summary>
+	[Property] public VehicleHull Hull { get; set; }
 
 	/// <summary>Does nothing else in a seat.</summary>
 	const string FactsAction = "Duck";
 	/// <summary>In seconds.</summary>
 	const float Introduction = 12;
 	/// <summary>Inches per second in a mile per hour.</summary>
-	const float Mph = 17.6f;
+	const float Mph = 17.6f, Knot = 20.254f;
 
 	const string Style = """
 		.vehicle { position: absolute; right: 38px; bottom: 38px; flex-direction: column; align-items: flex-end; font-family: Poppins; color: white; }
@@ -36,7 +38,7 @@ public sealed class VehicleDisplay : Component
 		.bar { height: 10px; margin-top: 6px; background-color: rgba( 255, 255, 255, 0.15 ); border-radius: 5px; }
 		.fill { height: 100%; background-color: white; border-radius: 5px; }
 		.fill.red { background-color: #ff4a3d; }
-		.heading { font-size: 15px; font-weight: 800; letter-spacing: 2px; }
+		.heading { white-space: nowrap; font-size: 15px; font-weight: 800; letter-spacing: 2px; }
 		.amount { font-size: 15px; font-weight: 700; }
 		.health .fill { background-color: #7cb55c; }
 		.health.hurt .fill { background-color: #f2c14e; }
@@ -51,20 +53,26 @@ public sealed class VehicleDisplay : Component
 		.about { font-size: 13px; opacity: 0.6; margin-bottom: 8px; }
 		.fact { font-size: 15px; width: 125px; opacity: 0.7; line-height: 20px; }
 		.value { font-size: 15px; font-weight: 600; flex-grow: 1; line-height: 20px; }
+		.seats { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
+		.seat { width: 20px; height: 20px; margin: 4px 3px 0 0; line-height: 20px; text-align: center; font-size: 12px; font-weight: 700; border-radius: 4px; background-color: rgba( 255, 255, 255, 0.15 ); }
+		.seat.soldier { background-color: #7cb55c; }
+		.seat.player { background-color: #ff4a3d; }
+		.seat.mine { background-color: white; color: black; }
 		.foot { flex-direction: row; align-items: center; margin-top: 10px; font-size: 13px; }
 		.key { padding: 2px 8px; margin-right: 8px; font-weight: 700; border-radius: 4px; background-color: rgba( 255, 255, 255, 0.2 ); }
 		""";
 
 	GameObject _screen;
 	Panel _facts, _health, _healthFill, _revs;
-	Label _speed, _gear, _amount, _condition;
+	Label _speed, _gear, _amount, _condition, _seat, _seatNumber;
+	Panel[] _seats;
 	bool _met, _isFactsOpen;
 	TimeUntil _factsClose;
 
 	protected override void OnUpdate()
 	{
 		if ( Application.IsDedicatedServer ) return;
-		if ( Crew?.IsLocalPlayerAboard != true )
+		if ( Crew?.LocalSeat.IsValid() != true )
 		{
 			_isFactsOpen = false;
 			Hide();
@@ -91,6 +99,7 @@ public sealed class VehicleDisplay : Component
 		if ( !_screen.IsValid() ) Show();
 		ShowSpeed();
 		ShowHealth();
+		ShowSeats();
 		_facts.SetClass( "closed", !_isFactsOpen );
 	}
 
@@ -98,11 +107,13 @@ public sealed class VehicleDisplay : Component
 
 	void ShowSpeed()
 	{
-		var speed = Read<float>( "Speed" ) / Mph;
+		var isBoat = Hull.IsValid() && !Hull.IsAmphibious;
+		var speed = Read<float>( "Speed" ) / (isBoat ? Knot : Mph);
 		_speed.Text = $"{MathF.Abs( speed ):0}";
 		var isPulling = Read<bool>( "ThrottleDown" );
-		_gear.Text = Read<bool>( "Reversing" ) || speed < -1 ? "R" : speed < 1 && !isPulling ? "N" : $"{Read<int>( "Gear" ) + 1}";
-		var rpm = Read<float>( "SoundRpm" );
+		if ( isBoat ) _gear.Text = !isPulling || Read<bool>( "WheelsLocked" ) ? "N" : Read<bool>( "Reversing" ) ? "R" : "F";
+		else _gear.Text = Read<bool>( "Reversing" ) || speed < -1 ? "R" : speed < 1 && !isPulling ? "N" : $"{Read<int>( "Gear" ) + 1}";
+		var rpm = isBoat ? Hull.Rpm : Read<float>( "SoundRpm" );
 		Fill( _revs, rpm / MaxRpm );
 		_revs.SetClass( "red", rpm > RedLine );
 	}
@@ -117,12 +128,27 @@ public sealed class VehicleDisplay : Component
 		_health.SetClass( "hurt", health <= most * 0.5f && health > most * 0.2f );
 	}
 
+	void ShowSeats()
+	{
+		var mine = Crew.LocalSeat;
+		foreach ( var (seat, i) in Crew.Seats.Take( _seats.Length ).Select( ( seat, i ) => (seat, i) ) )
+		{
+			var rider = seat.GetOccupant();
+			_seats[i].SetClass( "mine", seat == mine );
+			_seats[i].SetClass( "player", seat != mine && rider.IsValid() );
+			_seats[i].SetClass( "soldier", !rider.IsValid() && seat.IsOccupied );
+		}
+		var inside = Crew.Inside.IndexOf( mine );
+		_seat.Text = mine == Crew.Driver ? "DRIVER" : mine.Aims.IsValid() ? "GUNNER" : inside >= 0 ? "INSIDE" : "PASSENGER";
+		_seatNumber.Text = inside >= 0 ? $"Seat {inside + 1} of {Crew.Inside.Count}" : $"Seat {Crew.Seats.TakeWhile( seat => seat != mine ).Count() + 1} of {_seats.Length}";
+	}
+
 	static void Fill( Panel bar, float share ) => bar.Style.Width = Length.Percent( share.Clamp( 0, 1 ) * 100 );
 
 	T Read<T>( string name ) => Vehicle.IsValid() && Game.TypeLibrary.GetPropertyValue( Vehicle, name ) is T value ? value : default;
 
 	/// <summary>Anything in the Sandbox game can hide its own health display, the camera that takes pictures for one. This goes with it.</summary>
-	static bool IsHudHidden => Game.TypeLibrary.GetType( "Hud" )?.Methods.FirstOrDefault( method => method.Name == "IsVisible" ) is { IsStatic: true, Parameters: [{ ParameterType.IsEnum: true } element] } isVisible
+	internal static bool IsHudHidden => Game.TypeLibrary.GetType( "Hud" )?.Methods.FirstOrDefault( method => method.Name == "IsVisible" ) is { IsStatic: true, Parameters: [{ ParameterType.IsEnum: true } element] } isVisible
 		&& Enum.TryParse( element.ParameterType, "Vitals", out var vitals ) && !isVisible.InvokeWithReturn<bool>( null, [vitals] );
 
 	void Hide()
@@ -150,9 +176,20 @@ public sealed class VehicleDisplay : Component
 		var foot = Add( _facts, "foot" );
 		Write( foot, "key", Input.GetButtonOrigin( FactsAction ) ?? FactsAction );
 		Write( foot, "", "closes and opens this" );
+		foot = Add( _facts, "foot" );
+		Write( foot, "key", $"1 - {Math.Min( Crew.Seats.Count(), 10 ) % 10}" );
+		Write( foot, "", "or the mouse wheel changes seats" );
+
+		var seats = Add( column, "box" );
+		var line = Add( seats, "line" );
+		_seat = Write( line, "heading", "" );
+		_seatNumber = Write( line, "amount", "" );
+		var row = Add( seats, "seats" );
+		// There are keys for ten of them.
+		_seats = [.. Crew.Seats.Select( ( seat, i ) => Write( row, "seat", i < 10 ? $"{(i + 1) % 10}" : "" ) )];
 
 		_health = Add( column, "box health" );
-		var line = Add( _health, "line" );
+		line = Add( _health, "line" );
 		Write( line, "heading", "HEALTH" );
 		_amount = Write( line, "amount", "" );
 		_healthFill = Add( Add( _health, "bar" ), "fill" );
@@ -161,7 +198,7 @@ public sealed class VehicleDisplay : Component
 		line = Add( speed, "line" );
 		_gear = Write( line, "gear", "" );
 		_speed = Write( line, "speed", "" );
-		Write( line, "unit", "MPH" );
+		Write( line, "unit", Hull.IsValid() && !Hull.IsAmphibious ? "KNOTS" : "MPH" );
 		_revs = Add( Add( speed, "bar" ), "fill" );
 	}
 

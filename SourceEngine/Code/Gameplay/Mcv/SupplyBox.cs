@@ -132,6 +132,14 @@ public sealed class SupplyBox : Component, Component.IPressable
 			}
 			var bounds = GameObject.GetBounds();
 			var touch = new BBox( bounds.Mins - Touch.WithZ( 0 ), bounds.Maxs + Touch );
+			// A box of ammunition set down against a mounted gun goes into it, and one against a vehicle into its guns.
+			if ( !Heals && (Scene.GetAll<MountedGun>().Any( gun => touch.Overlaps( gun.GameObject.GetBounds() ) && gun.Resupply() )
+				|| Scene.GetAll<VehicleTurret>().Any( turret => touch.Overlaps( turret.GameObject.GetBounds() ) && turret.Resupply() )) )
+			{
+				Aid.PlaySound( "BaseCombatCharacter.AmmoPickup", WorldPosition );
+				GameObject.Destroy();
+				return;
+			}
 			foreach ( var person in Aid.People( Scene ) )
 				if ( person != Thrower && touch.Overlaps( CombatNpc.Body( person ) ) && !(Thrower.IsValid() && Aid.AreEnemies( Thrower, person )) && Empties( person ) ) return;
 		}

@@ -24,7 +24,8 @@ public sealed class Hint : Component
 		if ( player.IsValid() && !player.IsProxy ) Show( player.Scene, text );
 	}
 
-	internal static void Show( Scene scene, string text )
+	/// <summary>Shows a line to the player here, in white or in a colour that it's about, such as a smoke's.</summary>
+	internal static void Show( Scene scene, string text, Color? color = null )
 	{
 		if ( Application.IsDedicatedServer ) return;
 		var hint = scene.GetAllComponents<Hint>().FirstOrDefault();
@@ -39,11 +40,18 @@ public sealed class Hint : Component
 			hint = go.AddComponent<Hint>();
 			hint._label = new Label { Parent = row };
 			hint._label.Style.FontSize = 20;
-			hint._label.Style.FontColor = Color.White;
-			hint._label.Style.BackgroundColor = Color.Black.WithAlpha( 0.55f );
+			hint._label.Style.FontWeight = 800;
 			hint._label.Style.PaddingLeft = hint._label.Style.PaddingRight = 16;
 			hint._label.Style.PaddingTop = hint._label.Style.PaddingBottom = 8;
 		}
+		var shade = color ?? Color.White;
+		// A dark colour stands on a light ground instead, so that black smoke can still be read. Dark letters on a light ground come out
+		// thinner than light ones on a dark one, even as bold, so they're black and outlined in black to match.
+		var dark = 0.2126f * shade.r + 0.7152f * shade.g + 0.0722f * shade.b < 0.35f;
+		hint._label.Style.FontColor = dark ? Color.Black : shade;
+		hint._label.Style.TextStrokeColor = Color.Black;
+		hint._label.Style.TextStrokeWidth = dark ? 1 : 0;
+		hint._label.Style.BackgroundColor = dark ? Color.White.WithAlpha( 0.85f ) : Color.Black.WithAlpha( 0.55f );
 		hint._label.Text = text;
 		hint._end = Duration;
 	}

@@ -4,8 +4,9 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// What a gun's holder does with it besides shooting: changing how it fires, bashing, and the special attack, which fixes a
-/// bayonet, stands it on its bipod or fires both barrels. The game has a key for each. Here they're use held with reload,
-/// attack1 and attack2.
+/// bayonet, stands it on its bipod, fires both barrels or takes up the launcher under the barrel. The game has a key for each.
+/// Here they're use held with reload, attack1 and attack2. A rifle grenade is mounted with reload, after the fire modes,
+/// because attack2 is the bayonet's on the rifles that take one.
 /// </summary>
 public partial class Firearm
 {
@@ -22,13 +23,14 @@ public partial class Firearm
 	internal FireModes Mode => Script is { Modes: { Count: > 0 } modes } ? modes[ModeIndex % modes.Count] : FireModes.Semi;
 
 	bool? _underbarrel;
-	bool Underbarrel => _underbarrel ??= ViewModelPrefab?.GetComponentInChildren<WeaponViewModel>( true ) is { ClipSet: WeaponViewModel.ClipSets.Underbarrel };
+	bool Underbarrel => GrenadeMode && GrenadeClips == WeaponViewModel.ClipSets.Underbarrel
+		|| (_underbarrel ??= ViewModelPrefab?.GetComponentInChildren<WeaponViewModel>( true ) is { ClipSet: WeaponViewModel.ClipSets.Underbarrel });
 
 	/// <summary>The viewmodel's clip for an action, whether or not it's the view that's shown.</summary>
 	internal string Clip( string activity ) => Setup.ViewModel is { } model ? WeaponViewModel.Clip( ModelSequences.Of( model ), Underbarrel ? activity + "_GL" : activity ) : null;
 
 	/// <summary>Plays an action that keeps the hands busy for as long as its clip, or for a moment without one.</summary>
-	float Act( string clip, float share = 1 )
+	private protected float Act( string clip, float share = 1 )
 	{
 		var duration = clip is null ? 0 : WeaponClips.Duration( Setup.ViewModel, clip );
 		if ( duration > 0 ) (WeaponModel as ViewModel)?.OnThrow( clip );
@@ -58,20 +60,45 @@ public partial class Firearm
 			_useAlone = false;
 			if ( _nextBash <= 0 && !(Occupied && !IsReloading) ) Bash( bash );
 		}
-		else if ( Input.Pressed( "attack2" ) && script.HasSpecial )
+		else if ( Input.Pressed( "attack2" ) && HasSpecialKey( script ) )
 		{
 			_contextHeld = true;
 			_useAlone = false;
 			if ( Occupied || IsReloading ) return;
-			if ( script.Barrels > 1 ) FireBarrels( script );
-			else UseAttachment( script );
+			if ( HasLauncher ) SwitchGrenade();
+			else if ( script.Barrels > 1 ) FireBarrels( script );
+			else if ( GrenadeMode ) Hint.Show( Scene, "Take the rifle grenade off first" );
+			else if ( script.HasSpecial ) UseAttachment( script );
+			else NextSkin( script );
 		}
-		else if ( Input.Pressed( "reload" ) && script.Modes.Count > 1 )
+		else if ( Input.Pressed( "reload" ) && HasChoices )
 		{
 			_useAlone = false;
 			_reloadHeld = true;
-			if ( !Occupied && !IsReloading && NextPrimaryFire <= 0 ) NextMode( script );
+			if ( !Occupied && !IsReloading && NextPrimaryFire <= 0 ) Choose();
 		}
+	}
+
+	bool HasLauncher => GrenadeScript is not null && GrenadeClips == WeaponViewModel.ClipSets.Underbarrel;
+	/// <summary>Whether it does something with use and attack2.</summary>
+	bool HasSpecialKey( ScriptWeapon script ) => script.HasSpecial || HasLauncher || HasSkins;
+	/// <summary>Whether use and reload changes something.</summary>
+	protected virtual bool HasChoices => Script is { Modes.Count: > 1 } || GrenadeScript is not null;
+	/// <summary>What use and reload does: the next fire mode, then the grenade, then round again.</summary>
+	protected virtual void Choose()
+	{
+		var script = Script;
+		if ( GrenadeMode )
+		{
+			ModeIndex = 0;
+			SwitchGrenade();
+		}
+		else if ( GrenadeScript is not null && (script.Modes.Count < 2 || ModeIndex % script.Modes.Count == script.Modes.Count - 1)
+			// A rifle grenade goes on where the bayonet does.
+			&& (HasLauncher || !BayonetFixed) )
+			SwitchGrenade();
+		else if ( script.Modes.Count > 1 ) NextMode( script );
+		else Hint.Show( Scene, "Take the bayonet off first" );
 	}
 
 	/// <summary>Whether use was pressed and let go by itself, which changes a scope's zoom.</summary>
@@ -85,15 +112,22 @@ public partial class Firearm
 	static string Key( string action ) => Input.GetButtonOrigin( action )?.ToUpperInvariant();
 	static readonly HashSet<string> _explained = [];
 
+	/// <summary>What use and reload changes on a weapon that isn't a gun.</summary>
+	protected virtual string OwnChoice => null;
+
 	/// <summary>Tells the player which keys this gun adds, once for each set of them.</summary>
 	void Explain( ScriptWeapon script )
 	{
 		var actions = new List<string>();
-		if ( script.Modes.Count > 1 ) actions.Add( $"{Key( "reload" )} fire mode" );
+		var rifleGrenade = GrenadeScript is not null && !HasLauncher;
+		if ( script.Modes.Count > 1 || rifleGrenade ) actions.Add( $"{Key( "reload" )} {(!rifleGrenade ? "fire mode" : script.Modes.Count > 1 ? "fire mode and rifle grenade" : "rifle grenade")}" );
+		if ( HasLauncher ) actions.Add( $"{Key( "attack2" )} grenade launcher" );
+		if ( OwnChoice is { } choice ) actions.Add( $"{Key( "reload" )} {choice}" );
 		if ( Clip( "ACT_VM_BASH" ) is not null ) actions.Add( $"{Key( "attack1" )} bash" );
 		if ( script.HasBipod ) actions.Add( $"{Key( "attack2" )} bipod" );
 		else if ( script.HasBayonet ) actions.Add( $"{Key( "attack2" )} bayonet" );
 		else if ( script.Barrels > 1 ) actions.Add( $"{Key( "attack2" )} {(script.Barrels > 2 ? "all" : "both")} barrels" );
+		else if ( HasSkins ) actions.Add( $"{Key( "attack2" )} skin" );
 		if ( actions.Count > 0 && _explained.Add( string.Join( ",", actions ) ) ) Hint.Show( Scene, $"Hold {Key( "use" )} and press: {string.Join( ", ", actions )}" );
 	}
 
@@ -106,7 +140,7 @@ public partial class Firearm
 	/// <summary>The weapon's setup writes the script's own rate and trigger back, so this runs each frame.</summary>
 	void ApplyMode( ScriptWeapon script )
 	{
-		if ( script.Modes.Count == 0 ) return;
+		if ( script.Modes.Count == 0 || GrenadeMode ) return;
 		if ( script.CycleTime is { } cycle ) PrimaryDelay = ScriptCycleTime( cycle );
 		PrimaryAutomatic = Mode is FireModes.Auto or FireModes.Slow or FireModes.Fast or FireModes.Fanning;
 		BurstMode = Mode == FireModes.Burst;
@@ -279,9 +313,10 @@ public partial class Firearm
 		get
 		{
 			if ( NpcControlled ) return base.CurrentSpread * SoldierSpread;
-			if ( !HasOwner || Script is not { } script ) return base.CurrentSpread;
-			var (hip, aimed) = BipodDown && script.BipodSpread > 0 ? (script.BipodSpread, script.BipodAimedSpread) : (script.Spread, script.AimedSpread);
-			return Vector2.One * (MathX.Lerp( hip, aimed, Aim ) * script.ModeSpreads.GetValueOrDefault( Mode, 1 ) * Steadiness( script ) * SpreadScale);
+			if ( !HasOwner || Firing is not { } script ) return base.CurrentSpread;
+			// A rifle's grenade is aimed as the launcher's own weapon is, whatever the rifle's selector says.
+			var mode = !GrenadeMode ? Mode : script.Modes is [var first, ..] ? first : FireModes.Semi;
+			return Vector2.One * (script.Cone( mode, Aim, BipodDown ) * Steadiness( script ) * SpreadScale);
 		}
 	}
 
@@ -322,13 +357,13 @@ public partial class Firearm
 	public override bool CanReload() => !Occupied && base.CanReload();
 	protected override bool WantsPrimaryAttack() => !_bashHeld && base.WantsPrimaryAttack();
 	// A full gun is only reloaded for the round in its chamber if the key was let go of since it was last used for something.
-	protected override bool WantsReload() => !(Input.Down( "use" ) && Script is { Modes.Count: > 1 }) && !(_reloadHeld && Clip1 >= PrimaryClipSize) && base.WantsReload();
+	protected override bool WantsReload() => !(Input.Down( "use" ) && HasChoices) && !(_reloadHeld && Clip1 >= PrimaryClipSize) && base.WantsReload();
 
 	/// <summary>
 	/// The round in the chamber stays there while the gun is reloaded, on top of what it holds. An empty gun has none, so it gets no
 	/// more than it holds until it's reloaded again. A pair of guns has a chamber each.
 	/// </summary>
-	protected override int ReloadFillTarget => base.ReloadFillTarget + Math.Clamp( Clip1, 0, Script?.ChamberedRounds ?? 0 );
+	protected override int ReloadFillTarget => base.ReloadFillTarget + Math.Clamp( Clip1, 0, GrenadeMode ? 0 : Script?.ChamberedRounds ?? 0 );
 
 	/// <summary>A gun that was dropped still has the round in its chamber when it's picked up.</summary>
 	protected override void OnAdded( BaseInventoryComponent inventory )
@@ -337,6 +372,7 @@ public partial class Firearm
 		if ( chambered > 0 ) Clip1 -= chambered;
 		base.OnAdded( inventory );
 		if ( chambered > 0 ) Clip1 += chambered;
+		GiveGrenades( inventory );
 	}
 
 	internal override string SelectIdleClip( WeaponClips clips ) => BipodDown ? Clip( "ACT_VM_DEPLOY" ) : _walled ? Clip( "ACT_VM_NEARWALL" ) : null;

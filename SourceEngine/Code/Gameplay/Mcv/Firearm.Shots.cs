@@ -118,7 +118,7 @@ public partial class Firearm
 
 	protected override bool KickView( Angles? punch = null )
 	{
-		if ( LocalPlayer && Script is { } script )
+		if ( LocalPlayer && Firing is { } script )
 		{
 			if ( !BipodDown )
 			{
@@ -204,10 +204,10 @@ public partial class Firearm
 	{
 		if ( IsPair && !shot.NoEvents ) NextHand();
 		base.OnShootEffects( shot );
-		if ( shot.NoEvents || Application.IsDedicatedServer || Script is not { } script ) return;
+		if ( shot.NoEvents || Application.IsDedicatedServer || Firing is not { } script ) return;
 		if ( script.Flash is not null ) _light.Flash( Scene, script.Light, MountContent.OfWeapon( this ), ShotFrom );
 		if ( UsesPrimaryClip && Clip1 > 0 && Clip1 <= PrimaryClipSize * 0.2f ) Sounds.PlayWeaponSound( this, "nearlyempty" );
-		_boltWorked = PrimaryDelay * 0.35f;
+		if ( !GrenadeMode ) _boltWorked = PrimaryDelay * 0.35f;
 		if ( script.AfterSmoke is not { } smoke || script.AfterSmokeShots <= 0 || ++_smoke < script.AfterSmokeShots || _nextSmoke > 0 ) return;
 		_nextSmoke = 2;
 		AttachToMuzzle( smoke );

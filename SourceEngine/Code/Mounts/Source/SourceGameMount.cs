@@ -52,11 +52,18 @@ public abstract partial class SourceGameMount : BaseGameMount
 	/// systems to a cheaper one. CS:GO itself has all three, but hasn't been tried with them.
 	/// </summary>
 	internal virtual bool HasFadedContent => false;
+	/// <summary>Whether a model's aiming poses of two frames are read, as ones of a single frame are.</summary>
+	internal virtual bool HasTwoFramePoses => false;
 	/// <summary>
 	/// This game's shooters hit a character's hitboxes, so that heads count and near misses miss. Otherwise their bullets stop at
 	/// the box it moves in. A character without hitboxes then needs <see cref="EntityPrefab.HitboxAt"/>. See <see cref="BulletRules"/>.
 	/// </summary>
 	internal virtual bool BulletsReachHitboxes => false;
+	/// <summary>
+	/// A load that needs a model still being read on a worker waits without letting the main thread run anything else. The engine's
+	/// own wait does run queued work, and whatever in there asks for the same model, or for the prefab that needs it, gets null.
+	/// </summary>
+	internal virtual bool LoadsModelsUndisturbed => false;
 	/// <summary>The material to use when a model names one its game doesn't ship.</summary>
 	internal virtual string ReplacementMaterial( string name ) => null;
 

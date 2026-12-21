@@ -13,7 +13,7 @@ public abstract class Weapon : BaseCombatWeapon
 	/// <summary>The authored wrist position in the held model when the model has no wrist bone of its own.</summary>
 	internal virtual ValueTask<Vector3?> GetGripPosition( Model worldModel ) => default;
 
-	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale;
+	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * Mcv.WeaponWeight.ShareOf( target );
 
 	WeaponSetup _setup;
 	protected SourceGameMount ContentMount => Sandbox.Mounting.Directory.Get( MountContent.OfWeapon( this ) ) as SourceGameMount;
@@ -184,6 +184,8 @@ public abstract class Weapon : BaseCombatWeapon
 	/// <summary>False for a weapon that draws what leaves its muzzle itself, whatever its animations ask for.</summary>
 	internal virtual bool HasMuzzleFlash => true;
 	internal virtual bool UsesDeployedClips => false;
+	/// <summary>Whether it's set to its other use, which has clips of its own on the same viewmodel.</summary>
+	internal virtual bool UsesSwitchedClips => false;
 	internal virtual string DeployedActivitySuffix => "_DEPLOYED";
 	internal virtual string DeployActivity => "ACT_VM_DEPLOY";
 	internal virtual string UndeployActivity => "ACT_VM_UNDEPLOY";

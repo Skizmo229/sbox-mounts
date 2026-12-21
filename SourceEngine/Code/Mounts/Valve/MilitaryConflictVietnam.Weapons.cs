@@ -46,6 +46,9 @@ public sealed partial class MilitaryConflictVietnam
 		return $"mount://{Ident}/{path}";
 	}
 
+	WeaponFacts _weaponFacts;
+	internal WeaponFacts WeaponFacts => _weaponFacts ??= WeaponFacts.Read( this );
+
 	internal override SourceModelWeaponData CreateWeaponData( VmtParameters script, VmtNode root ) => ScriptWeapon.Read( script, root );
 
 	static readonly int[] LoadoutYears = [1918, 1941, 1945, 1953, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970];
@@ -135,24 +138,51 @@ public sealed partial class MilitaryConflictVietnam
 		yield return SupplyBox.Item( Ident, "ammobox_vc", "Ammunition Box (Viet Cong)", "models/weapons/w_vcammobox.mdl", heals: false );
 		yield return SupplyBox.Item( Ident, "medicbox_us", "Medical Box (US)", "models/weapons/w_medicbox.mdl", heals: true );
 		yield return SupplyBox.Item( Ident, "medicbox_vc", "Medical Box (Viet Cong)", "models/weapons/w_vcmedicbox.mdl", heals: true );
+		var classes = scripts.Select( data => data.ClassName ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		foreach ( var data in scripts.OfType<ScriptWeapon>() )
 		{
 			var name = data.ClassName["weapon_".Length..];
 			var title = name.Replace( '_', ' ' ).ToUpperInvariant();
-			foreach ( var part in Weapon( data, name, title ) ?? [] ) yield return part;
+			foreach ( var part in Weapon( data, name, title, GrenadeOf( name, classes ) ) ?? [] ) yield return part;
 		}
 		foreach ( var soldier in SoldierDefinitions( scripts.OfType<ScriptWeapon>().Where( data => IsGun( data ) || data.WeaponType?.ToLowerInvariant() == "crossbow" ).Select( data => data.ClassName["weapon_".Length..] ).ToHashSet() ) ) yield return soldier;
 	}
 
-	static bool IsGun( ScriptWeapon data ) => data is { ClipSize: > 0, PlayerDamage: > 0, CycleTime: > 0 } && Family( data.WeaponType?.ToLowerInvariant() ) is not null;
+	internal static bool IsGun( ScriptWeapon data ) => data is { ClipSize: > 0, PlayerDamage: > 0, CycleTime: > 0 } && Family( data.WeaponType?.ToLowerInvariant() ) is not null;
 
-	IEnumerable<EntityDefinition> Weapon( ScriptWeapon data, string name, string title )
+	/// <summary>The weapon that's only the grenade a rifle can also fire: the launcher under its barrel, or its rifle grenade.</summary>
+	static string GrenadeOf( string name, ISet<string> classes )
 	{
+		var grenade = name switch { "m16a1_m203" => "m203", "m16_xm148" => "xm148", "akm_gp25" => "gp25", _ => name + "_riflegrenade" };
+		return classes.Contains( "weapon_" + grenade ) ? grenade : null;
+	}
+
+	static bool IsUnderbarrel( string grenade ) => grenade is "m203" or "xm148" or "gp25";
+
+	/// <summary>The model, trail and explosion of what a launcher under a barrel or a rifle grenade fires.</summary>
+	static (string Model, string Trail, string Family, string Sound) GrenadeRound( string grenade ) => IsUnderbarrel( grenade )
+		? (Rounds + (grenade == "gp25" ? "gren_vog25.mdl" : "gren.mdl"), "vietnam_weaponeffect_ubgrenade", "underbarrelgrenade", null)
+		: (Rounds + RifleGrenade( grenade ), "vietnam_weaponeffect_riflegrenade", "handgrenade", "BaseGrenade.Explode");
+
+	/// <summary>What the skins of a weapon's model are called, for those a player can change between. The game has no such choice, so these are ours.</summary>
+	static string[] SkinNamesOf( string name ) => name switch
+	{
+		"css" => ["Black", "White"],
+		"m18" or "m18r" => ["Red", "Green", "Yellow", "Violet", "Grey"],
+		"swm49" or "dual_swm49" => ["Wood", "Ivory"],
+		"m79" => ["Standard", "Tiger stripe"],
+		_ => null
+	};
+
+	IEnumerable<EntityDefinition> Weapon( ScriptWeapon data, string name, string title, string grenade )
+	{
+		data.SkinNames ??= SkinNamesOf( name );
 		IEnumerable<EntityDefinition> Set<T>( WeaponBucket bucket, string hold, Action<T> configure, WeaponViewModel.ClipSets clips = default ) where T : Weapon, new() =>
 			EntityPrefab.WeaponSet<T>( Ident, bucket, name, title, data.WorldModel, data.ViewModel, weapon =>
 			{
 				weapon.DisplayName = title;
 				weapon.HoldType = hold;
+				weapon.AddComponent<WeaponWeight>().Real = data.Mass;
 				configure( weapon );
 			}, view => ConfigureView( view, data, clips ) );
 
@@ -168,6 +198,8 @@ public sealed partial class MilitaryConflictVietnam
 		IEnumerable<EntityDefinition> Thrown( GrenadeWeapon.Payloads payload ) => Set<GrenadeWeapon>( WeaponBucket.Explosive, "grenade", weapon =>
 		{
 			weapon.Payload = payload;
+			// The M18's smokes are spread over two scripts, grey in one and the colours in the other.
+			weapon.SmokeScripts = name is "m18" or "m18r" ? ["weapon_m18r", "weapon_m18"] : null;
 			weapon.ProjectileModel = data.WorldModel;
 			weapon.ProjectileDamage = data.ExplosionDamage;
 			weapon.ExplosionRadius = data.ExplosionRadius;
@@ -182,6 +214,10 @@ public sealed partial class MilitaryConflictVietnam
 			{
 				ConfigureGun( weapon, data );
 				weapon.Npc = NpcUse( type, weapon.PrimaryAutomatic, weapon.Npc );
+				if ( grenade is null ) return;
+				weapon.GrenadeScript = "weapon_" + grenade;
+				weapon.GrenadeClips = IsUnderbarrel( grenade ) ? WeaponViewModel.ClipSets.Underbarrel : WeaponViewModel.ClipSets.RifleGrenade;
+				(weapon.RoundModel, weapon.RoundTrail, weapon.BlastFamily, weapon.BlastSound) = GrenadeRound( grenade );
 			} );
 
 		return type switch
@@ -199,10 +235,8 @@ public sealed partial class MilitaryConflictVietnam
 					_ => "rpg7_rocket.mdl"
 				}, "rpg_missile_trail", "rpgrocket" )
 			},
-			"grenadelauncher" => data.PrimaryAmmo is null ? null : Launcher( WeaponBucket.Explosive, "shotgun", Rounds + (name == "gp25" ? "gren_vog25.mdl" : "gren.mdl"), "vietnam_weaponeffect_ubgrenade",
-				"underbarrelgrenade", clips: name is "m203" or "xm148" or "gp25" ? WeaponViewModel.ClipSets.Underbarrel : default ),
-			"riflegrenade" => Launcher( WeaponBucket.Explosive, "rifle", Rounds + RifleGrenade( name ), "vietnam_weaponeffect_riflegrenade", "handgrenade", "BaseGrenade.Explode",
-				clips: WeaponViewModel.ClipSets.RifleGrenade ),
+			"grenadelauncher" => data.PrimaryAmmo is null ? null : GrenadeWeaponOnly( "shotgun", IsUnderbarrel( name ) ? WeaponViewModel.ClipSets.Underbarrel : default ),
+			"riflegrenade" => GrenadeWeaponOnly( "rifle", WeaponViewModel.ClipSets.RifleGrenade ),
 			"crossbow" => Launcher( WeaponBucket.ShotgunOrPrecision, "rifle", "models/weapons/crossbow_bolt.mdl", "weapon_crossbow_bolt_trail", round: Mcv.Launcher.RoundTypes.Bolt ),
 			"flaregun" => Launcher( WeaponBucket.Equipment, "pistol", Rounds + "flare.mdl", name == "m8" ? "env_flare_us_trail" : "env_flare_trail", round: Mcv.Launcher.RoundTypes.Flare ),
 			"grenade" => Thrown( GrenadeWeapon.Payloads.Frag ),
@@ -229,21 +263,32 @@ public sealed partial class MilitaryConflictVietnam
 			_ => null
 		};
 
+		// China Lake and the M79s are launchers of their own, and fire what goes under a barrel.
+		IEnumerable<EntityDefinition> GrenadeWeaponOnly( string hold, WeaponViewModel.ClipSets clips )
+		{
+			var (model, trail, family, sound) = GrenadeRound( type == "riflegrenade" || IsUnderbarrel( name ) ? name : "m203" );
+			return Launcher( WeaponBucket.Explosive, hold, model, trail, family, sound, clips: clips );
+		}
+
 		IEnumerable<EntityDefinition> Equipment() => name switch
 		{
 			_ when name.StartsWith( "binoculars", StringComparison.Ordinal ) => Set<Binoculars>( WeaponBucket.Equipment, "slam", weapon =>
 			{
 				ConfigureGun( weapon, data );
 				weapon.PrimaryAutomatic = false;
+				weapon.ChangesStrike = name is "binoculars_us" or "binoculars_vc";
 				weapon.Support = name switch
 				{
+					// The Americans' hint says to call an air strike, the Viet Cong's an artillery strike.
+					"binoculars_us" => Strike.Kinds.Napalm,
+					"binoculars_vc" => Strike.Kinds.Artillery,
 					"binoculars_artillery" => Strike.Kinds.Artillery,
 					"binoculars_barrage" => Strike.Kinds.Barrage,
 					"binoculars_napalm" => Strike.Kinds.Napalm,
 					"binoculars_phosphorus" => Strike.Kinds.Phosphorus,
 					_ => Strike.Kinds.None
 				};
-				weapon.UsesAmmo = weapon.Support != Strike.Kinds.None;
+				weapon.UsesAmmo = weapon.Support != Strike.Kinds.None && !weapon.ChangesStrike;
 			} ),
 			_ when name.StartsWith( "gasmask", StringComparison.Ordinal ) => Set<GasMask>( WeaponBucket.Equipment, "slam", weapon => weapon.UsesAmmo = false ),
 			"ammobox_us" or "ammobox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = true ),

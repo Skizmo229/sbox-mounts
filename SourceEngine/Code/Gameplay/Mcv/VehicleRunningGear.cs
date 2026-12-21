@@ -19,6 +19,8 @@ public sealed class VehicleRunningGear : Component
 	[Property] public float LowRange { get; set; } = 1;
 	/// <summary>How hard the engine pulls the vehicle in a gear of 1 to 1, in meters per second squared.</summary>
 	[Property] public float Pull { get; set; }
+	/// <summary>Whether the front wheels pull too.</summary>
+	[Property] public bool FrontDrive { get; set; } = true;
 	/// <summary>The share of its weight that is on the front wheels when it stands level.</summary>
 	[Property] public float FrontLoad { get; set; } = 0.5f;
 	/// <summary>How high its weight is, as a share of the distance between the axles.</summary>
@@ -60,7 +62,7 @@ public sealed class VehicleRunningGear : Component
 	/// </summary>
 	void ShareDrive( float climb )
 	{
-		var front = (FrontLoad - Height * MathF.Tan( climb.Clamp( -1, 1 ) )).Clamp( 0.1f, 0.9f );
+		var front = FrontDrive ? (FrontLoad - Height * MathF.Tan( climb.Clamp( -1, 1 ) )).Clamp( 0.1f, 0.9f ) : 0;
 		if ( MathF.Abs( front - _front ) < 0.02f ) return;
 		_front = front;
 		foreach ( var (axle, share) in new[] { ("FrontAxle", front), ("RearAxle", 1 - front) } )

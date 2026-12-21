@@ -60,9 +60,14 @@ partial class MapLoader
 			"env_tonemap_controller" => new TonemapControllerLoader(),
 			"func_instance_io_proxy" => new InstanceProxyLoader(),
 			"func_dustmotes" => new DustMotesEntityLoader(),
+			"info_particle_system" when mount?.HasMapParticles == true => new ParticleSystemLoader(),
+			"func_precipitation" when mount?.HasParticlePrecipitation == true => new PrecipitationLoader(),
+			"func_precipitation_blocker" when mount?.HasParticlePrecipitation == true => new PrecipitationBlockerLoader(),
+			"point_spotlight" when mount?.HasMapSpotlights == true => new SpotlightLoader(),
 			"env_soundscape" => new SoundscapeEntityLoader(),
 			var pickup when mount?.MapPickup( pickup ) is { } definition => new UsablePickupLoader( definition.Model, definition.Configure ),
-			var prop when mount?.IsMapProp( prop ) == true => new ModelEntityLoader(),
+			var flag when mount?.IsObjectiveFlag( flag ) == true => new ObjectiveLoader( map => map.FlagObjects ),
+			var demolition when mount?.IsDemolitionObject( demolition ) == true => new ObjectiveLoader( map => map.DemolitionObjects ),
 			var spawn when (mount?.PlayerStarts ?? SourceGameMount.CommonPlayerStarts).Contains( spawn ) => new SpawnEntityLoader(),
 			_ => null
 		};

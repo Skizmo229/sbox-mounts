@@ -16,7 +16,7 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 
 	protected ScriptWeapon Script => Setup.Data as ScriptWeapon;
 	protected bool LocalPlayer => HasOwner && !NpcControlled && !Owner.IsProxy;
-	protected virtual bool CanAim => Script is { CanAim: true };
+	protected virtual bool CanAim => Firing is { CanAim: true };
 
 	readonly WorldDress _dress = new();
 	readonly Scope _scope = new();
@@ -30,6 +30,7 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		ApplyGrenadeMode();
 		_dress.Update( this );
 		UpdateShotEffects();
 		if ( !LocalPlayer || !IsActive || Script is not { } script )
@@ -40,18 +41,18 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 
 		UpdateHandling( script );
 		// Use and attack2 together are the special attack instead, unless the sights are up already.
-		var other = _contextHeld || !_aiming && Input.Down( "use" ) && script.HasSpecial;
+		var other = _contextHeld || !_aiming && Input.Down( "use" ) && HasSpecialKey( script );
 		var wants = CanAim && Input.Down( "attack2" ) && !other && !Occupied && !_walled && !IsDeploying && !IsReloading;
 		if ( wants != _aiming )
 		{
 			_aiming = wants;
 			if ( Sounds.Sound( $"Weapon_Foley_Ironsights.{(wants ? "In" : "Out")}", MountContent.OfWeapon( this ) ) is { } foley ) GameObject.PlaySound( foley );
 		}
-		_raise = Math.Clamp( _raise + (wants ? Time.Delta : -Time.Delta) * script.AimSpeed / AimTime, 0, 1 );
+		_raise = Math.Clamp( _raise + (wants ? Time.Delta : -Time.Delta) * Firing.AimSpeed / AimTime, 0, 1 );
 		MuzzleFlashParticle = Aim > 0.5f ? script.AimedFlash ?? script.Flash : script.Flash;
 		if ( WeaponModel is WeaponViewModel view ) view.Aim = Aim;
 		_scope.Update( this, script );
-		UpdateKick( script );
+		UpdateKick( Firing );
 
 		// The kick slides the view rather than snapping it.
 		var step = _slide * (1 - MathF.Exp( -30 * Time.Delta ));
@@ -92,7 +93,7 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 		StopHandling();
 	}
 
-	float AimedFov => DefaultFov + (Script?.AimedFov ?? 0) * Aim;
+	float AimedFov => DefaultFov + (Firing?.AimedFov ?? 0) * Aim;
 
 	protected override void ApplyZoom( CameraComponent camera, ref CameraView view )
 	{
@@ -117,7 +118,7 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 
 	public override void DrawCrosshair( Painter painter, Vector2 center )
 	{
-		if ( Aim >= 0.5f || Script is not { } script ) return;
+		if ( Aim >= 0.5f || Firing is not { } script ) return;
 		// The gap is the script's, in the game's own pixels, and wider in the air or on the move.
 		var gap = script.CrosshairGap * (!HasOwner ? 1 : !Owner.IsOnGround ? 2 : Owner.IsDucking ? 0.5f : Owner.Velocity.WithZ( 0 ).Length > 100 ? 1.5f : 1) + _crosshair;
 		Crosshair.Draw( painter, center, CanPrimaryAttack(), (gap * Screen.Height / 480 - 16) / 32 );
@@ -127,7 +128,7 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 	internal override ViewModelMotion.Settings MotionSettings => base.MotionSettings with { BobCycle = 0 };
 	internal override float ViewModelSway => 1 - Aim;
 
-	internal override global::Transform ViewModelOffset( ViewModel model ) => Script is not { } script ? global::Transform.Zero
+	internal override global::Transform ViewModelOffset( ViewModel model ) => Firing is not { } script ? global::Transform.Zero
 		: new( Vector3.Lerp( script.HipOffset, script.AimedOffset, Aim ) + Sway( script ), Rotation.Slerp( script.HipAngles.ToRotation(), script.AimedAngles.ToRotation(), Aim ) );
 
 	// Aiming holds attack2, which would otherwise keep the last clip up.

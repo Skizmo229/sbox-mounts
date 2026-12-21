@@ -12,6 +12,10 @@ namespace Source1.Mcv;
 public sealed class VehicleHealth : Component, Component.ICollisionListener
 {
 	[Property] public VehicleCrew Crew { get; set; }
+	/// <summary>How far the parts of its wreck are turned, as the parts that it is made of are.</summary>
+	[Property] public float WreckYaw { get; set; }
+	/// <summary>The models among them that aren't burnt yet.</summary>
+	[Property] public List<string> Charred { get; set; } = [];
 
 	/// <summary>
 	/// The game has no driving, so these are ours. A crash costs more with the square of the speed that it takes off, as the energy in it does: half
@@ -22,6 +26,9 @@ public sealed class VehicleHealth : Component, Component.ICollisionListener
 	const float Sharp = 1930;
 	/// <summary>In seconds.</summary>
 	const float Aftermath = 0.2f, BurnTime = 45;
+	/// <summary>The fastest that a blast throws what is left, in inches per second, and turns it, in radians per second.</summary>
+	const float WreckSpeed = 260, PieceSpeed = 600, WreckSpin = 1.5f;
+	static readonly Color Soot = new( 0.13f, 0.12f, 0.11f );
 
 	Prop _prop;
 	Vector3 _velocity, _jolt;
@@ -52,8 +59,19 @@ public sealed class VehicleHealth : Component, Component.ICollisionListener
 		_prop.OnGibsCreated += pieces =>
 		{
 			if ( !Networking.IsHost ) return;
+			foreach ( var piece in pieces )
+			{
+				piece.WorldRotation = WorldRotation * Rotation.FromYaw( WreckYaw );
+				if ( Charred.Contains( piece.Model?.ResourcePath, StringComparer.OrdinalIgnoreCase ) ) piece.Tint = Soot;
+			}
 			if ( pieces.FirstOrDefault() is { } wreck ) PropFire.Ignite( wreck, BurnTime );
 			Explode();
+			// A blast pushes once for every part of a collision, and a bus has 140 of them. That would throw it over a house.
+			foreach ( var body in pieces.Select( piece => piece.GetComponent<Rigidbody>() ).Where( body => body.IsValid() ) )
+			{
+				body.Velocity = body.Velocity.ClampLength( body.GameObject == pieces[0].GameObject ? WreckSpeed : PieceSpeed );
+				body.AngularVelocity = body.AngularVelocity.ClampLength( WreckSpin );
+			}
 		};
 	}
 
@@ -64,6 +82,15 @@ public sealed class VehicleHealth : Component, Component.ICollisionListener
 	}.Spawn();
 
 	void ICollisionListener.OnCollisionStart( Collision collision ) => _sinceTouch = 0;
+
+	/// <summary>What a cannon's shell does where it hits, which armor doesn't make any less.</summary>
+	internal void Pierce( float damage, GameObject attacker, Vector3 position )
+	{
+		if ( !_prop.IsValid() ) return;
+		var hit = new DamageInfo( damage, attacker, GameObject ) { Position = position };
+		hit.Tags.Add( DamageTags.Crush );
+		_prop.OnDamage( hit );
+	}
 
 	protected override void OnFixedUpdate()
 	{

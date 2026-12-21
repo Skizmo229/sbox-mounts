@@ -66,10 +66,12 @@ public sealed class SoldierAnimator : NpcAnimator
 		var npc = Npc;
 		var ready = npc.Animation.WeaponStance == AnimationLayer.WeaponStances.Ready;
 		var target = Angles.Zero;
-		if ( npc.Animation.IsLooking )
+		// They turn to whoever speaks. In a vehicle the gun stays where the seat has room for it.
+		var rest = npc.Seat is VehicleSeat { Outlook: { IsValid: true } outlook } ? outlook : null;
+		if ( rest is not null || npc.Animation.IsLooking )
 		{
-			var look = Rotation.LookAt( npc.Animation.CalculateLookPosition() - npc.EyePosition ).Angles();
-			target = new Angles( ready ? look.pitch : 0, Angles.NormalizeAngle( look.yaw - npc.WorldRotation.Yaw() ), 0 );
+			var look = Rotation.LookAt( (rest?.WorldPosition ?? npc.Animation.CalculateLookPosition()) - npc.EyePosition ).Angles();
+			target = new Angles( ready || rest is not null ? look.pitch : 0, Angles.NormalizeAngle( look.yaw - npc.WorldRotation.Yaw() ), 0 );
 		}
 
 		var step = Math.Min( Time.Delta * AimRate, 1 );

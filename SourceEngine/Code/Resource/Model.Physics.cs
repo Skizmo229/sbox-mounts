@@ -122,6 +122,16 @@ internal sealed partial class SourceModelBuilder
 		return new PhysicsPlan( bodies, joints.ToArray(), blockers.ToArray(), warnings.ToArray() );
 	}
 
+	private static void AddConvex( PhysicsBodyBuilder body, Vector3[] convex )
+	{
+		// A triangulated convex has at most 6V-12 half-edges; native hulls allow 256.
+		// IVR retains authored points instead of expanding the hull or dropping it.
+		PhysicsBodyBuilder.HullSimplify? simplify = convex.Length > MaxUnsimplifiedHullVertices
+			? new PhysicsBodyBuilder.HullSimplify { Method = PhysicsBodyBuilder.SimplifyMethod.IVR }
+			: null;
+		body.AddHull( convex, simplify: simplify );
+	}
+
 	private void AddPhysics( ModelBuilder builder, PhyFile phy, PhysicsPlan plan )
 	{
 		if ( plan.Blockers.Length > 0 )
@@ -140,15 +150,7 @@ internal sealed partial class SourceModelBuilder
 			var target = builder.AddBody( solid.Mass, surface, body.BoneName ).SetBindPose( body.BindPose )
 				.SetDamping( solid.Damping, solid.RotationalDamping )
 				.SetInertiaScale( solid.Inertia > 0 ? Math.Min( solid.Inertia, 1e18f ) : 1 );
-			foreach ( var convex in solid.Convexes )
-			{
-				// A triangulated convex has at most 6V-12 half-edges; native hulls allow 256.
-				// IVR retains authored points instead of expanding the hull or dropping it.
-				PhysicsBodyBuilder.HullSimplify? simplify = convex.Length > MaxUnsimplifiedHullVertices
-					? new PhysicsBodyBuilder.HullSimplify { Method = PhysicsBodyBuilder.SimplifyMethod.IVR }
-					: null;
-				target.AddHull( convex, simplify: simplify );
-			}
+			foreach ( var convex in solid.Convexes ) AddConvex( target, convex );
 		}
 		foreach ( var joint in plan.Joints )
 		{

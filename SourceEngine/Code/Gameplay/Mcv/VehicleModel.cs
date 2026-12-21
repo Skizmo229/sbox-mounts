@@ -10,9 +10,59 @@ internal sealed class VehicleModelLoader( VehicleShape shape ) : ResourceLoader<
 	protected override object Load() => SourceModelBuilder.BuildVehicle( Host, shape, Path );
 }
 
+/// <summary>The same for what a tracked one runs on.</summary>
+internal sealed class VehicleTrackModelLoader( VehicleShape shape ) : ResourceLoader<SourceGameMount>
+{
+	protected override object Load() => SourceModelBuilder.BuildTracks( Host, shape, Path );
+}
+
+/// <summary>The same for its turret.</summary>
+internal sealed class VehicleTurretModelLoader( VehicleShape shape ) : ResourceLoader<SourceGameMount>
+{
+	protected override object Load() => SourceModelBuilder.BuildTurret( Host, shape, Path );
+}
+
+/// <summary>The same for one of its guns out in the open.</summary>
+internal sealed class VehicleMountModelLoader( VehicleShape shape, MountShape gun ) : ResourceLoader<SourceGameMount>
+{
+	protected override object Load() => SourceModelBuilder.BuildMount( Host, shape, gun, Path );
+}
+
+/// <summary>The same for the motor on its stern, or its propeller.</summary>
+internal sealed class VehicleMotorModelLoader( VehicleShape shape, bool isPropeller ) : ResourceLoader<SourceGameMount>
+{
+	protected override object Load() => SourceModelBuilder.BuildMotor( Host, shape, isPropeller, Path );
+}
+
+/// <summary>The same for one of its oars.</summary>
+internal sealed class VehicleOarModelLoader( VehicleShape shape ) : ResourceLoader<SourceGameMount>
+{
+	protected override object Load() => SourceModelBuilder.BuildOar( Host, shape, Path );
+}
+
 internal sealed partial class SourceModelBuilder
 {
-	private sealed record VehicleMesh( Material Material, SkinnedVertex[] Vertices, int[] Indices );
+	private sealed record VehicleMesh( Material Material, SkinnedVertex[] Vertices, int[] Indices )
+	{
+		/// <summary>The triangles of it whose first corner is wanted, which is all of a patch or nothing of it.</summary>
+		public VehicleMesh Only( Func<SkinnedVertex, bool> wanted )
+		{
+			var place = new Dictionary<int, int>();
+			var kept = new List<int>();
+			for ( var corner = 0; corner < Indices.Length; corner += 3 )
+			{
+				if ( !wanted( Vertices[Indices[corner]] ) ) continue;
+				for ( var i = corner; i < corner + 3; i++ )
+				{
+					if ( !place.TryGetValue( Indices[i], out var at ) ) place.Add( Indices[i], at = place.Count );
+					kept.Add( at );
+				}
+			}
+			var vertices = new SkinnedVertex[place.Count];
+			foreach ( var (from, to) in place ) vertices[to] = Vertices[from];
+			return this with { Vertices = vertices, Indices = kept.ToArray() };
+		}
+	}
 
 	/// <summary>
 	/// The game's vehicles only ever stand there, so their models have no bones. But a wheel touches nothing else, so each is a patch
@@ -20,48 +70,471 @@ internal sealed partial class SourceModelBuilder
 	/// </summary>
 	internal static Model BuildVehicle( SourceGameMount mount, VehicleShape shape, string name )
 	{
+		if ( shape.Bike is not null ) return BuildBike( mount, shape, name );
 		var builder = Model.Builder.WithName( name );
 		var bones = shape.Bones;
-		builder.AddBones( bones.Select( bone => new ModelBuilder.Bone( bone.Name, bone.Parent, bone.Rest.Position, bone.Rest.Rotation ) ).ToArray() );
 		var rounds = shape.Rounds.Select( round => (Round: round, Bone: (byte)Array.FindIndex( bones, bone => bone.Name == round.Bone )) ).ToArray();
 
 		var meshes = new List<VehicleMesh>();
+		// With the tracks, the turret and the guns, which are drawn by models of their own. Clicking those in the editor should pick this one.
+		var all = new List<VehicleMesh>();
 		var hulls = new List<Vector3[]>();
 		string surface = null;
-		foreach ( var piece in shape.Pieces )
+		void AddHulls( SourceModel source, Transform place )
 		{
-			var source = mount.ReadSourceModel( piece.Path );
-			var place = new Transform( shape.Offset, Rotation.FromYaw( piece.Yaw ) );
-			var read = new SourceModelBuilder( mount, piece.Path ).ReadVehicleMeshes( source, place );
-			SkinRounds( read, rounds );
-			meshes.AddRange( read );
-			if ( !piece.Solid || source.Source.Physics?.Solids.FirstOrDefault() is not { } solid ) continue;
+			if ( source.Source.Physics?.Solids.FirstOrDefault() is not { } solid ) return;
 			surface ??= solid.SurfaceProperty;
 			hulls.AddRange( solid.Convexes.Select( convex => convex.Select( point => place.PointToWorld( point ) ).ToArray() ) );
 		}
+		foreach ( var piece in shape.Pieces )
+		{
+			var (source, place, read) = ReadPiece( mount, shape, piece );
+			all.AddRange( read );
+			foreach ( var gun in shape.Mounts.Where( gun => gun.Piece is null && piece == shape.Pieces[0] ) )
+			{
+				SkinPatches( read, gun.BoneOf );
+				read = OfBody( read, true );
+			}
+			if ( shape.Tracks is { Piece: null } && piece == shape.Pieces[0] )
+			{
+				SkinTracks( shape.Tracks, read, name );
+				read = OfBody( read, true );
+			}
+			else if ( shape.Tracks is { WheelsInBody: true } && piece == shape.Pieces[0] )
+			{
+				SkinWheels( shape.Tracks, read );
+				read = OfBody( read, true );
+			}
+			else SkinRounds( read, new( read ), rounds );
+			meshes.AddRange( read );
+			if ( piece.Solid ) AddHulls( source, place );
+		}
+		foreach ( var own in shape.Mounts.Select( gun => gun.Piece ).OfType<VehicleShape.Piece>() )
+		{
+			var (source, place, read) = ReadPiece( mount, shape, own );
+			all.AddRange( read );
+			AddHulls( source, place );
+		}
+		hulls.RemoveAll( hull => shape.IsLoose( BBox.FromPoints( hull ) ) );
 		if ( meshes.Count == 0 )
 			throw new InvalidDataException( $"{name}: none of the vehicle's pieces has anything to show." );
 
 		var bounds = BBox.FromPoints( meshes.SelectMany( mesh => mesh.Vertices ).Select( vertex => vertex.position ) );
 		// The wheels hang lower than this when it is off the ground.
 		bounds.Mins.z -= shape.WheelRadius;
+		if ( shape.Tracks?.Piece is { } belts ) all.AddRange( ReadPiece( mount, shape, belts ).Meshes );
+		foreach ( var piece in shape.Turret?.Pieces ?? [] ) all.AddRange( ReadPiece( mount, shape, piece ).Meshes );
+		AddBones( builder, bones, meshes, VehicleShape.Body );
+		foreach ( var (_, vertices, indices) in all ) builder.AddTraceMesh( vertices.Select( vertex => vertex.position ).ToArray(), indices );
+		Draw( builder, meshes, bounds );
+
+		// The wheels hold it up by themselves. What else is near the ground would catch on every bump.
+		var body = builder.AddBody( shape.Mass, mount.GetSurface( surface, name ) );
+		foreach ( var hull in hulls.Where( hull => !shape.Rounds.Any( round => round.Contains( BBox.FromPoints( hull ).Center ) ) ) )
+		{
+			var raised = hull.Select( point => point.WithZ( MathF.Max( point.z, shape.FloorAt( point.x ) ) ) ).ToArray();
+			// Nothing is left of one that was all below that.
+			if ( shape.Tracks is null || BBox.FromPoints( raised ).Size.z > 8 ) AddConvex( body, raised );
+		}
+		if ( shape.Tracks is not null ) AddConvex( body, Belly( shape, hulls ) );
+		// It is as good as round, so it needn't turn with what can be seen of it.
+		if ( shape.Turret is { } turret )
+			foreach ( var part in turret.Solids ) AddConvex( body, part );
+		builder.WithMass( shape.Mass );
+		AddEnd( builder, mount, shape );
+		return builder.Create();
+	}
+
+	private static (SourceModel Source, Transform Place, List<VehicleMesh> Meshes) ReadPiece( SourceGameMount mount, VehicleShape shape, VehicleShape.Piece piece )
+	{
+		var source = mount.ReadSourceModel( piece.Path );
+		var place = (piece.At is { } at ? new Transform( at, piece.Turn?.ToRotation() ?? Rotation.FromYaw( piece.Yaw ), piece.Scale ?? Vector3.One )
+			: new Transform( shape.Offset, Rotation.FromYaw( shape.Yaw + piece.Yaw ) )).ToWorld( GetPose( source ) );
+		var meshes = new SourceModelBuilder( mount, piece.Path ).ReadVehicleMeshes( source, place, piece.Bone );
+		if ( shape.Omitted.Length > 0 && piece == shape.Pieces[0] )
+		{
+			SkinPatches( meshes, part => shape.Omitted.Any( box => box.Contains( part ) ) ? (byte)1 : (byte)0 );
+			meshes = OfBody( meshes, true );
+		}
+		return (source, place, meshes);
+	}
+
+	/// <summary>Gives each patch of touching triangles to the bone that goes with the space it takes up.</summary>
+	private static void SkinPatches( List<VehicleMesh> meshes, Func<BBox, byte> boneOf )
+	{
+		var patches = new Patches( meshes );
+		var bones = patches.Bounds( meshes, _ => true ).ToDictionary( part => part.Key, part => boneOf( part.Value ) );
+		for ( var i = 0; i < meshes.Count; i++ )
+			for ( var v = 0; v < meshes[i].Vertices.Length; v++ )
+				// Some vertices are in no triangle at all.
+				meshes[i].Vertices[v].blendIndices = new Color32( bones.GetValueOrDefault( patches.Of( i, v ) ), 0, 0, 0 );
+	}
+
+	/// <summary>What goes with the first bone, which is the body's, or what doesn't.</summary>
+	private static List<VehicleMesh> OfBody( List<VehicleMesh> meshes, bool isWanted ) =>
+		[.. meshes.Select( mesh => mesh.Only( vertex => vertex.blendIndices.r == 0 == isWanted ) ).Where( mesh => mesh.Indices.Length > 0 ).Select( mesh => isWanted ? AllOfBody( mesh ) : mesh )];
+
+	/// <summary>
+	/// A triangle goes by its first corner, so one that is cut through at the edge of a wheel can keep corners that were given to the wheel. Those that
+	/// stay with the body go with its bone, or they would follow whichever of the body's own bones has the wheel's number, and sweep through it.
+	/// </summary>
+	private static VehicleMesh AllOfBody( VehicleMesh mesh ) => mesh with { Vertices = [.. mesh.Vertices.Select( vertex => vertex with { blendIndices = default } )] };
+
+	/// <summary>
+	/// The engine takes a model to be no bigger than the space between its bones, and leaves out all of it when that isn't in view. So the large
+	/// parts have one more at each corner of what goes with them.
+	/// </summary>
+	private static void AddBones( ModelBuilder builder, VehicleShape.Bone[] bones, List<VehicleMesh> meshes, params string[] large )
+	{
+		var all = bones.Select( bone => new ModelBuilder.Bone( bone.Name, bone.Parent, bone.Rest.Position, bone.Rest.Rotation ) ).ToList();
+		foreach ( var part in large )
+		{
+			var index = Array.FindIndex( bones, bone => bone.Name == part );
+			var points = meshes.SelectMany( mesh => mesh.Vertices ).Where( vertex => vertex.blendIndices.r == index ).Select( vertex => vertex.position ).ToArray();
+			if ( points.Length > 0 )
+				all.AddRange( BBox.FromPoints( points ).Corners.Select( ( corner, i ) => new ModelBuilder.Bone( $"{part}_corner_{i + 1}", part, corner, Rotation.Identity ) ) );
+		}
+		builder.AddBones( all.ToArray() );
+	}
+
+	private static void Draw( ModelBuilder builder, List<VehicleMesh> meshes, BBox bounds )
+	{
 		foreach ( var (material, vertices, indices) in meshes )
 		{
-			builder.AddTraceMesh( vertices.Select( vertex => vertex.position ).ToArray(), indices );
 			var mesh = new Mesh( material ) { Bounds = bounds };
 			mesh.CreateVertexBuffer<SkinnedVertex>( vertices.Length, vertices );
 			mesh.CreateIndexBuffer( indices.Length, indices );
 			builder.AddMesh( mesh );
 		}
 		builder.WithViewBounds( bounds );
+	}
 
-		// The wheels hold it up by themselves. What else is near the ground would catch on every bump.
-		var body = builder.AddBody( shape.Mass, mount.GetSurface( surface, name ) );
-		foreach ( var hull in hulls.Where( hull => !shape.Rounds.Any( round => round.Contains( BBox.FromPoints( hull ).Center ) ) ) )
-			body.AddHull( hull.Select( point => point.WithZ( MathF.Max( point.z, shape.Clearance ) ) ).ToArray() );
-		builder.WithMass( shape.Mass );
-		AddEnd( builder, mount, shape );
+	/// <summary>What is between the tracks, down to the clearance that the real one has.</summary>
+	private static Vector3[] Belly( VehicleShape shape, List<Vector3[]> hulls )
+	{
+		var body = BBox.FromPoints( hulls.SelectMany( hull => hull ) );
+		var half = shape.FrontWheel.y - shape.WheelWidth / 2;
+		var top = shape.FloorAt( body.Maxs.x ) + 4;
+		return [.. new[] { body.Mins.x, shape.RearWheel.x, shape.FrontWheel.x, body.Maxs.x }.SelectMany( x => new[] { half, -half }
+			.SelectMany( y => new Vector3[] { new( x, y, shape.FloorAt( x ) ), new( x, y, top ) } ) )];
+	}
+
+	/// <summary>
+	/// The wheels and belts of a tracked vehicle. Every link of a belt is a patch of triangles by itself as well: a pin, and the plate from there to the
+	/// next pin. Each gets a bone at its pin that points at the next one, numbered the way that the belt runs when it drives ahead.
+	/// </summary>
+	internal static Model BuildTracks( SourceGameMount mount, VehicleShape shape, string name )
+	{
+		var meshes = ReadPiece( mount, shape, shape.Tracks.Piece ?? shape.Pieces[0] ).Meshes;
+		var bones = SkinTracks( shape.Tracks, meshes, name );
+		if ( shape.Tracks.Piece is null ) meshes = OfBody( meshes, false );
+		// The wheels from the body come in only now, so that what stays behind of a wheel that is one piece with its arm isn't taken for belt.
+		if ( shape.Tracks.WheelsInBody )
+		{
+			var wheels = ReadPiece( mount, shape, shape.Pieces[0] ).Meshes;
+			SkinWheels( shape.Tracks, wheels );
+			meshes = [.. meshes, .. OfBody( wheels, false )];
+		}
+
+		var builder = Model.Builder.WithName( name );
+		builder.AddBones( bones.ToArray() );
+		// The wheels go up and down by this much.
+		Draw( builder, meshes, BBox.FromPoints( meshes.SelectMany( mesh => mesh.Vertices ).Select( vertex => vertex.position ) ).Grow( 10 ) );
 		return builder.Create();
+	}
+
+	/// <summary>Marks the wheels of tracks in a model that has the body too, so that they can be taken out of it.</summary>
+	private static void SkinWheels( TrackShape tracks, List<VehicleMesh> meshes ) =>
+		SkinRounds( meshes, new( meshes ), tracks.Rounds.Select( ( round, i ) => (round, checked((byte)(i + 1))) ).ToArray(), OnArms( tracks ) );
+
+	/// <summary>The bones of the road wheels, if each is one piece with its arm.</summary>
+	private static HashSet<string> OnArms( TrackShape tracks ) => tracks.WheelsOnArms
+		? new[] { 1, -1 }.SelectMany( side => tracks.RoadWheels.Select( ( _, i ) => VehicleTracks.RoadWheelBone( side, i ) ) ).ToHashSet() : null;
+
+	/// <summary>
+	/// Gives every wheel and link its bone. What is in the same model and part of neither stays with the first one. A belt that is one strip, with
+	/// its links only as teeth on it, goes round with whichever link each part of it is nearest.
+	/// </summary>
+	private static List<ModelBuilder.Bone> SkinTracks( TrackShape tracks, List<VehicleMesh> meshes, string name )
+	{
+		var patches = new Patches( meshes );
+		var links = tracks.Piece is null ? FindLinks( tracks, meshes, patches ) : null;
+		var bones = new List<ModelBuilder.Bone> { new( VehicleShape.Body, null, Vector3.Zero, Rotation.Identity ) };
+		byte AddBone( string bone, Vector3 position, Rotation rotation )
+		{
+			bones.Add( new( bone, VehicleShape.Body, position, rotation ) );
+			return checked((byte)(bones.Count - 1));
+		}
+
+		var rounds = tracks.Rounds.Select( round => (round, AddBone( round.Bone, round.Center, Rotation.Identity )) ).ToArray();
+		// Wheels from the body are marked already. What goes round them is all belt, even where it is nearer a wheel's middle than its teeth reach.
+		if ( !tracks.WheelsInBody ) SkinRounds( meshes, patches, rounds, OnArms( tracks ) );
+
+		var boneOf = new Dictionary<int, byte>();
+		var strips = new Dictionary<int, (Vector3 Middle, byte Bone)[]>();
+		// Where the belt goes round a wheel, some of it lies in the space of that wheel.
+		var rest = links ?? patches.Bounds( meshes, vertex => vertex.blendIndices.r == 0 );
+		var triangles = patches.Triangles( meshes );
+		foreach ( var side in new[] { 1, -1 } )
+		{
+			var parts = rest.Where( part => part.Value.Center.y * side > 0 ).Select( part => (Patch: part.Key, part.Value.Center, Length: part.Value.Size.WithY( 0 ).Length) ).ToArray();
+			if ( parts.Length == 0 ) throw new InvalidDataException( $"{name}: one side has no belt." );
+			var between = (parts.Min( part => part.Length ) + parts.Max( part => part.Length )) / 2;
+			bool IsPin( int patch, float length ) => links is null && tracks.Link.Pin == 0 ? length < between : triangles[patch] == tracks.Link.Pin;
+			var pins = InOrder( AcrossBelt( parts.Where( part => IsPin( part.Patch, part.Length ) ).Select( part => (part.Patch, part.Center) ) ) );
+			Vector3 After( int pin ) => pins[(pin + 1) % pins.Count].Center;
+			for ( var i = 0; i < pins.Count; i++ )
+			{
+				var bone = AddBone( VehicleTracks.LinkBone( side, i ), pins[i].Center, VehicleTracks.Facing( After( i ) - pins[i].Center ) );
+				foreach ( var patch in pins[i].Patches ) boneOf[patch] = bone;
+			}
+			var spans = Enumerable.Range( 0, pins.Count ).Select( i => (Middle: (pins[i].Center + After( i )) / 2, Bone: boneOf[pins[i].Patches[0]]) ).ToArray();
+			var pitch = Enumerable.Range( 0, pins.Count ).Average( i => pins[i].Center.Distance( After( i ) ) );
+			foreach ( var plate in parts.Where( part => !IsPin( part.Patch, part.Length ) ) )
+			{
+				if ( plate.Length > pitch * 6 ) strips[plate.Patch] = spans;
+				else boneOf[plate.Patch] = spans.MinBy( span => span.Middle.Distance( plate.Center ) ).Bone;
+			}
+		}
+		for ( var i = 0; i < meshes.Count; i++ )
+			for ( var v = 0; v < meshes[i].Vertices.Length; v++ )
+				if ( boneOf.TryGetValue( patches.Of( i, v ), out var bone ) ) meshes[i].Vertices[v].blendIndices = new Color32( bone, 0, 0, 0 );
+				else if ( strips.TryGetValue( patches.Of( i, v ), out var near ) )
+				{
+					var position = meshes[i].Vertices[v].position;
+					meshes[i].Vertices[v].blendIndices = new Color32( near.MinBy( link => (link.Middle - position).WithY( 0 ).LengthSquared ).Bone, 0, 0, 0 );
+				}
+		return bones;
+	}
+
+	/// <summary>The pins and plates of belts that are in the same model as the body, by how many triangles they have and where they are.</summary>
+	private static Dictionary<int, BBox> FindLinks( TrackShape tracks, List<VehicleMesh> meshes, Patches patches )
+	{
+		var triangles = patches.Triangles( meshes );
+		var near = patches.Bounds( meshes, _ => true )
+			.Where( part => MathF.Abs( MathF.Abs( part.Value.Center.y ) - tracks.RoadWheels[0].y ) < tracks.BeltWidth / 2 ).ToArray();
+		// Two plates at most make up the width of a belt.
+		var plates = near.Where( part => (triangles[part.Key] == tracks.Link.Plate || triangles[part.Key] == tracks.OtherPlate) && part.Value.Size.y > tracks.BeltWidth / 4 ).ToArray();
+		var pins = near.Where( part => triangles[part.Key] == tracks.Link.Pin && plates.Any( plate =>
+			(plate.Value.Center - part.Value.Center).WithY( 0 ).Length < plate.Value.Size.WithY( 0 ).Length * 0.75f ) );
+		return plates.Concat( pins ).ToDictionary( part => part.Key, part => part.Value );
+	}
+
+	/// <summary>Some belts have several pins next to each other, which go together.</summary>
+	private static List<(int[] Patches, Vector3 Center)> AcrossBelt( IEnumerable<(int Patch, Vector3 Center)> pins )
+	{
+		const float Same = 2.5f;
+		var rows = new List<List<(int Patch, Vector3 Center)>>();
+		foreach ( var pin in pins )
+		{
+			if ( rows.Find( row => (row[0].Center - pin.Center).WithY( 0 ).Length < Same ) is { } row ) row.Add( pin );
+			else rows.Add( [pin] );
+		}
+		return [.. rows.Select( row => (row.Select( pin => pin.Patch ).ToArray(), row.Aggregate( Vector3.Zero, ( sum, pin ) => sum + pin.Center ) / row.Count) )];
+	}
+
+	/// <summary>
+	/// A turret is a model by itself, in which the gun, the barrel and the gun on its roof are patches of triangles of their own. Each gets a bone at the
+	/// point that it turns about. What hangs between the turret and the barrel goes along with the gun the more, the nearer to the barrel it is.
+	/// </summary>
+	internal static Model BuildTurret( SourceGameMount mount, VehicleShape shape, string name )
+	{
+		var turret = shape.Turret;
+		var meshes = turret.Pieces.SelectMany( piece => ReadPiece( mount, shape, piece ).Meshes ).ToList();
+		var bones = turret.Bones;
+		byte Bone( string bone ) => (byte)Array.FindIndex( bones, other => other.Name == bone );
+		var (turn, gun, barrel) = (Bone( TurretShape.Turn ), Bone( TurretShape.Gun ), Bone( TurretShape.Barrel ));
+		var patches = new Patches( meshes );
+		var beside = turret.Beside.Select( patches.Outside ).ToArray();
+		var parts = patches.Bounds( meshes, _ => true ).ToDictionary( part => part.Key, part => BoneOf( part.Key, part.Value ) );
+
+		byte BoneOf( int patch, BBox box )
+		{
+			if ( turret.Barrels.Length > 0 )
+			{
+				if ( Array.FindIndex( turret.Barrels, part => part.Contains( box ) ) is >= 0 and var sliding ) return Bone( sliding == 0 ? TurretShape.Barrel : TurretShape.OtherBarrel );
+				if ( turret.Tilting.Any( part => part.Contains( box ) ) ) return gun;
+			}
+			else
+			{
+				if ( box.Mins.x > turret.Collar ) return barrel;
+				if ( box.Maxs.x > turret.Collar || beside.Any( outside => !outside.Contains( patch ) ) ) return gun;
+			}
+			if ( turret.Top is not { } top ) return turn;
+			if ( top.Gun.Contains( box ) ) return Bone( TurretShape.TopGun );
+			var reach = new[] { box.Mins, box.Maxs, box.Mins.WithX( box.Maxs.x ), box.Maxs.WithX( box.Mins.x ) }.Max( corner => (corner - top.Hatch).WithZ( 0 ).Length );
+			if ( box.Mins.z < top.Hatch.z || reach > top.Radius ) return turn;
+			return Bone( box.Maxs.z > top.LidTop ? TurretShape.TopTurn : TurretShape.Lid );
+		}
+
+		for ( var i = 0; i < meshes.Count; i++ )
+			for ( var v = 0; v < meshes[i].Vertices.Length; v++ )
+			{
+				ref var vertex = ref meshes[i].Vertices[v];
+				// Some vertices are in no triangle at all.
+				var bone = parts.GetValueOrDefault( patches.Of( i, v ), turn );
+				vertex.blendIndices = new Color32( bone, turn, 0, 0 );
+				if ( bone != gun || turret.Barrels.Length > 0 || beside.Any( outside => !outside.Contains( patches.Of( i, v ) ) ) ) continue;
+				var share = (byte)(((vertex.position.x - turret.Trunnion.x) / (turret.Collar - turret.Trunnion.x)).Clamp( 0, 1 ) * 255);
+				vertex.blendWeights = new Color32( share, (byte)(255 - share), 0, 0 );
+			}
+
+		// A gun that the model has up comes down level, with all that goes up and down with it.
+		if ( turret.Raised != 0 )
+		{
+			var down = Rotation.FromPitch( turret.Raised );
+			var raised = new[] { gun, barrel, Bone( TurretShape.OtherBarrel ) };
+			foreach ( var (_, vertices, _) in meshes )
+				for ( var v = 0; v < vertices.Length; v++ )
+				{
+					if ( !raised.Contains( vertices[v].blendIndices.r ) ) continue;
+					vertices[v].position = turret.Trunnion + down * (vertices[v].position - turret.Trunnion);
+					vertices[v].normal = down * vertices[v].normal;
+					var tangent = vertices[v].tangent;
+					vertices[v].tangent = new Vector4( down * new Vector3( tangent.x, tangent.y, tangent.z ), tangent.w );
+				}
+		}
+
+		var builder = Model.Builder.WithName( name );
+		AddBones( builder, bones, meshes, TurretShape.Turn, TurretShape.Barrel, TurretShape.OtherBarrel, TurretShape.TopGun );
+		// Wherever it points.
+		var rest = BBox.FromPoints( meshes.SelectMany( mesh => mesh.Vertices ).Select( vertex => vertex.position ) );
+		var reach = turret.Muzzle.x - turret.Ring.x + 10;
+		Draw( builder, meshes, new( new Vector3( turret.Ring.x - reach, turret.Ring.y - reach, rest.Mins.z - reach / 4 ), new Vector3( turret.Ring.x + reach, turret.Ring.y + reach, rest.Maxs.z + reach / 2 ) ) );
+		return builder.Create();
+	}
+
+	/// <summary>A gun out in the open, with what it stands on if that is in the same model.</summary>
+	internal static Model BuildMount( SourceGameMount mount, VehicleShape shape, MountShape gun, string name )
+	{
+		var meshes = ReadPiece( mount, shape, gun.Piece ?? shape.Pieces[0] ).Meshes;
+		SkinPatches( meshes, gun.BoneOf );
+		if ( gun.Piece is null ) meshes = OfBody( meshes, false );
+		if ( meshes.Count == 0 ) throw new InvalidDataException( $"{name}: there is no gun where it should be." );
+		// A strut goes along with the gun the more, the higher up it is.
+		var strut = gun.Strut;
+		foreach ( var (_, vertices, _) in meshes )
+			for ( var v = 0; v < vertices.Length; v++ )
+			{
+				if ( strut.Size.z <= 0 || !strut.Contains( vertices[v].position ) ) continue;
+				var share = (byte)((vertices[v].position.z - strut.Mins.z) / strut.Size.z * 255);
+				vertices[v].blendIndices = new Color32( 2, 1, 0, 0 );
+				vertices[v].blendWeights = new Color32( share, (byte)(255 - share), 0, 0 );
+			}
+
+		if ( gun.Facing != 0 )
+		{
+			var ahead = Rotation.FromYaw( -gun.Facing );
+			foreach ( var (_, vertices, _) in meshes )
+				for ( var v = 0; v < vertices.Length; v++ )
+				{
+					if ( vertices[v].blendIndices.r == 0 ) continue;
+					vertices[v].position = gun.Axis + ahead * (vertices[v].position - gun.Axis);
+					vertices[v].normal = ahead * vertices[v].normal;
+					var tangent = vertices[v].tangent;
+					vertices[v].tangent = new Vector4( ahead * new Vector3( tangent.x, tangent.y, tangent.z ), tangent.w );
+				}
+		}
+		var builder = Model.Builder.WithName( name );
+		AddBones( builder, gun.Bones, meshes, MountShape.Turn, MountShape.Tilt );
+		// Wherever it points.
+		var rest = BBox.FromPoints( meshes.SelectMany( mesh => mesh.Vertices ).Select( vertex => vertex.position ) );
+		var reach = rest.Corners.Max( corner => (corner - gun.Axis).WithZ( 0 ).Length );
+		Draw( builder, meshes, new( new Vector3( gun.Axis.x - reach, gun.Axis.y - reach, rest.Mins.z - reach / 2 ), new Vector3( gun.Axis.x + reach, gun.Axis.y + reach, rest.Maxs.z + reach ) ) );
+		return builder.Create();
+	}
+
+	/// <summary>
+	/// An oar out of a pole and a plank of the vehicle's model, which stay where they are on it as well. It lies along x from where it turns, with its
+	/// blade on edge at the end.
+	/// </summary>
+	internal static Model BuildOar( SourceGameMount mount, VehicleShape shape, string name )
+	{
+		var oar = shape.Oars;
+		var meshes = ReadPiece( mount, shape, shape.Pieces[0] ).Meshes;
+		SkinPatches( meshes, part => oar.Shaft.Contains( part ) ? (byte)1 : oar.Blade.Contains( part ) ? (byte)2 : (byte)0 );
+		meshes = OfBody( meshes, false );
+		if ( meshes.Count == 0 ) throw new InvalidDataException( $"{name}: there is nothing to make an oar of." );
+
+		var (shaft, blade) = (oar.Shaft.Center.WithX( oar.Shaft.Mins.x + oar.Back ), oar.Blade.Center.WithX( oar.Blade.Center.x - oar.Reach ));
+		// The blade is turned a quarter round along it, which stands it on edge.
+		static Vector3 OnEdge( Vector3 v ) => new( v.x, -v.z, v.y );
+		foreach ( var (_, vertices, _) in meshes )
+			for ( var v = 0; v < vertices.Length; v++ )
+			{
+				var isBlade = vertices[v].blendIndices.r == 2;
+				vertices[v].blendIndices = new Color32( 0, 0, 0, 0 );
+				if ( !isBlade )
+				{
+					vertices[v].position -= shaft;
+					continue;
+				}
+				vertices[v].position = OnEdge( vertices[v].position - blade );
+				vertices[v].normal = OnEdge( vertices[v].normal );
+				var tangent = vertices[v].tangent;
+				vertices[v].tangent = new Vector4( OnEdge( new Vector3( tangent.x, tangent.y, tangent.z ) ), tangent.w );
+			}
+		var builder = Model.Builder.WithName( name );
+		AddBones( builder, [new( Oar, null, Transform.Zero )], meshes, Oar );
+		Draw( builder, meshes, BBox.FromPoints( meshes.SelectMany( mesh => mesh.Vertices ).Select( vertex => vertex.position ) ) );
+		return builder.Create();
+	}
+
+	const string Oar = "oar";
+
+	/// <summary>The motor from where it turns on its post, or its propeller from its middle, with the shaft that that spins on along x.</summary>
+	internal static Model BuildMotor( SourceGameMount mount, VehicleShape shape, bool isPropeller, string name )
+	{
+		var motor = shape.Motor;
+		var meshes = (isPropeller ? new[] { motor.Propeller } : motor.Pieces).SelectMany( piece => ReadPiece( mount, shape, piece ).Meshes ).ToList();
+		if ( meshes.Count == 0 ) throw new InvalidDataException( $"{name}: there is nothing to make a motor of." );
+		var place = isPropeller ? new Transform( motor.Hub, Rotation.LookAt( motor.Shaft ) ) : new Transform( motor.Pivot );
+		var back = place.Rotation.Inverse;
+		foreach ( var (_, vertices, _) in meshes )
+			for ( var v = 0; v < vertices.Length; v++ )
+			{
+				vertices[v].position = place.PointToLocal( vertices[v].position );
+				vertices[v].normal = back * vertices[v].normal;
+				var tangent = vertices[v].tangent;
+				vertices[v].tangent = new Vector4( back * new Vector3( tangent.x, tangent.y, tangent.z ), tangent.w );
+				vertices[v].blendIndices = new Color32( 0, 0, 0, 0 );
+			}
+		var builder = Model.Builder.WithName( name );
+		var bone = isPropeller ? "propeller" : "motor";
+		AddBones( builder, [new( bone, null, Transform.Zero )], meshes, bone );
+		Draw( builder, meshes, BBox.FromPoints( meshes.SelectMany( mesh => mesh.Vertices ).Select( vertex => vertex.position ) ) );
+		return builder.Create();
+	}
+
+	/// <summary>Pins from each to the nearest next one, starting along the ground towards the back.</summary>
+	private static List<(int[] Patches, Vector3 Center)> InOrder( List<(int[] Patches, Vector3 Center)> pins )
+	{
+		var belt = new List<(int[] Patches, Vector3 Center)> { pins.MinBy( pin => pin.Center.z ) };
+		pins.Remove( belt[0] );
+		while ( pins.Count > 0 )
+		{
+			var next = pins.MinBy( pin => pin.Center.Distance( belt[^1].Center ) );
+			pins.Remove( next );
+			belt.Add( next );
+		}
+		// The size of what it goes round is positive in one direction and negative in the other.
+		var turns = 0f;
+		for ( var i = 0; i < belt.Count; i++ )
+		{
+			var (from, to) = (belt[i].Center, belt[(i + 1) % belt.Count].Center);
+			turns += from.x * to.z - to.x * from.z;
+		}
+		if ( turns > 0 ) belt.Reverse();
+		return belt;
+	}
+
+	/// <summary>Glass is a physics prop, which has a bone that can turn and move all of it.</summary>
+	private static Transform GetPose( SourceModel source )
+	{
+		if ( source.ReferencePose is not [var bone, ..] ) return new( Vector3.Zero, source.BindHeading ?? Rotation.Identity );
+		var bind = source.Source.Mdl.Bones[0].PoseToBone;
+		return bone.ToWorld( new Transform( new Vector3( bind.M14, bind.M24, bind.M34 ),
+			Rotation.LookAt( new Vector3( bind.M11, bind.M21, bind.M31 ), new Vector3( bind.M13, bind.M23, bind.M33 ) ) ) );
 	}
 
 	/// <summary>
@@ -72,7 +545,7 @@ internal sealed partial class SourceModelBuilder
 	{
 		// One that is marked as explosive would go off at the first bump.
 		builder.WithData( new ModelPropData { Health = shape.Health, Explosive = false, ExplosionDamage = 120, ExplosionRadius = 256 } );
-		builder.WithData( new PropDamageModifiers { Bullet = 0.5f, Club = 1, Explosive = 5 } );
+		builder.WithData( new PropDamageModifiers { Bullet = shape.BulletDamage, Club = 1, Explosive = 5 } );
 		var pieces = shape.Wreck.Select( ( fragment, i ) => new ModelBreakPiece
 		{
 			PieceName = $"piece_{i}",
@@ -84,10 +557,12 @@ internal sealed partial class SourceModelBuilder
 		if ( pieces.Length > 0 ) builder.WithData( pieces );
 	}
 
-	/// <summary>The closest level of detail, with every bodygroup at its first choice.</summary>
-	private List<VehicleMesh> ReadVehicleMeshes( SourceModel source, Transform place )
+	/// <summary>The closest level of detail, with every bodygroup at its first choice. Of one with a bone named, only what that bone moves.</summary>
+	private List<VehicleMesh> ReadVehicleMeshes( SourceModel source, Transform place, string bone = null )
 	{
 		var (mdl, vtx, _) = source.Source;
+		var only = bone is null ? -1 : Enumerable.Range( 0, mdl.BoneCount ).FirstOrDefault( i => string.Equals( mdl.GetBoneName( i ), bone, StringComparison.OrdinalIgnoreCase ), -2 );
+		if ( only == -2 ) throw new InvalidDataException( $"The model has no bone {bone}." );
 		var materials = new MaterialSlots( this, mdl, vtx );
 		var meshes = new List<VehicleMesh>();
 		for ( var part = 0; part < mdl.BodyPartCount; part++ )
@@ -111,50 +586,99 @@ internal sealed partial class SourceModelBuilder
 					var tangent = tangents.IsEmpty ? default : tangents[v];
 					vertices[v] = new SkinnedVertex( place.PointToWorld( from[v].Position ), place.Rotation * from[v].Normal,
 						new Vector4( place.Rotation * new Vector3( tangent.x, tangent.y, tangent.z ), tangent.w ),
-						new Vector2( from[v].TexCoordX, from[v].TexCoordY ), default, new Color32( 255, 0, 0, 0 ) );
+						new Vector2( from[v].TexCoordX, from[v].TexCoordY ), new Color32( (byte)(only < 0 || from[v].BoneWeights.Bone0 == only ? 0 : 1), 0, 0, 0 ),
+						new Color32( 255, 0, 0, 0 ) );
 				}
-				meshes.Add( new( materials.Get( mesh.Material, 0 ), vertices, indices ) );
+				var read = new VehicleMesh( materials.Get( mesh.Material, 0 ), vertices, indices );
+				if ( only >= 0 ) read = read.Only( vertex => vertex.blendIndices.r == 0 );
+				if ( read.Indices.Length > 0 ) meshes.Add( read );
 			}
 		}
 		return meshes;
 	}
 
-	/// <summary>Gives each patch of touching triangles to the round part whose space it is wholly in, if any.</summary>
-	private static void SkinRounds( List<VehicleMesh> meshes, (VehicleShape.Round Round, byte Bone)[] rounds )
+	/// <summary>Which triangles touch each other.</summary>
+	private sealed class Patches
 	{
-		var ids = new Dictionary<Vector3, int>();
-		var points = new List<Vector3>();
-		var patch = new List<int>();
+		readonly Dictionary<Vector3, int> _ids = [];
+		readonly List<int> _patch = [];
+		readonly int[][] _pointOf;
+
+		public Patches( List<VehicleMesh> meshes )
+		{
+			_pointOf = meshes.Select( mesh => mesh.Vertices.Select( vertex =>
+			{
+				if ( _ids.TryGetValue( vertex.position, out var id ) ) return id;
+				_ids.Add( vertex.position, id = _patch.Count );
+				_patch.Add( id );
+				return id;
+			} ).ToArray() ).ToArray();
+			for ( var i = 0; i < meshes.Count; i++ )
+				for ( var corner = 0; corner < meshes[i].Indices.Length; corner += 3 )
+				{
+					var first = Of( i, meshes[i].Indices[corner] );
+					_patch[Of( i, meshes[i].Indices[corner + 1] )] = first;
+					_patch[Of( i, meshes[i].Indices[corner + 2] )] = first;
+				}
+		}
+
 		int PatchOf( int point )
 		{
-			while ( patch[point] != point ) point = patch[point] = patch[patch[point]];
+			while ( _patch[point] != point ) point = _patch[point] = _patch[_patch[point]];
 			return point;
 		}
 
-		var pointOf = meshes.Select( mesh => mesh.Vertices.Select( vertex =>
-		{
-			if ( ids.TryGetValue( vertex.position, out var id ) ) return id;
-			ids.Add( vertex.position, id = points.Count );
-			points.Add( vertex.position );
-			patch.Add( id );
-			return id;
-		} ).ToArray() ).ToArray();
-		for ( var i = 0; i < meshes.Count; i++ )
-			for ( var corner = 0; corner < meshes[i].Indices.Length; corner += 3 )
-			{
-				var first = PatchOf( pointOf[i][meshes[i].Indices[corner]] );
-				patch[PatchOf( pointOf[i][meshes[i].Indices[corner + 1]] )] = first;
-				patch[PatchOf( pointOf[i][meshes[i].Indices[corner + 2]] )] = first;
-			}
+		/// <summary>The patch that a vertex of a mesh is in.</summary>
+		public int Of( int mesh, int vertex ) => PatchOf( _pointOf[mesh][vertex] );
 
+		public Dictionary<int, int> Triangles( List<VehicleMesh> meshes )
+		{
+			var count = new Dictionary<int, int>();
+			for ( var i = 0; i < meshes.Count; i++ )
+				for ( var corner = 0; corner < meshes[i].Indices.Length; corner += 3 )
+				{
+					var patch = Of( i, meshes[i].Indices[corner] );
+					count[patch] = count.GetValueOrDefault( patch ) + 1;
+				}
+			return count;
+		}
+
+		/// <summary>Those that reach out of a round part's space.</summary>
+		public HashSet<int> Outside( VehicleShape.Round round ) => [.. _ids.Where( point => !round.Contains( point.Key ) ).Select( point => PatchOf( point.Value ) )];
+
+		/// <summary>How big those are that such vertices are in. Some vertices are in no triangle at all, as only a coarser version of the model has them.</summary>
+		public Dictionary<int, BBox> Bounds( List<VehicleMesh> meshes, Func<SkinnedVertex, bool> wanted )
+		{
+			var bounds = new Dictionary<int, BBox>();
+			for ( var i = 0; i < meshes.Count; i++ )
+				foreach ( var v in meshes[i].Indices )
+					if ( wanted( meshes[i].Vertices[v] ) )
+					{
+						var position = meshes[i].Vertices[v].position;
+						bounds[Of( i, v )] = bounds.TryGetValue( Of( i, v ), out var box ) ? box.AddPoint( position ) : new( position, position );
+					}
+			return bounds;
+		}
+	}
+
+	/// <summary>
+	/// Gives each patch of touching triangles to the round part whose space it is wholly in, if any. Of a patch whose middle is in the space of one of
+	/// those that are split, what is in that space goes with it too.
+	/// </summary>
+	private static void SkinRounds( List<VehicleMesh> meshes, Patches patches, (VehicleShape.Round Round, byte Bone)[] rounds, ISet<string> split = null )
+	{
+		var bounds = split is null ? null : patches.Bounds( meshes, _ => true );
 		foreach ( var (round, bone) in rounds )
 		{
-			var outside = new HashSet<int>();
-			for ( var point = 0; point < points.Count; point++ )
-				if ( !round.Contains( points[point] ) ) outside.Add( PatchOf( point ) );
+			var outside = patches.Outside( round );
+			var cut = split?.Contains( round.Bone ) == true;
 			for ( var i = 0; i < meshes.Count; i++ )
-				for ( var v = 0; v < pointOf[i].Length; v++ )
-					if ( !outside.Contains( PatchOf( pointOf[i][v] ) ) ) meshes[i].Vertices[v].blendIndices = new Color32( bone, 0, 0, 0 );
+				for ( var v = 0; v < meshes[i].Vertices.Length; v++ )
+				{
+					var patch = patches.Of( i, v );
+					if ( !outside.Contains( patch ) || cut && round.Contains( meshes[i].Vertices[v].position ) && bounds.TryGetValue( patch, out var box ) && round.Contains( box.Center ) )
+						meshes[i].Vertices[v].blendIndices = new Color32( bone, 0, 0, 0 );
+				}
 		}
 	}
 }

@@ -40,9 +40,13 @@ public sealed class WeaponViewModel : ViewModel
 		_shots = Shots( "ACT_VM_PRIMARYATTACK" );
 		_leftShots = Holder is Firearm { IsPair: true } ? Shots( "ACT_VM_SECONDARYATTACK" ) : [];
 		_restedShots = Shots( "ACT_VM_DEPLOYSHOOT" );
-		var suffix = ClipSet == ClipSets.Underbarrel ? "_GL" : "";
+		// A rifle with a launcher under its barrel has a second set of these, for when it's set to that.
+		var gun = Holder as Firearm;
+		string[] suffixes = ClipSet == ClipSets.Underbarrel ? ["_GL"] : gun is { GrenadeScript: not null, GrenadeClips: ClipSets.Underbarrel } ? ["", "_GL"] : [""];
+		string[] switches = gun is { GrenadeScript: not null } ? ["ACT_VM_IDLETOGL", "ACT_VM_GLTOIDLE"] : [];
 		return [.. _shots.Concat( _leftShots ).Concat( _restedShots ).Select( s => (s.Name, false) ), .. actions.Select( activity => (Clip( sequences, activity ), false) ),
-			.. Holder is not Firearm ? [] : Handling.Select( activity => (Clip( sequences, activity + suffix ), activity is "ACT_VM_NEARWALL" or "ACT_VM_DEPLOY") )];
+			.. switches.Select( activity => (Clip( sequences, activity ), false) ),
+			.. gun is null ? [] : suffixes.SelectMany( suffix => Handling.Select( activity => (Clip( sequences, activity + suffix ), activity is "ACT_VM_NEARWALL" or "ACT_VM_DEPLOY") ) )];
 	}
 
 	// What a gun's holder does besides shooting and reloading.
@@ -55,10 +59,12 @@ public sealed class WeaponViewModel : ViewModel
 
 	/// <summary>Shots off the bipod are authored over the pose the gun rests in, not the one it's held in.</summary>
 	internal override string ActionBaseFor( ModelSequences sequences, string clip ) =>
-		_restedShots.Any( shot => shot.Name == clip ) ? Clip( sequences, "ACT_VM_DEPLOY" ) : null;
+		_restedShots.Any( shot => shot.Name == clip ) ? Clip( sequences, "ACT_VM_DEPLOY" )
+		: _switched is not null && (clip == _switched.Fire || clip == _switched.Reload) ? _switched.Idle : null;
 
 	/// <summary>Where the last shot left from. The left one of a pair of guns has clips and a muzzle of its own.</summary>
 	internal string Muzzle => Holder is Firearm { IsPair: true } pair ? pair.LeftFired ? "muzzle2" : "muzzle"
+		: Holder is Firearm { GrenadeMode: true, GrenadeClips: ClipSets.Underbarrel } && Renderer?.Model?.Attachments.Get( "muzzle2" ) is not null ? "muzzle2"
 		: Renderer?.Model?.Attachments.Get( MuzzleAttachment ) is not null ? MuzzleAttachment : "muzzle";
 
 	/// <summary>The same, where the world camera shows it.</summary>
@@ -69,6 +75,7 @@ public sealed class WeaponViewModel : ViewModel
 	/// <summary>One of the several shots a gun is authored with, for how it's held and set.</summary>
 	internal string PickShot( Firearm gun ) => gun switch
 	{
+		{ GrenadeMode: true } => null,
 		{ IsPair: true } => PickPairShot( gun ),
 		{ BipodDown: true } when _restedShots.Length > 0 => PickSequence( _restedShots ),
 		{ Mode: FireModes.DoubleAction } => gun.Clip( "ACT_VM_PRIMARYATTACK2" ),
@@ -85,18 +92,33 @@ public sealed class WeaponViewModel : ViewModel
 		return shots.Length > 0 ? PickSequence( shots ) : null;
 	}
 
+	// The set being looked up, when that's the one a rifle switches to rather than its own.
+	ClipSets? _resolving;
+	WeaponClips _switched;
+
+	internal override WeaponClips ResolveSwitchedClips( Model model )
+	{
+		_switched = null;
+		if ( Holder is not Firearm { GrenadeScript: not null } gun ) return null;
+		_resolving = gun.GrenadeClips;
+		_switched = WeaponClips.Resolve( model, this );
+		_resolving = null;
+		return _switched;
+	}
+
 	internal override WeaponClips ConfigureClips( Model model, WeaponClips clips )
 	{
 		var lookup = ModelSequences.Of( model );
 		string Clip( string activity, string fallback = null ) => WeaponViewModel.Clip( lookup, activity ) ?? fallback;
+		var set = _resolving ?? ClipSet;
 
-		if ( ClipSet == ClipSets.Underbarrel )
+		if ( set == ClipSets.Underbarrel )
 			return new()
 			{
 				Idle = Clip( "ACT_VM_GL", clips.Idle ), Draw = Clip( "ACT_VM_GL_DRAW", clips.Draw ),
 				Fire = Clip( "ACT_VM_SECONDARYATTACK" ), Reload = Clip( "ACT_VM_RELOAD_SECONDARY", clips.Reload )
 			};
-		if ( ClipSet == ClipSets.RifleGrenade )
+		if ( set == ClipSets.RifleGrenade )
 			return new()
 			{
 				Idle = Clip( "ACT_VM_GRENADE", clips.Idle ), Draw = Clip( "ACT_VM_GRENADE_DRAW", clips.Draw ), EmptyDraw = Clip( "ACT_VM_GRENADE_DRAW_EMPTY" ),
@@ -138,7 +160,8 @@ public sealed class WeaponViewModel : ViewModel
 		if ( Renderer?.Model is { } model && model != _dressed && Holder is { Setup.Data: ScriptWeapon script } )
 		{
 			_dressed = model;
-			script.Dress( Renderer );
+			script.Dress( Renderer, (Holder as ISkinChoice)?.ChosenSkin );
+			_skin = (Holder as ISkinChoice)?.ChosenSkin ?? script.Skin;
 			_rounds = [.. model.Parts.All.Select( part => (part.Name, Round: part.Name.StartsWith( "bullet", StringComparison.OrdinalIgnoreCase )
 				&& int.TryParse( part.Name.AsSpan( "bullet".Length ), out var round ) ? round : 0) ).Where( part => part.Round > 0 )];
 			if ( script.Parts.Count == 0 && ClipSet == ClipSets.RifleGrenade )
@@ -147,9 +170,17 @@ public sealed class WeaponViewModel : ViewModel
 			// A revolver's hammer is drawn for how it's set. Changing that moves it by an event in the clip.
 			_poses["revolver_firemode_pose"] = (Holder as Firearm)?.Mode switch { FireModes.Fanning => 1, FireModes.DoubleAction => 0.5f, _ => 0 };
 		}
+		// A skin that was chosen while it's held shows at once.
+		if ( _dressed is not null && Holder is ISkinChoice { ChosenSkin: var skin } && skin != _skin )
+		{
+			_skin = skin;
+			ScriptWeapon.DressSkin( Renderer, skin );
+		}
 		base.OnUpdate();
 		DressArms();
 	}
+
+	int _skin;
 
 	(Model Arms, Model Soldier, string Skin, ulong Parts) _armsDressed;
 
@@ -177,8 +208,14 @@ public sealed class WeaponViewModel : ViewModel
 		player.SetPoseParameter( "ironsight", Aim );
 		player.SetPoseParameter( "player_movement", _speed );
 		// A reload moves its own rounds, by events in its clip.
-		if ( weapon is { UsesPrimaryClip: true, IsReloading: false } ) ShowRounds( weapon, weapon.Clip1 );
+		// A rifle set to its grenades counts those, and its magazine stays as it was.
+		if ( weapon is { UsesPrimaryClip: true, IsReloading: false } and not Firearm { GrenadeMode: true } ) ShowRounds( weapon, weapon.Clip1 );
 		if ( ClipSet == ClipSets.RifleGrenade ) SetPart( "grenade", weapon is { Clip1: 0, IsReloading: false } ? 0 : 1 );
+		else if ( weapon is Firearm { GrenadeScript: not null, GrenadeClips: ClipSets.RifleGrenade } gun )
+		{
+			SetPart( "mount", gun.GrenadeMode ? 1 : 0 );
+			SetPart( "grenade", gun.GrenadeMode && gun is not { Clip1: 0, IsReloading: false } ? 1 : 0 );
+		}
 		foreach ( var (name, value) in _poses ) player.SetPoseParameter( name, value );
 	}
 

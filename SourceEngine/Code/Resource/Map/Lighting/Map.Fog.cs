@@ -11,7 +11,7 @@ partial class MapLoader
 		if ( controller is null )
 			return null;
 
-		return CreateFog( world, controller, bsp.Hdr );
+		return CreateFog( world, controller, bsp.Hdr, radial: Host.HasRadialFog );
 	}
 
 	internal static MapEntity SelectFogController( IEnumerable<MapEntity> entities )
@@ -27,7 +27,7 @@ partial class MapLoader
 		return selected;
 	}
 
-	internal static Fog CreateFog( GameObject world, MapEntity entity, bool hdr, bool enabled = true )
+	internal static Fog CreateFog( GameObject world, MapEntity entity, bool hdr, bool enabled = true, bool radial = false )
 	{
 		var scale = hdr ? entity.Number( "HDRColorScale", 1 ) : 1;
 		if ( scale <= 0 )
@@ -41,7 +41,7 @@ partial class MapLoader
 		fog.Enabled = enabled;
 		fog.FogEnabled = entity.Integer( "fogenable" ) != 0;
 		fog.Mode = FogMode.Distance;
-		fog.DistanceMetric = FogDistanceMetric.ViewDepth;
+		fog.DistanceMetric = radial ? FogDistanceMetric.Radial : FogDistanceMetric.ViewDepth;
 		var start = entity.Number( "fogstart" );
 		var end = entity.Number( "fogend" );
 		// Source uses an inverse range of one when both endpoints are equal.

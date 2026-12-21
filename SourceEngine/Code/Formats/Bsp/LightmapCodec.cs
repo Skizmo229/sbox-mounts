@@ -42,7 +42,8 @@ internal static class LightmapCodec
 		return (pattern[index] - 'a') * 22.0f * (1.0f / 264.0f);
 	}
 
-	public static void Encode( ReadOnlySpan<byte> samples, int luxels, int planes, ReadOnlySpan<float> styles, bool hdr, Span<byte> output )
+	/// <param name="sun">For HDR lightmaps, how much of each sample is the sun's: four bytes per luxel, one a plane, for each style.</param>
+	public static void Encode( ReadOnlySpan<byte> samples, int luxels, int planes, ReadOnlySpan<float> styles, bool hdr, Span<byte> output, ReadOnlySpan<byte> sun = default )
 	{
 		if ( luxels <= 0 || planes is not (1 or 4) || styles.Length is < 1 or > 4 )
 			throw new ArgumentException( "Invalid lightmap dimensions, planes or style count." );
@@ -50,10 +51,14 @@ internal static class LightmapCodec
 		int stride = hdr ? 8 : 4;
 		if ( samples.Length != checked(planeBytes * planes * styles.Length) || output.Length != checked(luxels * planes * stride) )
 			throw new ArgumentException( "Lightmap buffers do not match their dimensions." );
+		if ( !sun.IsEmpty && (!hdr || sun.Length != checked(planeBytes * styles.Length)) )
+			throw new ArgumentException( "The lightmap's sun amounts do not match its dimensions." );
 		Span<Vector3> colors = stackalloc Vector3[4];
+		Span<float> amounts = stackalloc float[4];
 		for ( int luxel = 0; luxel < luxels; luxel++ )
 		{
 			colors.Clear();
+			amounts.Clear();
 			for ( int style = 0; style < styles.Length; style++ )
 			{
 				float weight = styles[style];
@@ -63,6 +68,8 @@ internal static class LightmapCodec
 				{
 					int offset = (style * planes + plane) * planeBytes + luxel * 4;
 					colors[plane] += Decode( samples.Slice( offset, 4 ) ) * weight;
+					if ( !sun.IsEmpty )
+						amounts[plane] += sun[style * planeBytes + luxel * 4 + plane] * (weight / 255);
 				}
 			}
 
@@ -74,6 +81,13 @@ internal static class LightmapCodec
 				var correction = new Vector3( average.x != 0 ? colors[0].x / average.x : 0, average.y != 0 ? colors[0].y / average.y : 0, average.z != 0 ? colors[0].z / average.z : 0 );
 				for ( int plane = 1; plane < 4; plane++ )
 					colors[plane] *= correction;
+				if ( !sun.IsEmpty )
+				{
+					float total = average.x + average.y + average.z;
+					float scale = total > 0 ? (colors[0].x + colors[0].y + colors[0].z) / total : 0;
+					for ( int plane = 1; plane < 4; plane++ )
+						amounts[plane] *= scale;
+				}
 				if ( !hdr )
 					ClampBumped( colors[1..4] );
 			}
@@ -87,7 +101,10 @@ internal static class LightmapCodec
 					WriteShort( output, offset, color.x );
 					WriteShort( output, offset + 2, color.y );
 					WriteShort( output, offset + 4, color.z );
-					output[offset + 6] = output[offset + 7] = 255;
+					if ( sun.IsEmpty )
+						output[offset + 6] = output[offset + 7] = 255;
+					else
+						WriteShort( output, offset + 6, amounts[plane] );
 				}
 				else
 				{

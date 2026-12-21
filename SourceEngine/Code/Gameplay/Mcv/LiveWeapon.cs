@@ -24,10 +24,26 @@ public sealed class LiveWeapon : Component, Component.IPressable
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Live || !Networking.IsHost || !_nextSweep ) return;
+		if ( !Networking.IsHost || !_nextSweep ) return;
 		_nextSweep = SweepInterval;
+		Weigh();
+		if ( !Live ) return;
 		foreach ( var inventory in Scene.GetAll<BaseInventoryComponent>().ToArray() )
 			if ( inventory.PickupMode == BaseInventoryComponent.PickupBehaviour.Touch && Touches( inventory ) && Give( inventory ) is not null ) return;
+	}
+
+	(Model Model, string Skin, ulong Parts) _weighed;
+
+	/// <summary>Other parts or another skin can make it another weapon.</summary>
+	void Weigh()
+	{
+		if ( GetComponent<ModelRenderer>() is not { } look || (look.Model, look.MaterialGroup, look.BodyGroups) is var shown && shown == _weighed ) return;
+		_weighed = shown;
+		var weight = GetComponent<WeaponWeight>( true );
+		var isNew = !weight.IsValid();
+		if ( isNew ) weight = AddComponent<WeaponWeight>();
+		weight.Real = Shown( look )?.Mass ?? 0;
+		if ( isNew && Network.Active ) Network.Refresh( weight );
 	}
 
 	/// <summary>Inventories sweep for items with this same sphere, and a prop isn't one.</summary>
@@ -98,10 +114,13 @@ public sealed class LiveWeapon : Component, Component.IPressable
 		if ( Give( inventory ) is { } weapon && weapon.IsValid() && weapon.Inventory == inventory ) inventory.Switch( weapon );
 	}
 
-	/// <summary>
-	/// The prefab of the weapon a model stands for as it is dressed. Several weapons can share one model with other parts or another skin.
-	/// </summary>
-	internal static string Find( ModelRenderer look )
+	/// <summary>The prefab of the weapon a model stands for as it is dressed.</summary>
+	internal static string Find( ModelRenderer look ) => Shown( look ) is { } weapon ? Prefab( weapon ) : null;
+
+	static string Prefab( ScriptWeapon weapon ) => $"mount://{Rounds.Mount}/entities/weapons/{weapon.ClassName["weapon_".Length..]}.prefab";
+
+	/// <summary>The weapon a model stands for as it is dressed. Several can share one model with other parts or another skin.</summary>
+	static ScriptWeapon Shown( ModelRenderer look )
 	{
 		const string extension = ".vmdl";
 		if ( look.Model?.ResourcePath is not { } name || !name.EndsWith( extension, StringComparison.OrdinalIgnoreCase )
@@ -110,12 +129,11 @@ public sealed class LiveWeapon : Component, Component.IPressable
 		// A viewmodel is a prop under a name of its own.
 		var view = (mount.GetByPath( name ) as ViewModelPropLoader)?.ViewModel;
 		var model = view ?? name[$"mount://{mount.Ident}/".Length..^extension.Length];
-		string Prefab( ScriptWeapon weapon ) => $"mount://{mount.Ident}/entities/weapons/{weapon.ClassName["weapon_".Length..]}.prefab";
 		var weapons = (mount.GetWeaponData( model ) ?? []).OfType<ScriptWeapon>()
 			.Where( weapon => model.Equals( view is null ? weapon.WorldModel : weapon.ViewModel, StringComparison.OrdinalIgnoreCase ) && mount.GetByPath( Prefab( weapon ) ) is not null );
 		// Where nothing on the model tells two apart, it's the rifle rather than the launcher under it, and the plain one, which has the shorter name.
 		return weapons.OrderBy( weapon => Difference( look, weapon ) ).ThenBy( weapon => weapon.WeaponType?.ToLowerInvariant() is "grenadelauncher" or "riflegrenade" )
-			.ThenBy( weapon => weapon.ClassName.Length ).ThenBy( weapon => weapon.ClassName, StringComparer.Ordinal ).Select( Prefab ).FirstOrDefault();
+			.ThenBy( weapon => weapon.ClassName.Length ).ThenBy( weapon => weapon.ClassName, StringComparer.Ordinal ).FirstOrDefault();
 	}
 
 	/// <summary>How far a model is from the way a weapon wears it. A scope or a grenade makes it another weapon sooner than a magazine does.</summary>

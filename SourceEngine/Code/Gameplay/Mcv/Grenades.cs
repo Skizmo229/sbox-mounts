@@ -3,15 +3,83 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>Anything thrown: attack1 overarm, attack2 underarm, and attack2 while crouched along the ground.</summary>
-public sealed class GrenadeWeapon : ProjectileWeapon
+public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 {
 	public enum Payloads { Frag, Smoke, Gas, Molotov, Charge }
 	[Property] public Payloads Payload { get; set; }
+	/// <summary>The scripts of the smokes that reload changes between, where its own isn't all of them.</summary>
+	[Property] public string[] SmokeScripts { get; set; }
+	/// <summary>Which of its smokes it throws, or less than nothing for the one its script gives.</summary>
+	[Sync] public int SmokeChoice { get; set; } = -1;
 	readonly WorldDress _dress = new();
 	readonly Pace _pace = new();
 	ScriptWeapon Script => Setup.Data as ScriptWeapon;
 
 	public GrenadeWeapon() => Kind = Projectile.Kinds.Grenade;
+
+	/// <summary>A smoke it can throw: the skin of its model, and the colour that skin goes with.</summary>
+	readonly record struct Smoke( int Skin, Color Color );
+
+	List<Smoke> _smokes;
+
+	/// <summary>The smokes, by their skin. One or none where there is no choice.</summary>
+	List<Smoke> Smokes
+	{
+		get
+		{
+			if ( _smokes is not null ) return _smokes;
+			var found = new SortedDictionary<int, Color>();
+			var complete = true;
+			foreach ( var name in SmokeScripts ?? [null] )
+			{
+				var script = name is null ? Script : ContentMount?.FindWeaponScript( null, null, null, name ) as ScriptWeapon;
+				if ( script is null )
+				{
+					complete = false;
+					continue;
+				}
+				// A script with one colour has it for its own skin, and one with none the grey it's thrown with (the M18's is only in a
+				// block for another game mode). With a list, each colour is its skin's.
+				if ( script.SmokeColors.Count == 0 ) found.TryAdd( script.Skin, Canister.Grey );
+				for ( var i = 0; i < script.SmokeColors.Count; i++ ) found[script.SmokeColors.Count == 1 ? script.Skin : i] = script.SmokeColors[i];
+			}
+			var smokes = found.Select( smoke => new Smoke( smoke.Key, smoke.Value ) ).ToList();
+			if ( complete ) _smokes = smokes;
+			return smokes;
+		}
+	}
+
+	int SmokeIndex => SmokeChoice >= 0 ? SmokeChoice % Smokes.Count : Math.Max( Smokes.FindIndex( smoke => smoke.Skin == Script?.Skin ), 0 );
+	Smoke? ChosenSmoke => Smokes.Count > 1 ? Smokes[SmokeIndex] : null;
+
+	int ISkinChoice.ChosenSkin => ChosenSmoke?.Skin ?? Script?.Skin ?? 0;
+
+	static string Key( string action ) => Input.GetButtonOrigin( action )?.ToUpperInvariant();
+	static readonly HashSet<string> _explained = [];
+
+	bool IsPlayers => HasOwner && !Owner.IsProxy && Holder is not Soldier;
+
+	protected override void OnControl()
+	{
+		base.OnControl();
+		if ( !Input.Pressed( "reload" ) || !IsPlayers || Smokes.Count < 2 || IsDeploying || NextPrimaryFire > 0 || !CanPrimaryAttack()
+			|| Input.Down( "attack1" ) || Input.Down( "attack2" ) ) return;
+		SmokeChoice = (SmokeIndex + 1) % Smokes.Count;
+		var names = Script?.SkinNames;
+		var (skin, color) = Smokes[SmokeChoice];
+		Hint.Show( Scene, names is not null && skin < names.Length ? $"{names[skin]} smoke" : "Another smoke", HintColor( color ) );
+	}
+
+	/// <summary>
+	/// The colour a smoke is named in. The game's grey smoke (211) and white one (224) are nearly alike, so the grey is named in a darker grey and the
+	/// white in pure white. Coloured and dark ones are named in their own colour.
+	/// </summary>
+	static Color HintColor( Color smoke )
+	{
+		var spread = MathF.Max( smoke.r, MathF.Max( smoke.g, smoke.b ) ) - MathF.Min( smoke.r, MathF.Min( smoke.g, smoke.b ) );
+		if ( spread > 0.05f || smoke.r < 0.35f ) return smoke;
+		return smoke.r >= 0.86f ? Color.White : new Color( 0.6f, 0.6f, 0.6f );
+	}
 
 	protected override bool OwnsUnderhandThrow => true;
 
@@ -26,6 +94,7 @@ public sealed class GrenadeWeapon : ProjectileWeapon
 	{
 		base.OnEquipped();
 		Foley.Heard( this, "player_deploy" );
+		if ( IsPlayers && Smokes.Count > 1 && _explained.Add( Script?.SkinNames?[0] ?? "smoke" ) ) Hint.Show( Scene, $"Press {Key( "reload" )} to change the smoke" );
 	}
 
 	protected override void OnHolstered()
@@ -83,7 +152,8 @@ public sealed class GrenadeWeapon : ProjectileWeapon
 		{
 			var thrown = Projectile.Spawn<T>( attacker, mount, origin, velocity, script.ExplosionDamage, script.ExplosionRadius, ProjectileModel, trail, this, Rotation.Identity );
 			thrown.Fuse = script.Fuse.y > 0 ? Game.Random.Float( script.Fuse.x, script.Fuse.y ) : 2;
-			thrown.Skin = script.Skin;
+			thrown.Skin = ((ISkinChoice)this).ChosenSkin;
+			thrown.AddComponent<WeaponWeight>().Real = script.Mass;
 			return thrown;
 		}
 		switch ( Payload )
@@ -91,10 +161,12 @@ public sealed class GrenadeWeapon : ProjectileWeapon
 			case Payloads.Smoke or Payloads.Gas:
 				var canister = Throw<Canister>();
 				canister.Toxic = Payload == Payloads.Gas;
-				canister.Color = script.SmokeColors.Count == 0 ? Canister.Grey : script.SmokeColors[Math.Min( script.Skin, script.SmokeColors.Count - 1 )];
+				canister.Color = ChosenSmoke?.Color ?? (script.SmokeColors.Count == 0 ? Canister.Grey : script.SmokeColors[Math.Min( script.Skin, script.SmokeColors.Count - 1 )]);
 				return canister;
 			case Payloads.Molotov:
-				return Projectile.Spawn<Molotov>( attacker, mount, origin, velocity, 0, 0, ProjectileModel, "weapon_molotov_thrown", this, Rotation.Identity );
+				var bottle = Projectile.Spawn<Molotov>( attacker, mount, origin, velocity, 0, 0, ProjectileModel, "weapon_molotov_thrown", this, Rotation.Identity );
+				bottle.AddComponent<WeaponWeight>().Real = script.Mass;
+				return bottle;
 			case Payloads.Charge:
 				return Throw<Charge>();
 			default:

@@ -4,6 +4,7 @@
 import sbox.surface.v1;
 
 #define SOURCE_DECAL 1
+#define SOURCE_WORLD_PHONG 1
 #include "generic_surface.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ),
@@ -139,6 +140,17 @@ public struct LightmappedGeneric : ISurface
 	int SourcePropLighting;
 	bool SourceBakedSunShadows;
 	float3 SourceBakedShadowTint = float3( 0.73333333, 0.73333333, 0.73333333 );
+	// The sun's light in what is baked, where the map says how much of it there is. Zero: the tint above darkens all of it
+	float3 SourceBakedSunColor;
+	// CS:GO's LightmappedGeneric phong (SOURCE_WORLD_PHONG), only where a material sets SourceWorldPhong: both layers' exponents and base
+	// tints, the contrast and brightness that make the mask from the base texture, both layers' amounts (.a scales the diffuse light),
+	// and the direction toward the map's sun
+	float SourceWorldPhong;
+	float4 SourceWorldPhongExponent = float4( 5, 0, 5, 0 );
+	float4 SourceWorldPhongMask = float4( 1, 0, 1, 0 );
+	float4 SourceWorldPhongAmount = float4( 1, 1, 1, 1 );
+	float4 SourceWorldPhongAmount2 = float4( 1, 1, 1, 1 );
+	float3 SourceSunDirection;
 	bool FogEnabled = true;
 
 	float3 SourcePropAmbient0;

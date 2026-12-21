@@ -16,7 +16,7 @@ internal sealed partial class SourceModelBuilder
 			BakedShadowBindings = shadows
 		};
 		var vertexLit = source.Mdl.IsStaticProp && !new MaterialSlots( this, source.Mdl, source.Vtx, lighting ).UsesBumpMapping();
-		if ( vertexLit && diskLighting && (flags & 0x40) == 0 )
+		if ( (vertexLit || source.Mdl.IsStaticProp && Host.MapFormat.BakesBumpMappedProps) && diskLighting && (flags & 0x40) == 0 )
 			Host.MapFormat.ReadVertexLighting( Host, lighting, index, source.Mdl.Checksum, hdr );
 		if ( vertexLit && diskLighting && (flags & 0x100) == 0 )
 		{
@@ -41,7 +41,7 @@ internal sealed partial class SourceModelBuilder
 	}
 
 	[StructLayout( LayoutKind.Sequential )]
-	private struct StaticPropVertex( SkinnedVertex vertex, Vector3 lighting )
+	private struct StaticPropVertex( SkinnedVertex vertex, Vector4 lighting )
 	{
 		[VertexLayout.Position]
 		public Vector3 Position = vertex.position;
@@ -58,6 +58,6 @@ internal sealed partial class SourceModelBuilder
 		[VertexLayout.Color]
 		public Color Color = Color.White;
 		[VertexLayout.TexCoord( 5 )]
-		public Vector3 Lighting = lighting;
+		public Vector4 Lighting = lighting;
 	}
 }

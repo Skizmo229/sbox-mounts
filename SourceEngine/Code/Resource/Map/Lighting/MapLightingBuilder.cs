@@ -203,8 +203,15 @@ internal sealed class MapLightingBuilder( BspFile bsp, MapLoader loader )
 	{
 		bool enabled = bsp.SunShadowsEnabled( skybox ) && bsp.worldLights.Any( light => light.Type == SkyLight && bsp.UsesImportedLightstyle( light ) && (light.Flags & BspWorldLightFlags.InAmbientCube) == 0 );
 
-		var bindings = new SourceMaterialOverrides { MapSurface = true };
+		var sun = bsp.Format.HasBakedSunAmount ? bsp.ImportedSunIndex : -1;
+		var bindings = new SourceMaterialOverrides { MapSurface = true, PropSun = sun >= 0 ? bsp.worldLights[sun].Intensity : default };
 		bindings.Flags["g_flSourceBakedSunShadows"] = enabled;
+		if ( enabled && sun >= 0 && bsp.HasLightmapSunAmount )
+		{
+			bindings.Vectors["g_vSourceBakedSunColor"] = bindings.PropSun;
+			// Toward the sun, for the sun highlight of map surfaces ($phong)
+			bindings.Vectors["g_vSourceSunDirection"] = -bsp.worldLights[sun].Normal;
+		}
 		// shadow_control colors Source projected entity shadows. Applying it to the whole
 		// baked irradiance in a sun cascade can extinguish unrelated indoor lighting.
 		return bindings;

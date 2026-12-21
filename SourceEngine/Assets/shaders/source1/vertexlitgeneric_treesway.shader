@@ -1,0 +1,217 @@
+// VertexLitGeneric with Military Conflict: Vietnam's tree sway ($treeswayenabled): leaves, rice and flags move in world space,
+// in shadows and depth too. Otherwise the same as vertexlitgeneric.shader.
+// The generic shaders share generic_surface.slangh (module code) and generic_surface_body.slangh (the struct's methods);
+// each declares the fields its code reads.
+import sbox.surface.v1;
+
+#define SOURCE_MODEL_LIGHTING 1
+#include "generic_surface.slangh"
+
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ),
+	ShaderFlagIf( "bWantsFBCopyTexture", "SourceFramebuffer" ), ShaderFlag( "AnimatesVertices" )]
+public struct VertexLitGenericTreeSway : ISurface
+{
+	typealias Varyings = SourceGenericVaryings;
+
+	[Srgb, Opacity] Texture2D Color;
+	Texture2D Normal;
+	Texture2D Detail;
+	Texture2D EnvMask;
+	Texture2D SelfIllumMask;
+	Texture2D PhongExponent;
+	[ParameterKey( "SourceLightmapHdr" )] Texture2D SourceLightmapLinear;
+	[ParameterKey( "SourceLightmap" ), Srgb] Texture2D SourceLightmapSrgb;
+	[ParameterKey( "SourceLightmapHdr1" )] Texture2D SourceLightmap1Linear;
+	[ParameterKey( "SourceLightmap1" ), Srgb] Texture2D SourceLightmap1Srgb;
+	[ParameterKey( "SourceLightmapHdr2" )] Texture2D SourceLightmap2Linear;
+	[ParameterKey( "SourceLightmap2" ), Srgb] Texture2D SourceLightmap2Srgb;
+	[ParameterKey( "SourceLightmapHdr3" )] Texture2D SourceLightmap3Linear;
+	[ParameterKey( "SourceLightmap3" ), Srgb] Texture2D SourceLightmap3Srgb;
+	[Srgb] TextureCube EnvCube;
+	[Srgb] Texture2D EnvSphere;
+	Texture2D SourcePropLightmap;
+	Texture2D SourceLightWarp;
+	Texture2D SourceProxyProgram;
+	Texture2D SourceTreeSwayMask;   // $treeswayintensitymask, white without one
+	[Engine( EngineResource.FrameBufferCopy )] Texture2D SourceScene;
+
+	// What were static combos
+	// 0 none, 1 LDR (g_tSourceLightmap*, sRGB), 2 HDR (g_tSourceLightmapHdr*, linear)
+	int SourceLightmap;
+	[Feature] bool SourceProxies;
+	[Feature] bool SourceFramebuffer;
+	[Feature, AlphaTest] bool AlphaTest;
+	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
+	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
+	[Feature, TwoSided] bool RenderBackfaces;
+
+	// Each texture's sampling (SourceSample), and the animated base texture's frames by bindless slot
+	int ColorSampling;
+	int NormalSampling;
+	int DetailSampling;
+	int EnvMaskSampling;
+	int SelfIllumMaskSampling;
+	int PhongExponentSampling;
+	int EnvSphereSampling;
+	int SourceColorFrames;
+
+	[Attribute( "SourceWaterFog" )] float4 SourceWaterFog;
+	[Attribute( "SourceWaterFogPlane" )] float4 SourceWaterFogPlane;
+	[Attribute( "SourceWeaponColor" )] float3 SourceWeaponColorValue = -1;
+	[Attribute( "SourceEntityHeat" )] float SourceEntityHeat;
+
+	float SourceSeamlessScale;
+	float SourceHasEnvSphere;
+
+	float3 SourceBaseTransformU = float3( 1, 0, 0 );
+	float3 SourceBaseTransformV = float3( 0, 1, 0 );
+	float3 SourceNormalTransformU = float3( 1, 0, 0 );
+	float3 SourceNormalTransformV = float3( 0, 1, 0 );
+	float3 SourceDetailTransformU = float3( 1, 0, 0 );
+	float3 SourceDetailTransformV = float3( 0, 1, 0 );
+	float3 SourceEnvMaskTransformU = float3( 1, 0, 0 );
+	float3 SourceEnvMaskTransformV = float3( 0, 1, 0 );
+	float3 SourceBaseScroll = float3( 0, 0, 1 );
+	float3 SourceNormalScroll = float3( 0, 0, 1 );
+	float3 SourceDetailScroll = float3( 0, 0, 1 );
+	float3 SourceEnvMaskScroll = float3( 0, 0, 1 );
+
+	float3 SourceColorTint = 1;
+	float SourceBlendTintByBaseAlpha;
+	float SourceBlendTintColorOverBase;
+	float SourceAlphaTestReference = 0.5;
+	float SourceUseBaseAlpha = 1;
+	float4 SourceTextureAlphaPresence = 1;
+	float SourceDetailAlphaPresent = 1;
+	float SourceVertexColor;
+	float SourceVertexAlpha;
+	float SourceHasNormal;
+	float SourceNormalScale = 1;
+	float SourceNormalYSign = 1;
+	int SourceNormalEncoding;
+	float SourceSsBump;
+
+	float SourceHasDetail;
+	int SourceDetailMode;
+	float SourceDetailBlendFactor = 1;
+	float3 SourceDetailTint = 1;
+	float SourceDetailSrgb;
+
+	float SourceSelfIllum;
+	float SourceReceiveDecals = 1;
+	float SourceHasSelfIllumMask;
+	bool SourceWeaponColor;
+	float3 SourceSelfIllumTint = 1;
+	float SourceSelfIllumFresnel;
+	[ParameterKey( "SourceSelfIllumFresnel" )] float3 SelfIllumFresnelParams = float3( 0, 1, 1 );
+
+	float SourceSkin;
+	float SourcePhong;
+	float SourcePhongExponent;
+	float SourcePhongExponentFactor;
+	float SourceHasPhongExponent;
+	float SourcePhongBoost = 1;
+	float3 SourcePhongTint;
+	float SourcePhongAlbedoTint;
+	int SourcePhongMask = 2;
+	float SourcePhongMaskInvert;
+	float3 SourcePhongFresnelRanges = float3( 0, 0.5, 1 );
+	float SourcePhongAlbedoBoost = 1;
+	float SourceHasLightWarp;
+	float SourceRimExponent;
+	float SourceRimBoost = 1;
+	float SourceRimMask;
+
+	float SourceEnvMap;
+	float SourceHasEnvCube;
+	float SourceHasEnvMask;
+	int SourceEnvMask;
+	float SourceEnvMaskInvert;
+	float3 SourceEnvTint = 1;
+	float3 SourceEnvContrast;
+	float3 SourceEnvSaturation = 1;
+	float SourceEnvRoughness;
+	float4 SourceEnvOrigin;
+	float3 SourceEnvMins;
+	float3 SourceEnvMaxs;
+	float SourceEnvMip;
+	float SourceEnvFresnel;
+	float SourceFresnelReflection = 1;
+	float SourceLightmappedGeneric;
+	float SourceLightmapScale = 1;
+	float SourceHasBumpLightmap;
+	float SourceDiffuseBumpLighting = 1;
+	float SourceDirectLightScale = 1;
+	int SourcePropLighting;
+	bool SourceBakedSunShadows;
+	float3 SourceBakedShadowTint = float3( 0.73333333, 0.73333333, 0.73333333 );
+	// The sun's light in what is baked, where the map says how much of it there is. Zero: the tint above darkens all of it
+	float3 SourceBakedSunColor;
+	bool FogEnabled = true;
+
+	float3 SourcePropAmbient0;
+	float3 SourcePropAmbient1;
+	float3 SourcePropAmbient2;
+	float3 SourcePropAmbient3;
+	float3 SourcePropAmbient4;
+	float3 SourcePropAmbient5;
+	float4 SourcePropLightPosition0 = float4( 0, 0, 0, -1 );
+	float4 SourcePropLightPosition1 = float4( 0, 0, 0, -1 );
+	float4 SourcePropLightPosition2 = float4( 0, 0, 0, -1 );
+	float4 SourcePropLightPosition3 = float4( 0, 0, 0, -1 );
+	float4 SourcePropLightColor0 = float4( 0, 0, 0, 1 );
+	float4 SourcePropLightColor1 = float4( 0, 0, 0, 1 );
+	float4 SourcePropLightColor2 = float4( 0, 0, 0, 1 );
+	float4 SourcePropLightColor3 = float4( 0, 0, 0, 1 );
+	float4 SourcePropLightDirection0;
+	float4 SourcePropLightDirection1;
+	float4 SourcePropLightDirection2;
+	float4 SourcePropLightDirection3;
+	float4 SourcePropLightAttenuation0 = float4( 1, 0, 0, 0 );
+	float4 SourcePropLightAttenuation1 = float4( 1, 0, 0, 0 );
+	float4 SourcePropLightAttenuation2 = float4( 1, 0, 0, 0 );
+	float4 SourcePropLightAttenuation3 = float4( 1, 0, 0, 0 );
+
+	// alpha.hlsl's and frames.hlsl's: a wave with a period (x) waves the alpha; more than one frame (y) animates the base
+	// MCV's tree sway: speeds of the slow and fast motion, then their strengths; the two noise scales; the wind mask factor
+	float4 SourceTreeSway = float4( 2, 3, 2, 0.3 );
+	float2 SourceTreeSwayNoise = float2( 0.00005, 0.001 );
+	float3 SourceTreeSwayWind = 1;
+
+	float SourceAlpha = 1;
+	float4 SourceAlphaSine;
+	float4 SourceTextureAnimation;
+
+	float SourceProxyCount;
+	float SourceAlphaProxy = -1;
+	float SourceFrameProxy = -1;
+	float SourceDetailBlendProxy = -1;
+	float3 SourceColorTintProxy = -1;
+	float3 SourceEnvTintProxy = -1;
+	float3 SourceSelfIllumTintProxy = -1;
+	float3 SourceBaseProxyU = -1;
+	float3 SourceBaseProxyV = -1;
+	float3 SourceNormalProxyU = -1;
+	float3 SourceNormalProxyV = -1;
+	float3 SourceDetailProxyU = -1;
+	float3 SourceDetailProxyV = -1;
+	float3 SourceEnvMaskProxyU = -1;
+	float3 SourceEnvMaskProxyV = -1;
+
+#include "generic_surface_body.slangh"
+
+	// MCV's vertex shader moves each vertex in world space: a slow sway where the mask's red or green is, a fast flutter where its
+	// green is, both where its blue is. The squared distance from the world's origin sets each place's phase.
+	public void Vertex( inout WorldVertexInput v, inout Varyings values )
+	{
+		float3 position = v.Position + g_vHighPrecisionLightingOffsetWs.xyz;
+		float place = dot( position, position );
+		float low = v.Time * SourceTreeSway.x + place * SourceTreeSwayNoise.x;
+		float3 slow = SourceTreeSway.z * float3( sin( low ), sin( 1.2 * low + 0.6 ), sin( 3 * low + 3 ) );
+		float high = v.Time * SourceTreeSway.y + 2 * place * SourceTreeSwayNoise.y;
+		float3 fast = float3( cos( high ) + cos( 1.3 * high ), cos( 1.27 * high ) + cos( 1.4 * high ), cos( high ) + cos( 1.27 * high ) );
+		fast = SourceTreeSway.w * fast * fast * fast;
+		float3 mask = SourceTreeSwayMask.SampleLevel( SourceBilinearWrap, v.Uv, 0 ).rgb;
+		v.Position += SourceTreeSwayWind * (slow * max( mask.r, mask.g ) + fast * mask.g) * mask.b;
+	}
+}

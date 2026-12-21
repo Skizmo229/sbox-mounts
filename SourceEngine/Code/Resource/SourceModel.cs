@@ -7,20 +7,21 @@ internal sealed class SourceModel( SourceGameMount mount, string path, (MdlFile 
 {
 	internal (MdlFile Mdl, VtxFile Vtx, PhyFile Physics) Source { get; } = source;
 	internal Transform[] ReferencePose { get; } = referencePose;
+	internal Rotation? BindHeading { get; } = bindHeading;
 
 	internal Model Build( string name, bool mirrored = false )
 	{
 		// Procedural helpers deform the authored mesh after animation. Pre-skinning it
 		// into the first sequence pose distorts vertices shared by multiple bones.
 		var bindPose = Source.Mdl.QuaternionBones.Length > 0 && animations?.Clips.Count > 0 ? null : ReferencePose;
-		return new SourceModelBuilder( mount, path, mirrored ).BuildModel( Source.Mdl, Source.Vtx, Source.Physics, name, bindPose, animations: animations, bindHeading: bindPose is null ? bindHeading : null );
+		return new SourceModelBuilder( mount, path, mirrored ).BuildModel( Source.Mdl, Source.Vtx, Source.Physics, name, bindPose, animations: animations, bindHeading: bindPose is null ? BindHeading : null );
 	}
 
 	internal Model BuildStaticProp( string contentRoot, int index, uint flags, bool hdr, bool diskLighting,
 		Transform transform, Vector3? lightingOrigin, Func<Vector3, PropLightingState> fallback, SourceMaterialOverrides shadows,
 		Dictionary<Material, Material> vertexLitMaterials )
 		=> new SourceModelBuilder( mount, path ).CreateStaticPropModel( Source, contentRoot, index, flags, hdr,
-			diskLighting, transform, lightingOrigin, fallback, shadows, ReferencePose, vertexLitMaterials, ReferencePose is null ? bindHeading : null );
+			diskLighting, transform, lightingOrigin, fallback, shadows, ReferencePose, vertexLitMaterials, ReferencePose is null ? BindHeading : null );
 
 	// Titanfall (MDL v53): the VVD, VTX and PHY are embedded at the end of the .mdl.
 	private static SourceModel ReadRespawn( SourceGameMount mount, string filename, MdlFile mdl, Stream mdlStream, bool readLighting,
@@ -143,7 +144,7 @@ internal sealed class SourceModel( SourceGameMount mount, string path, (MdlFile 
 		{
 			try
 			{
-				animations = mdl.ReadAnimations( mdlStream, filename, open, animationFiles, mount.HasFadedContent );
+				animations = mdl.ReadAnimations( mdlStream, filename, open, animationFiles, mount.HasFadedContent, mount.HasTwoFramePoses );
 			}
 			catch ( Exception e ) when ( MdlFile.IsDataError( e ) )
 			{

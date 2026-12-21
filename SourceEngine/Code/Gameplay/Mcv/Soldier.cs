@@ -338,6 +338,15 @@ public sealed partial class Soldier : CombatNpc
 		base.OnDestroy();
 	}
 
+	/// <summary>
+	/// The engine puts whoever sits in a vehicle out of it when it is deleted. Doing that to a soldier who is being deleted as well leaves their
+	/// collision behind, where the next thing that spawns lands on it.
+	/// </summary>
+	public override void OnParentDestroy()
+	{
+		if ( !GameObject.IsDestroyed ) base.OnParentDestroy();
+	}
+
 	protected override void OnDamaged( Component.IDamageable.DamageEvent damage )
 	{
 		base.OnDamaged( damage );

@@ -6,6 +6,7 @@ namespace Source1;
 internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFile> file, string name ) : ResourceLoader<SourceGameMount>
 {
 	private PrefabFile prefab;
+	internal string SourcePath => sourcePath;
 	private readonly SortedSet<string> unsupported = new( StringComparer.OrdinalIgnoreCase );
 
 	protected override object Load()
@@ -95,12 +96,66 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		}
 	}
 
+	/// <summary>A Refract material, whose normal map bends the scene behind the particle; it has no artwork of its own.</summary>
+	bool TryRefractMaterial( string material, out VmtFile source, out VmtParameters parameters, out SourceTexture normal, out Texture bend )
+	{
+		source = null;
+		parameters = default;
+		normal = null;
+		bend = null;
+		try
+		{
+			var asset = Host.GetSourceMaterial( material );
+			if ( !asset.RefractiveBeam || string.IsNullOrWhiteSpace( asset.BeamTexturePath ) ) return false;
+			source = asset.Source;
+			parameters = new VmtParameters( VmtFile.SelectParameters( source ), material );
+			normal = Host.GetSourceTexture( asset.BeamTexturePath );
+			bend = RefractNormal( normal, asset.BeamTexturePath );
+			return true;
+		}
+		catch ( FileNotFoundException e )
+		{
+			unsupported.Add( $"missing particle art: {e.FileName}" );
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Source's Refract scales the bend by the normal map's alpha when the map has one: a rain drop's map bends only where the drop is. The engine's
+	/// refraction reads only red and green, so the alpha is multiplied into them here. Maps cut into sequences are left as they are.
+	/// </summary>
+	Texture RefractNormal( SourceTexture source, string path )
+	{
+		if ( (source.Header.Flags & (VtfFlags.ONEBITALPHA | VtfFlags.EIGHTBITALPHA)) == 0 || source.Sheet is { Sequences.Length: > 0 } )
+			return source.GetFrame( 0 );
+		var vtf = source.ReadFrame( 0 );
+		var pixels = vtf.ReadRgbaPixels( 0, (0, 0, vtf.Header.Width, vtf.Header.Height) );
+		var rgba = new byte[pixels.Length * 4];
+		static byte Byte( float value ) => (byte)MathF.Round( Math.Clamp( value, 0, 1 ) * 255 );
+		for ( var i = 0; i < pixels.Length; i++ )
+		{
+			var pixel = pixels[i];
+			rgba[i * 4] = Byte( 0.5f + (pixel.x - 0.5f) * pixel.w );
+			rgba[i * 4 + 1] = Byte( 0.5f + (pixel.y - 0.5f) * pixel.w );
+			rgba[i * 4 + 2] = Byte( pixel.z );
+			rgba[i * 4 + 3] = Byte( pixel.w );
+		}
+		return Texture.Create( vtf.Header.Width, vtf.Header.Height ).WithName( $"source1/{Host.Ident}/{VmtFile.NormalizePath( path, ".vtf" )}.refract" )
+			.WithData( rgba ).WithMips().Finish();
+	}
+
 	/// <summary>Maps one system's operators. Fallbacks are the Source SDK's unpack defaults.</summary>
 	sealed class SystemImport( SourceParticlePrefabLoader loader, PcfFile.Element system, GameObject root, SystemImport parentImport )
 	{
 		readonly ParticleEffect effect = root.AddComponent<ParticleEffect>();
 		readonly SourceParticleVelocity velocity = new();
 		readonly List<SourceParticleInitializer> initializers = new();
+		/// <summary>Steps that need each particle's velocity, run after it is given.</summary>
+		readonly List<SourceParticleInitializer> lateInitializers = new();
+		/// <summary>Impact points this system's particles find, for children placed at them.</summary>
+		SourceParticleImpactLifetime impactLifetime;
+		SourceParticleLifetimes lifetimes;
+		SourceParticleLifetimes Lifetimes => lifetimes ??= root.AddComponent<SourceParticleLifetimes>();
 		readonly Dictionary<(int Point, int Group), SourceParticleWorldRepulsion> repulsionOutputs = new();
 		readonly List<SourceParticleAlphaOperator> alphaOperators = new();
 		readonly List<PcfFile.Element> radiusOps = new();
@@ -152,7 +207,10 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			ReadEmissionTiming();
 			foreach ( var op in Ops( "initializers" ) ) Initializer( op );
-			if ( initializers.Count > 0 ) root.AddComponent<SourceParticleInitialization>().Steps = initializers.ToArray();
+			// Steps that read the particle's flight run in one list with the velocity, after the others; the engine's controllers don't
+			// keep the order they were added in.
+			var initialization = initializers.Count > 0 || lateInitializers.Count > 0 ? root.AddComponent<SourceParticleInitialization>() : null;
+			if ( lateInitializers.Count == 0 && initialization is not null ) initialization.Steps = initializers.ToArray();
 			ApplyTimedFields();
 			foreach ( var op in Ops( "operators" ) ) Operator( op );
 			foreach ( var op in Ops( "constraints" ) ) Constraint( op );
@@ -209,6 +267,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			ApplyRotation();
 			ApplyColorFades();
 			ApplyVelocity();
+			if ( lateInitializers.Count > 0 ) initialization.Steps = [.. initializers, .. lateInitializers];
 
 			foreach ( var op in Ops( "emitters" ) ) Emitter( op, delay );
 			foreach ( var op in Ops( "renderers" ) ) Renderer( op );
@@ -275,6 +334,20 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		}
 
 		static string Name( PcfFile.Element op ) => op.FunctionName;
+
+		/// <summary>The steps of CS:GO's particle precipitation, which only that uses.</summary>
+		bool Weather => loader.Host?.HasParticlePrecipitation == true;
+
+		/// <summary>Whether an initializer after this one sets the particle's lifetime again.</summary>
+		bool LifetimeSetLater( PcfFile.Element op ) => Ops( "initializers" ).SkipWhile( x => x != op ).Skip( 1 )
+			.Any( x => Name( x ).ToLowerInvariant() is "lifetime random" or "lifetime from sequence" );
+
+		T AddLateInitializer<T>() where T : SourceParticleInitializer, new()
+		{
+			var step = root.AddComponent<T>();
+			lateInitializers.Add( step );
+			return step;
+		}
 
 		void Skip( PcfFile.Element op, string detail = null )
 		{
@@ -456,8 +529,48 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					sphereWarp ??= AddInitializer<SourceParticleSphereWarp>();
 					sphereWarp.AxisScale *= warp;
 					break;
+				// Precipitation's systems are created at control point 1, where the mount places them, so an offset from that point is
+				// an offset from the effect.
+				case "position modify offset random" when Weather && sphere is not null
+					&& op.Number( "control_point_number" ) == sphere.Number( "control_point_number" ):
+					PositionOffset( op );
+					break;
 				case "position modify offset random":
 					if ( ControlPointZero( op, "control_point_number" ) ) PositionOffset( op );
+					break;
+				case "lifetime from time to impact" when Weather:
+					impactLifetime = AddLateInitializer<SourceParticleImpactLifetime>();
+					impactLifetime.Length = op.Number( "maximum trace length", 1024 );
+					impactLifetime.Offset = op.Number( "trace offset" );
+					impactLifetime.Bias = Vector( op, "bias distance", Vector3.One );
+					impactLifetime.Tolerance = op.Number( "trace recycle tolerance", 64 );
+					impactLifetime.Cached = (int)op.Number( "maximum points to cache", 16 );
+					impactLifetime.SetsLifetime = !LifetimeSetLater( op );
+					impactLifetime.Lifetimes = Lifetimes;
+					break;
+				case "cull relative to ray trace environment" when Weather:
+					var adjusts = op.Boolean( "velocity test adjust lifespan" );
+					if ( adjusts && LifetimeSetLater( op ) ) break;
+					var environment = op.Text( "ray trace environment name", "PRECIPITATION" );
+					if ( !environment.StartsWith( "PRECIPITATION", StringComparison.OrdinalIgnoreCase ) )
+					{
+						Skip( op, $"ray trace environment {environment}" );
+						break;
+					}
+					var cull = AddLateInitializer<SourceParticleEnvironmentCull>();
+					cull.Blockers = environment.Equals( "PRECIPITATIONBLOCKER", StringComparison.OrdinalIgnoreCase );
+					cull.Direction = Vector( op, "test direction", Vector3.Up );
+					cull.Normal = Vector( op, "cull normal" );
+					cull.UseVelocity = op.Boolean( "use velocity for test direction" );
+					cull.CullOnMiss = op.Boolean( "cull on miss" );
+					cull.AdjustLifespan = adjusts;
+					cull.Lifetimes = Lifetimes;
+					break;
+				case "position from parent cache" when Weather:
+					var cached = AddInitializer<SourceParticleImpactPosition>();
+					cached.Source = parentImport?.impactLifetime;
+					cached.Offset = VectorRange( Vector( op, "Local Offset Min" ), Vector( op, "Local Offset Max" ) );
+					cached.Lifetimes = Lifetimes;
 					break;
 				case "remap initial distance to control point to scalar":
 					if ( (int)op.Number( "output field", RadiusField ) != RadiusField || op.Number( "control point" ) != 0 || op.Boolean( "ensure line of sight" ) )
@@ -1139,6 +1252,14 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			if ( velocity.HasWorld ) effect.InitialVelocity = VectorRange( velocity.WorldMin, velocity.WorldMax );
 			if ( !velocity.HasLocal ) return;
 
+			if ( lateInitializers.Count > 0 )
+			{
+				var step = root.AddComponent<SourceParticleLocalVelocity>();
+				step.Velocity = VectorRange( velocity.LocalMin, velocity.LocalMax );
+				lateInitializers.Insert( 0, step );
+				return;
+			}
+
 			var local = root.AddComponent<SourceParticleInitialVelocity>();
 			local.LocalSpace = true;
 			local.Velocity = VectorRange( velocity.LocalMin, velocity.LocalMax );
@@ -1200,6 +1321,13 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				fade.Period = op.Number( "operator fade oscillate" );
 			}
 			emitter.Burst = continuous ? system.Number( "initial_particles" ) : Math.Clamp( op.Number( "num_to_emit", 100 ), 0, effect.MaxParticles );
+			if ( Weather && continuous && fade is null && op.Number( "emission count scale control point", -1 ) is >= 0 and var point )
+			{
+				var scale = root.AddComponent<SourceParticleEmissionScale>();
+				scale.Emitter = emitter;
+				scale.ControlPoint = (int)point;
+				scale.Rate = emitter.Rate.ConstantValue;
+			}
 		}
 
 		ParticleEmitter Shape()
@@ -1266,7 +1394,17 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			var material = system.Text( "material" );
 			if ( string.IsNullOrWhiteSpace( material ) ) return;
-			if ( !loader.TryMaterial( material, name == "render_rope", out var source, out var parameters, out var sourceTexture ) ) return;
+			VmtFile source;
+			VmtParameters parameters;
+			SourceTexture sourceTexture;
+			Texture refractNormal = null;
+			// A Refract material's sprite is its normal map. Screen-space systems (drops on the lens) stay undrawn.
+			var refracts = false;
+			if ( name != "render_rope" && !system.Boolean( "screen space effect" ) && loader.Host.RefractsParticles( loader.SourcePath )
+				&& loader.TryRefractMaterial( material, out source, out parameters, out sourceTexture, out refractNormal ) )
+				refracts = true;
+			else if ( !loader.TryMaterial( material, name == "render_rope", out source, out parameters, out sourceTexture ) )
+				return;
 
 			// Visibility-proxy flashes are camera effects. Their flat texture would draw as a world-space rectangle.
 			if ( parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0 )
@@ -1309,7 +1447,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					Unsupported.Add( "sequences with different durations (timed from the first)" );
 			}
 
-			if ( source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
+			if ( !refracts && source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
 			{
 				Unsupported.Add( $"Refract material, not drawn ({material})" );
 				return;
@@ -1336,8 +1474,9 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				return;
 			}
 
-			var renderer = AddRenderer( source, parameters, sourceTexture );
-			if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
+			var renderer = refracts ? AddRefractRenderer( parameters, refractNormal ) : AddRenderer( source, parameters, sourceTexture );
+			if ( refracts ) effect.Tint = effect.Tint.WithAlpha( 0 );
+			else if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
 				effect.Tint = effect.Tint.WithAlpha( Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ) );
 			// Respawn's systems carry an HDR color scale (Titanfall's bright energy glows) on top of the material's overbright.
 			var overbright = parameters.Float( "$overbrightfactor", 1 ) * system.Number( "color HDR scale", 1 );
@@ -1400,6 +1539,26 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			// The engine's size is the particle's full width.
 			renderer.Scale = 0.5f;
 			renderer.CastShadows = false;
+		}
+
+		/// <summary>
+		/// Source's Refract draws only the scene behind the sprite, bent by its normal map; the sprite's own artwork is kept invisible. Its
+		/// $refractamount is a share of the screen, the engine's strength a number of pixels: this takes a screen 1080 pixels high. Its sign,
+		/// which only turns the bend around, is dropped.
+		/// </summary>
+		ParticleSpriteRenderer AddRefractRenderer( VmtParameters parameters, Texture frame )
+		{
+			const float ReferenceHeight = 1080;
+			var renderer = root.AddComponent<ParticleSpriteRenderer>();
+			renderer.Sprite = Sprite.FromTexture( frame );
+			renderer.Sprite.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
+			renderer.Additive = false;
+			renderer.NormalTexture = frame;
+			renderer.Refraction = true;
+			renderer.RefractionStrength = MathF.Abs( parameters.Float( "$refractamount", 2 ) ) * ReferenceHeight;
+			renderer.DepthFeather = parameters.DepthFeather( "refract" );
+			renderer.FogStrength = parameters.Boolean( "$nofog" ) ? 0 : 1;
+			return renderer;
 		}
 
 		ParticleSpriteRenderer AddRenderer( VmtFile source, VmtParameters parameters, SourceTexture texture )

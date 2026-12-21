@@ -157,25 +157,31 @@ static class Aid
 		return true;
 	}
 
-	static IEnumerable<(Weapon Weapon, Kinds Kind)> Carried( GameObject target ) => target?.GetComponent<BaseInventoryComponent>() is not { } inventory ? []
-		: inventory.Items.OfType<Weapon>().Select( weapon => (weapon, KindOf( weapon )) )
-			.Where( item => item.Item2 != Kinds.None && item.weapon is { UsesAmmo: true, PrimaryAmmoType.MaxReserve: > 0 } );
+	static IEnumerable<(Weapon Weapon, Kinds Kind, BaseAmmoResource Ammo)> Carried( GameObject target ) => target?.GetComponent<BaseInventoryComponent>() is not { } inventory ? []
+		: inventory.Items.OfType<Weapon>().SelectMany( Pools ).Where( item => item.Kind != Kinds.None && item.Weapon.UsesAmmo && item.Ammo is { MaxReserve: > 0 } );
 
-	static int Room( Weapon weapon ) => Math.Max( weapon.PrimaryAmmoType.MaxReserve - weapon.Inventory.GetAmmo( weapon.PrimaryAmmoType ), 0 );
-
-	static int Add( Weapon weapon, int rounds )
+	/// <summary>A rifle with a launcher or a rifle grenade carries for both, and its grenades count as a launcher's.</summary>
+	static IEnumerable<(Weapon Weapon, Kinds Kind, BaseAmmoResource Ammo)> Pools( Weapon weapon )
 	{
-		rounds = Math.Min( rounds, Room( weapon ) );
-		if ( rounds > 0 ) weapon.Inventory.SetAmmo( weapon.PrimaryAmmoType, weapon.Inventory.GetAmmo( weapon.PrimaryAmmoType ) + rounds );
+		if ( weapon is not Firearm { GrenadeScript: not null } gun ) return [(weapon, KindOf( weapon ), weapon.PrimaryAmmoType)];
+		return [(weapon, KindOf( weapon ), gun.GunAmmo), (weapon, Kinds.Launcher, gun.GrenadeAmmo)];
+	}
+
+	static int Room( BaseInventoryComponent inventory, BaseAmmoResource ammo ) => Math.Max( ammo.MaxReserve - inventory.GetAmmo( ammo ), 0 );
+
+	static int Add( Weapon weapon, BaseAmmoResource ammo, int rounds )
+	{
+		rounds = Math.Min( rounds, Room( weapon.Inventory, ammo ) );
+		if ( rounds > 0 ) weapon.Inventory.SetAmmo( ammo, weapon.Inventory.GetAmmo( ammo ) + rounds );
 		return rounds;
 	}
 
 	/// <summary>Whether a box would give someone anything. One's own has nothing that explodes.</summary>
 	internal static bool NeedsRounds( GameObject target, bool explosives ) => target?.GetComponent<Soldier>() is { } soldier ? explosives && soldier.LacksGrenades
-		: Carried( target ).Any( item => (explosives || item.Kind == Kinds.Gun) && Room( item.Weapon ) > 0 );
+		: Carried( target ).Any( item => (explosives || item.Kind == Kinds.Gun) && Room( item.Weapon.Inventory, item.Ammo ) > 0 );
 
 	/// <summary>Whether a gun of someone's has less than half of the rounds it can.</summary>
-	internal static bool IsLow( GameObject target ) => Carried( target ).Any( item => item.Kind == Kinds.Gun && Room( item.Weapon ) > item.Weapon.PrimaryAmmoType.MaxReserve * 0.5f );
+	internal static bool IsLow( GameObject target ) => Carried( target ).Any( item => item.Kind == Kinds.Gun && Room( item.Weapon.Inventory, item.Ammo ) > item.Ammo.MaxReserve * 0.5f );
 
 	internal static string FullMessage( GameObject target )
 	{
@@ -184,14 +190,14 @@ static class Aid
 	}
 
 	/// <summary>All that someone's own box does: every gun's reserve, to the top.</summary>
-	internal static bool Refill( GameObject target ) => Carried( target ).Where( item => item.Kind == Kinds.Gun ).ToArray().Sum( item => Add( item.Weapon, int.MaxValue ) ) > 0;
+	internal static bool Refill( GameObject target ) => Carried( target ).Where( item => item.Kind == Kinds.Gun ).ToArray().Sum( item => Add( item.Weapon, item.Ammo, int.MaxValue ) ) > 0;
 
 	/// <summary>A magazine for each gun, as far as the rounds go. Returns how many that took.</summary>
 	internal static int GiveMagazines( GameObject target, int rounds )
 	{
 		var given = 0;
-		foreach ( var (weapon, kind) in Carried( target ).ToArray() )
-			if ( kind == Kinds.Gun ) given += Add( weapon, Math.Min( weapon.UsesPrimaryClip ? weapon.PrimaryClipSize : 1, rounds - given ) );
+		foreach ( var (weapon, kind, ammo) in Carried( target ).ToArray() )
+			if ( kind == Kinds.Gun ) given += Add( weapon, ammo, Math.Min( weapon.UsesPrimaryClip ? (weapon as Firearm)?.MagazineSize ?? weapon.PrimaryClipSize : 1, rounds - given ) );
 		return given;
 	}
 
@@ -199,7 +205,7 @@ static class Aid
 	internal static bool GiveBox( GameObject target, int rounds, bool explosives )
 	{
 		if ( target.GetComponent<Soldier>() is { } soldier ) return explosives && soldier.Restock();
-		return Carried( target ).ToArray().Sum( item => item.Kind == Kinds.Gun ? Add( item.Weapon, rounds ) : explosives ? Add( item.Weapon, 1 ) : 0 ) > 0;
+		return Carried( target ).ToArray().Sum( item => item.Kind == Kinds.Gun ? Add( item.Weapon, item.Ammo, rounds ) : explosives ? Add( item.Weapon, item.Ammo, 1 ) : 0 ) > 0;
 	}
 
 	internal static void Refuse( PlayerController player, string why )

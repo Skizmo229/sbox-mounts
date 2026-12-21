@@ -6,6 +6,33 @@ namespace Source1.Mcv;
 public sealed class Binoculars : Firearm
 {
 	[Property] public Strike.Kinds Support { get; set; }
+	/// <summary>A side's own binoculars, which change between strikes, <see cref="Support"/> first.</summary>
+	[Property] public bool ChangesStrike { get; set; }
+	[Sync] public int StrikeChoice { get; set; }
+
+	[ConVar( "mcv_binoculars_all_strikes", ConVarFlags.Saved | ConVarFlags.Replicated | ConVarFlags.Server | ConVarFlags.GameSetting,
+		Help = "US and VC binoculars call all four strikes, instead of air strikes for the US and artillery for the VC." )]
+	public static bool AllStrikes { get; set; }
+
+	// The Americans call in aircraft and the Viet Cong their guns. With all of them, a side's own two still come first.
+	Strike.Kinds[] Strikes => Support == Strike.Kinds.Napalm
+		? AllStrikes ? [Strike.Kinds.Napalm, Strike.Kinds.Phosphorus, Strike.Kinds.Artillery, Strike.Kinds.Barrage] : [Strike.Kinds.Napalm, Strike.Kinds.Phosphorus]
+		: AllStrikes ? [Strike.Kinds.Artillery, Strike.Kinds.Barrage, Strike.Kinds.Napalm, Strike.Kinds.Phosphorus] : [Strike.Kinds.Artillery, Strike.Kinds.Barrage];
+	internal Strike.Kinds Chosen => !ChangesStrike ? Support : Strikes[StrikeChoice % Strikes.Length];
+
+	// The game's own time between a radio operator's strikes (vietnam_airstrike_cooldown).
+	const float Cooldown = 45;
+	TimeUntil _nextStrike;
+
+	protected override bool HasChoices => ChangesStrike;
+	protected override string OwnChoice => ChangesStrike ? "strike type" : null;
+
+	protected override void Choose()
+	{
+		StrikeChoice = (StrikeChoice + 1) % Strikes.Length;
+		Act( Clip( "ACT_VM_FIREMODE" ), 0.5f );
+		Hint.Show( Scene, $"{Chosen} strike" );
+	}
 
 	protected override void OnUpdate()
 	{
@@ -14,22 +41,30 @@ public sealed class Binoculars : Firearm
 		if ( ViewModel.IsValid() ) ViewModel.Tags.Set( "sniper_scoped", Aim > 0.9f );
 	}
 
-	public override bool CanPrimaryAttack() => Support != Strike.Kinds.None && Aim > 0.9f && base.CanPrimaryAttack();
+	public override bool CanPrimaryAttack() => Chosen != Strike.Kinds.None && Aim > 0.9f && base.CanPrimaryAttack();
 
 	public override void PrimaryAttack()
 	{
 		var spot = Scene.Trace.Ray( AimRay, 30000 ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile" ).Run();
 		SetNextFire( 1 );
-		if ( !spot.Hit || spot.HasTag( "source1_sky" ) || !Strike.Open( Scene, spot.EndPosition ) || !TakePrimaryAmmo( 1 ) )
+		if ( ChangesStrike && _nextStrike > 0 )
+		{
+			Hint.Show( Scene, $"Next strike available in {MathF.Ceiling( _nextStrike.Relative )} seconds" );
+			DryFire();
+			return;
+		}
+		// A side's own binoculars are limited by the wait, and the others by how many calls they carry.
+		if ( !spot.Hit || spot.HasTag( "source1_sky" ) || !Strike.Open( Scene, spot.EndPosition ) || !ChangesStrike && !TakePrimaryAmmo( 1 ) )
 		{
 			DryFire();
 			return;
 		}
-		Call( spot.EndPosition );
+		Call( spot.EndPosition, Chosen );
+		if ( ChangesStrike ) _nextStrike = Cooldown;
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Call( Vector3 target ) => Strike.Call( Support, target, AttackInstigator, MountContent.OfWeapon( this ) );
+	void Call( Vector3 target, Strike.Kinds kind ) => Strike.Call( kind, target, AttackInstigator, MountContent.OfWeapon( this ) );
 }
 
 /// <summary>Shells or bombs falling around a point for some seconds. The game keeps its numbers in code, so these are estimates.</summary>

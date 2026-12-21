@@ -17,6 +17,8 @@ internal partial class BspFile
 	public byte[] LightingData;
 	public bool Hdr;
 	public bool LightstylesWithCsm;
+	/// <summary>Whether the lightmaps' extra plane is read: how much of each sample is the sun's.</summary>
+	internal bool HasLightmapSunAmount => Format.HasBakedSunAmount && LightstylesWithCsm && Hdr;
 	public uint MapFlags;
 	public int[] TexDataStringTable;
 	public byte[] TexDataStringData;
@@ -72,6 +74,8 @@ internal partial class BspFile
 		ReadLeafAmbient( stream, fileStart, lumps );
 		ReadWater( stream, fileStart, lumps );
 		StaticProps = ReadStaticProps( stream, fileStart, lumps[35], format );
+		if ( format?.HasDetailSprites == true )
+			DetailSprites = ReadDetailSprites( stream, fileStart, lumps[35] );
 		ReadCollisionBrushes( stream, fileStart, lumps );
 		ReadPropLighting( stream, fileStart, lumps );
 	}

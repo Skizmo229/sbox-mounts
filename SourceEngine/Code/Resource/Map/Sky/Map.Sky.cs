@@ -26,6 +26,7 @@ partial class MapLoader
 				var component = sky.AddComponent<SkyBox2D>();
 				component.SkyIndirectLighting = false;
 				component.SkyMaterial = owner._skyMaterial;
+				owner.Host.DressSky( sky, component, bsp, owner.ContentRoot );
 				sky.Enabled = true;
 			}
 			catch ( Exception e ) when ( e is FileNotFoundException or InvalidDataException or NotSupportedException or EndOfStreamException )

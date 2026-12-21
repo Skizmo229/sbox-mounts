@@ -1,0 +1,29 @@
+namespace Source1;
+
+partial class MapLoader
+{
+	private sealed class ParticleSystemLoader : EntityLoader
+	{
+		public override void Load( EntityBuilder builder, MapEntity entity ) => builder.BuildParticleSystem( entity );
+	}
+
+	private sealed partial class EntityBuilder
+	{
+		public void BuildParticleSystem( MapEntity entity )
+		{
+			var effect = entity.Get( "effect_name" );
+			if ( string.IsNullOrWhiteSpace( effect ) ) return;
+			var name = entity.Get( "targetname" );
+			var go = new GameObject( World, false, string.IsNullOrEmpty( name ) ? effect : name );
+			go.LocalPosition = entity.Vector( "origin" );
+			go.LocalRotation = Rotation.From( entity.Angles );
+			var system = go.AddComponent<MapParticleSystem>();
+			system.Mount = owner.Host.Ident;
+			system.Effect = effect;
+			system.StartOn = entity.Integer( "start_active" ) != 0;
+			TrackParent( entity, go );
+			RegisterEntityIO( entity, system );
+			go.Enabled = true;
+		}
+	}
+}

@@ -191,7 +191,7 @@ public sealed class VehicleTurret : Component, ICameraModifier
 		// From outside, only what is beyond the vehicle counts.
 		var start = look.Project( MathF.Max( 0, (Turn.WorldPosition - look.Position).Dot( look.Forward ) ) );
 		var far = start + look.Forward * Range;
-		var hit = Scene.Trace.Ray( start, far ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile" ).UseHitboxes().Run();
+		var hit = Scene.Trace.Ray( start, far ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile", "playerclip" ).UseHitboxes().Run();
 		return hit.Hit && !hit.StartedSolid && hit.EndPosition.Distance( Turn.WorldPosition ) > Nearest ? hit.EndPosition : far;
 	}
 
@@ -308,7 +308,7 @@ public sealed class VehicleTurret : Component, ICameraModifier
 		painter.DrawRect( new Rect( middle.x - scale, middle.y - 7 * scale, 2 * scale, 14 * scale ), white );
 
 		var muzzle = Guns[0].Line;
-		var hit = Scene.Trace.Ray( muzzle.Position, muzzle.Position + muzzle.Forward * Range ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile" ).UseHitboxes().Run();
+		var hit = Scene.Trace.Ray( muzzle.Position, muzzle.Position + muzzle.Forward * Range ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile", "playerclip" ).UseHitboxes().Run();
 		var point = Scene.Camera.PointToScreenPixels( hit.EndPosition, out var isBehind );
 		if ( !isBehind )
 		{

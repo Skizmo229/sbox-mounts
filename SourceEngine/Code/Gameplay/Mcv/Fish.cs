@@ -88,7 +88,7 @@ public sealed class Fish : CreatureNpc, Component.INetworkSpawn
 	{
 		if ( !Renderer.IsValid() || Renderer.Model is not { IsError: false } ) return base.CreateRagdoll();
 		var corpse = Animal.Corpse( Renderer, GameObject.Name, Renderer.WorldTransform, Frame );
-		corpse.Tags.Add( MapClipRules.LooseDebris );
+		corpse.Tags.Add( SourceGameMount.LooseDebrisTag );
 		corpse.AddComponent<DeadFish>();
 		var velocity = GetComponent<Rigidbody>( true ) is { MotionEnabled: true } body ? body.Velocity : Animation.MoveVelocity;
 		corpse.Enabled = true;

@@ -24,7 +24,7 @@ public sealed class Supplies : Tool
 
 	GameObject Patient()
 	{
-		var hit = Scene.Trace.Ray( Owner.EyeTransform.ForwardRay, Reach ).IgnoreGameObjectHierarchy( Owner.GameObject ).WithoutTags( "trigger" ).Radius( 8 ).Run();
+		var hit = Scene.Trace.Ray( Owner.EyeTransform.ForwardRay, Reach ).IgnoreGameObjectHierarchy( Owner.GameObject ).WithoutTags( "trigger", "playerclip" ).Radius( 8 ).Run();
 		return hit.GameObject?.GetComponentInParent<PlayerController>()?.GameObject ?? hit.GameObject?.GetComponentInParent<Soldier>()?.GameObject;
 	}
 
@@ -48,7 +48,7 @@ public sealed class Supplies : Tool
 		if ( !alternate && Drops )
 		{
 			var aim = Owner.EyeTransform;
-			var start = Scene.Trace.Sphere( 6, aim.Position, aim.Position + aim.Forward * 26 + aim.Right * 5 + aim.Down * 2 ).IgnoreGameObjectHierarchy( holder ).WithoutTags( "trigger" ).Run();
+			var start = Scene.Trace.Sphere( 6, aim.Position, aim.Position + aim.Forward * 26 + aim.Right * 5 + aim.Down * 2 ).IgnoreGameObjectHierarchy( holder ).WithoutTags( "trigger", "playerclip" ).Run();
 			Throw( holder, start.EndPosition, aim.Forward * (250 + 450 * Math.Min( Owner.Velocity.Length / 268.5f, 1 )) );
 			return true;
 		}

@@ -150,7 +150,7 @@ public sealed class WeaponOptions : Component
 	Vector3 GroundUnder( Vector3 point )
 	{
 		var trace = Scene.Trace.Ray( point + Vector3.Up * 8, point + Vector3.Down * 2048 ).IgnoreGameObjectHierarchy( GameObject )
-			.WithoutTags( "player", "npc", "trigger", "weapon", "projectile", "debris" ).Run();
+			.WithoutTags( "player", "npc", "trigger", "weapon", "projectile", "debris", "playerclip" ).Run();
 		return trace.Hit ? trace.EndPosition : point + Vector3.Down * Lift;
 	}
 

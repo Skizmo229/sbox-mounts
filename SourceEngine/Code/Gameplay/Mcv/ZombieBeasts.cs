@@ -47,7 +47,7 @@ public sealed class ZombieBirth : ZombieBehaviour
 
 		// Out from under its tail.
 		var spot = WorldPosition - WorldRotation.Forward * 90 + Vector3.Up * 24;
-		var ground = Scene.Trace.Ray( spot, spot - Vector3.Up * 96 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player" ).Run();
+		var ground = Scene.Trace.Ray( spot, spot - Vector3.Up * 96 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player", "playerclip" ).Run();
 		if ( !ground.Hit ) return false;
 		var rat = GameObject.GetPrefab( prefab.ResourcePath ).Clone( new CloneConfig { Transform = new Transform( ground.EndPosition, Rotation.FromYaw( WorldRotation.Yaw() + 180 ) ), StartEnabled = true } );
 		if ( !rat.IsValid() ) return false;

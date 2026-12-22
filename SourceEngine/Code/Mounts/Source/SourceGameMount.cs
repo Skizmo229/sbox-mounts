@@ -63,11 +63,6 @@ public abstract partial class SourceGameMount : BaseGameMount
 	/// <summary>Whether its view models' clips have more than one additive layer that holds the hands with IK. The hold then goes to the clip under them, once.</summary>
 	internal virtual bool HasPlainLayers => false;
 	/// <summary>
-	/// This game's shooters hit a character's hitboxes, so that heads count and near misses miss. Otherwise their bullets stop at
-	/// the box it moves in. A character without hitboxes then needs <see cref="EntityPrefab.HitboxAt"/>. See <see cref="BulletRules"/>.
-	/// </summary>
-	internal virtual bool BulletsReachHitboxes => false;
-	/// <summary>
 	/// A load that needs a model still being read on a worker waits without letting the main thread run anything else. The engine's
 	/// own wait does run queued work, and whatever in there asks for the same model, or for the prefab that needs it, gets null.
 	/// </summary>

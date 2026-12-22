@@ -31,7 +31,7 @@ static class Blasts
 	internal static string Particle( Scene scene, string mount, string family, Vector3 position )
 	{
 		var name = $"vietnam_explosion_{family}";
-		var ground = scene.Trace.Ray( position + Vector3.Up * 8, position + Vector3.Down * 48 ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run();
+		var ground = scene.Trace.Ray( position + Vector3.Up * 8, position + Vector3.Down * 48 ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" ).Run();
 		var material = ground.Hit && Sandbox.Mounting.Directory.Get( mount ) is SourceGameMount source ? source.SurfaceGameMaterial( ground.Surface ) : '\0';
 		var surface = $"{name}_{Ground( material )}";
 		return MountedEffects.Exists( surface, mount ) ? surface : MountedEffects.Exists( $"{name}_default", mount ) ? $"{name}_default" : name;
@@ -45,7 +45,7 @@ static class Blasts
 	internal static Rotation Facing( Scene scene, string family, Vector3 position, Vector3? surface = null )
 	{
 		if ( family is "handgrenade" or "mortarshell" or "artillery" or "phosphorus" or "napamstrike_main" ) return Rotation.Identity;
-		var normal = surface ?? scene.Trace.Ray( position + Vector3.Up * 8, position + Vector3.Down * 48 ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run() switch
+		var normal = surface ?? scene.Trace.Ray( position + Vector3.Up * 8, position + Vector3.Down * 48 ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" ).Run() switch
 		{
 			{ Hit: true } ground => ground.Normal,
 			_ => Vector3.Up
@@ -65,7 +65,7 @@ static class Blasts
 		foreach ( var found in scene.FindInPhysics( new Sphere( origin, radius ) ) )
 		{
 			if ( found.GetComponentInParent<Component.IDamageable>() is not Component victim || !reached.Add( victim.GameObject ) ) continue;
-			var sight = scene.Trace.Ray( origin + Vector3.Up * 8, victim.GameObject.GetBounds().Center ).WithoutTags( "trigger", "projectile" ).Run();
+			var sight = scene.Trace.Ray( origin + Vector3.Up * 8, victim.GameObject.GetBounds().Center ).WithoutTags( "trigger", "projectile", "playerclip" ).Run();
 			if ( sight.Hit && sight.GameObject?.GetComponentInParent<Component.IDamageable>() != (Component.IDamageable)victim ) continue;
 			Burning.Ignite( victim.GameObject, attacker, weapon );
 		}

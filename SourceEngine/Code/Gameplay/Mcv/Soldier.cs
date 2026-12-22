@@ -220,7 +220,7 @@ public sealed partial class Soldier : CombatNpc
 	internal bool HasRoomToThrow()
 	{
 		if ( ThrowTarget is not { } spot ) return true;
-		return !Scene.Trace.Sphere( 10, EyePosition, EyePosition + Toss( EyePosition, spot ).Normal * 150 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile", "ragdoll" ).Run().Hit;
+		return !Scene.Trace.Sphere( 10, EyePosition, EyePosition + Toss( EyePosition, spot ).Normal * 150 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile", "ragdoll", "playerclip" ).Run().Hit;
 	}
 
 	/// <summary>Whether nobody friendly is near an enemy, nor in the way.</summary>

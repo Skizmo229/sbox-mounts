@@ -152,13 +152,13 @@ public sealed class VehicleGun : Component
 			// The gunner is somewhere in here too.
 			shell.LaunchIgnoreRoot = GameObject.Root;
 			var end = muzzle.Position + direction * Range;
-			if ( ShellsGlow ) end = Scene.Trace.Ray( muzzle.Position, end ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile" ).Run().EndPosition;
+			if ( ShellsGlow ) end = Scene.Trace.Ray( muzzle.Position, end ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile", "playerclip" ).Run().EndPosition;
 			ShowShot( isOther, end, false, Vector3.Zero, null, null );
 		}
 		else
 		{
 			var hit = Scene.Trace.Ray( muzzle.Position, muzzle.Position + direction * Range )
-				.IgnoreGameObjectHierarchy( GameObject.Root ).WithBulletRules( MountName, "playercontroller" ).UseHitboxes().Run();
+				.IgnoreGameObjectHierarchy( GameObject.Root ).AsBullet().Run();
 			BaseCombatWeapon.ShootBullet( hit, Damage, DamageForce.FromDamage( Damage ), gunner.GameObject, GameObject.Root, BulletTags );
 			ShowShot( isOther, hit.EndPosition, hit.Hit, hit.Normal, hit.GameObject, hit.Surface );
 		}

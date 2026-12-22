@@ -308,7 +308,7 @@ public sealed partial class Melee : MeleeWeapon
 	/// <summary>A line first, then a body's width around it. Hitboxes tell a head from a limb.</summary>
 	SceneTraceResult Sweep( Ray aim, float range )
 	{
-		var trace = Scene.Trace.Ray( aim, range ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "playercontroller" ).WithCollisionRules( "bullet" ).UseHitboxes();
+		var trace = Scene.Trace.Ray( aim, range ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).AsBullet();
 		var line = trace.Run();
 		if ( line.Hit ) return line;
 		var wide = trace.Size( new BBox( new Vector3( -16, -16, -18 ), new Vector3( 16, 16, 18 ) ) ).Run();
@@ -406,9 +406,9 @@ public sealed class ThrownKnife : Component
 			return;
 		}
 		var next = from + speed * Time.Delta;
-		var trace = Scene.Trace.Ray( from, next ).Radius( 2 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile" );
+		var trace = Scene.Trace.Ray( from, next ).Radius( 2 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile", "playerclip" );
 		if ( _thrower.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( _thrower );
-		var hit = trace.FromTo( from, next + speed.Normal * Past ).WithoutTags( "trigger", "projectile", "playercontroller" ).WithCollisionRules( "bullet" ).UseHitboxes().Run();
+		var hit = trace.FromTo( from, next + speed.Normal * Past ).AsBullet().Run();
 		// Touching someone's outer shape is enough for the game, which takes that for the body.
 		if ( !hit.Hit ) hit = trace.Run();
 		if ( !hit.Hit || !Npcs.IsCharacter( hit.GameObject ) ) return;

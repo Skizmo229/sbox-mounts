@@ -39,7 +39,7 @@ public sealed class VehicleTandem : Component
 				var reach = Radius * MathF.Sqrt( 1 - ahead * ahead );
 				var top = WorldTransform.PointToWorld( rest.WithZ( middle.z + Travel ) + Vector3.Forward * (ahead * Radius) );
 				var ground = Scene.Trace.Ray( top, top - WorldRotation.Up * (Travel * 2 + reach) ).IgnoreGameObjectHierarchy( GameObject.Root )
-					.WithoutTags( "player", "npc", "trigger", "projectile" ).Run();
+					.WithoutTags( "player", "npc", "trigger", "projectile", "playerclip" ).Run();
 				if ( ground.Hit && !ground.StartedSolid ) height = MathF.Max( height, Travel + reach - ground.Distance );
 			}
 			height = MathF.Min( height, Travel );

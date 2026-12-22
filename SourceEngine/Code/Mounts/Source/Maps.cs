@@ -50,6 +50,10 @@ public abstract partial class SourceGameMount
 	/// too until the shader has $envmaplightscale, which dims that reflection where the lightmap is dark: without it, the inside of Depot's hangars
 	/// came out far lighter than in MCV.</summary>
 	internal virtual bool HasBumpedEnvMask => false;
+	/// <summary>What NPCs see, and blasts, go through a map's player clips. Traces then only find those people walk on, because the player's controller looks for the floor with one.</summary>
+	internal virtual bool SeesThroughClips => false;
+	/// <summary>The Sandbox's own collision rules let something with this tag touch only the map and bullets.</summary>
+	internal const string LooseDebrisTag = "nocollide_props";
 	/// <summary>Physics props flagged as debris pass through characters and each other.</summary>
 	internal virtual bool HasLooseDebris => false;
 	/// <summary>The material of a whole-sky picture that a map's own entity shows in place of the six-sided sky in its settings.</summary>

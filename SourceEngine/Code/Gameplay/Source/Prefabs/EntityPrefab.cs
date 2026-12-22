@@ -89,7 +89,8 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 
 	public void AddModel( GameObject target, bool bones = false )
 	{
-		Renderer = target.AddComponent<SkinnedModelRenderer>();
+		// MountedModel enables this after assignment. Thumbnail scenes only fill the preview renderer.
+		Renderer = target.AddComponent<SkinnedModelRenderer>( false );
 		Renderer.UseAnimGraph = false;
 		if ( bones )
 		{
@@ -107,7 +108,6 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 	T MakeWeapon<T>( string skin ) where T : Weapon, new()
 	{
 		root.NetworkMode = NetworkMode.Object;
-		root.Tags.Add( MapClipRules.WeaponPickup );
 		var weapon = root.AddComponent<T>();
 		if ( weapon is BulletWeapon )
 		{
@@ -121,7 +121,6 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 		var dropped = new GameObject( root, true, "standalone_wm" );
 		var model = dropped.AddComponent<BaseWeaponModel>();
 		AddModel( dropped, bones: true );
-		Renderer.Enabled = false;
 		if ( skin is not null ) Renderer.MaterialGroup = skin;
 		Model.Collider = collider;
 		model.EjectBrass = model.TracerEffect = null;
@@ -221,19 +220,6 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 		var box = ColliderObject().AddComponent<BoxCollider>();
 		box.Center = center;
 		box.Scale = scale;
-	}
-
-	/// <summary>
-	/// Something for bullets to hit on a character whose model has no hitboxes, in games where they go through the box it
-	/// moves in (<see cref="SourceGameMount.BulletsReachHitboxes"/>).
-	/// </summary>
-	public void HitboxAt( Vector3 center, Vector3 scale )
-	{
-		if ( !mount.BulletsReachHitboxes ) return;
-		var hitbox = root.AddComponent<ManualHitbox>();
-		hitbox.Shape = ManualHitbox.HitboxShape.Box;
-		hitbox.CenterA = center;
-		hitbox.CenterB = scale;
 	}
 
 	public T Effect<T>( float lifetime ) where T : Component, new()

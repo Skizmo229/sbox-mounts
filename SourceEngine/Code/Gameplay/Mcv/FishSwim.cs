@@ -141,7 +141,7 @@ public sealed class FishSwim : MovementLayer, INpcPart
 
 	/// <summary>People are nothing to bump into: they pass through it, as they do in the game.</summary>
 	SceneTraceResult Feel( Vector3 from, Vector3 to ) => Scene.Trace.Sphere( Girth, from, to ).IgnoreGameObjectHierarchy( GameObject )
-		.WithoutTags( "trigger", "water", "player", "npc", "ragdoll", MapClipRules.LooseDebris ).Run();
+		.WithoutTags( "trigger", "water", "player", "npc", "ragdoll", SourceGameMount.LooseDebrisTag, "playerclip" ).Run();
 
 	void Look( Fish fish, float depth )
 	{

@@ -229,7 +229,7 @@ public sealed class VehicleBike : Component
 		var cadence = speed * InchesPerMeter / (WheelRadius * MathF.Tau) * 60 * CrankRatio;
 		if ( cadence >= MostCadence ) return false;
 		var hub = WorldTransform.PointToWorld( new Vector3( -Wheelbase / 2, 0, WheelRadius ) );
-		if ( !Scene.Trace.Ray( hub, hub - WorldRotation.Up * (WheelRadius + 5) ).IgnoreGameObjectHierarchy( GameObject ).Run().Hit ) return false;
+		if ( !Scene.Trace.Ray( hub, hub - WorldRotation.Up * (WheelRadius + 5) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playerclip" ).Run().Hit ) return false;
 		var force = MathF.Min( HardestPedalling, PedalPower / MathF.Max( speed, 0.1f ) ) * cadence.Remap( EasyCadence, MostCadence, 1, 0 );
 		body.ApplyForce( WorldRotation.Forward * (force * InchesPerMeter) );
 		return true;

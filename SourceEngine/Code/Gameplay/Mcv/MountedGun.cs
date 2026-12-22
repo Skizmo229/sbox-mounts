@@ -342,7 +342,7 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 		var muzzle = Renderer.GetAttachment( "muzzle" )?.Position ?? WorldTransform.PointToWorld( Vector3.Up * 30 ) + aim.Forward * 30;
 		var eye = CalculateEyeTransform( player ).Position;
 		var sight = Scene.Trace.Ray( eye, eye + aim.Forward * Range )
-			.IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( player.GameObject ).WithBulletRules( MountName, "playercontroller" ).UseHitboxes().Run();
+			.IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( player.GameObject ).AsBullet().Run();
 		// From the muzzle to what's under the sight.
 		var toward = sight.EndPosition - muzzle;
 		var direction = toward.Length > 64 && Vector3.Dot( toward.Normal, aim.Forward ) > 0.9f ? toward.Normal : aim.Forward;
@@ -364,7 +364,7 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 			return;
 		}
 		var hit = Scene.Trace.Ray( muzzle, muzzle + direction * Range )
-			.IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( player.GameObject ).WithBulletRules( MountName, "playercontroller" ).UseHitboxes().Run();
+			.IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( player.GameObject ).AsBullet().Run();
 		BaseCombatWeapon.ShootBullet( hit, Damage, DamageForce.FromDamage( Damage ), player.GameObject, GameObject, BulletTags );
 		ShowShot( hit.EndPosition, hit.Hit, hit.Normal, hit.GameObject, hit.Surface );
 	}

@@ -345,7 +345,7 @@ public abstract class ZombieBehaviour : CreatureBehaviour
 
 	protected bool CanSee( GameObject target )
 	{
-		var hit = Scene.Trace.Ray( Npc.EyePosition, Npcs.CapturePoint( target ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "projectile" ).Run();
+		var hit = Scene.Trace.Ray( Npc.EyePosition, Npcs.CapturePoint( target ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "projectile", "playerclip" ).Run();
 		return !hit.Hit || hit.GameObject?.Root == target.Root;
 	}
 

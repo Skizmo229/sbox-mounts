@@ -94,8 +94,7 @@ public static class MilitaryConflictVietnamAnimals
 				p.Root.AddComponent<FishSwim>();
 				p.BoxAt( fish.Frame.Center, fish.Frame.Size );
 				// People and other animals go through it, as in the game.
-				p.Root.Tags.Add( MapClipRules.LooseDebris );
-				p.Root.AddComponent<MapClipRules>();
+				p.Root.Tags.Add( SourceGameMount.LooseDebrisTag );
 				// On land it tumbles about freely.
 				p.Root.GetComponent<Rigidbody>( true ).Locking = default;
 				p.Root.GetComponent<SensesLayer>( true ).SightRange = 256;

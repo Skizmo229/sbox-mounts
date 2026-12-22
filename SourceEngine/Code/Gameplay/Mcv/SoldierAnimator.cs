@@ -83,7 +83,7 @@ public sealed class SoldierAnimator : NpcAnimator
 
 		if ( _swing is not null && npc is Soldier soldier && npc.Renderer.Model.AnimationClips().TryGetValue( _swing, out var swing ) )
 		{
-			if ( soldier.Swung < swing.Duration ) player.SampleOverlay( _swing, soldier.Swung / swing.Duration );
+			if ( soldier.Swung < swing.Duration ) player.SampleOverlay( WeaponActionLayer, _swing, soldier.Swung / swing.Duration );
 			else player.StopOverlay( WeaponActionLayer );
 		}
 

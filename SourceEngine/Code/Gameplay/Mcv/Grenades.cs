@@ -164,7 +164,7 @@ public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 	SceneTraceResult? Within( Vector3 eye, Vector3 forward )
 	{
 		if ( !Owner.IsValid() ) return null;
-		var hit = Scene.Trace.Ray( eye, eye + forward * Reach ).IgnoreGameObjectHierarchy( Owner.GameObject.Root ).WithoutTags( "projectile", "trigger" ).Run();
+		var hit = Scene.Trace.Ray( eye, eye + forward * Reach ).IgnoreGameObjectHierarchy( Owner.GameObject.Root ).WithoutTags( "projectile", "trigger", "playerclip" ).Run();
 		return hit.Hit && !hit.StartedSolid && !hit.HasTag( "source1_sky" ) && !Npcs.IsCharacter( hit.GameObject ) ? hit : null;
 	}
 

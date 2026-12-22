@@ -77,7 +77,7 @@ public sealed class VehicleTracks : Component
 	const float Falling = 0.5625f;
 	/// <summary>How far it can be from where it was parked before that is its new place, in inches, and how fast it goes back there.</summary>
 	const float ParkedRange = 1, ParkedSpeed = 3;
-	static readonly string[] NoGround = ["player", "npc", "trigger", "projectile"];
+	static readonly string[] NoGround = ["player", "npc", "trigger", "projectile", "playerclip"];
 
 	internal static string Side( int side ) => side > 0 ? "l" : "r";
 	internal static string RoadWheelBone( int side, int wheel ) => $"road_wheel_{Side( side )}{wheel + 1}";

@@ -68,7 +68,7 @@ public sealed class Binoculars : Firearm
 	/// <summary>Why no strike can be called on what they look at now, in the game's own words, or null if one can.</summary>
 	string Refusal( out Vector3 target )
 	{
-		var spot = Scene.Trace.Ray( AimRay, 30000 ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile" ).Run();
+		var spot = Scene.Trace.Ray( AimRay, 30000 ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile", "playerclip" ).Run();
 		target = spot.EndPosition;
 		if ( ChangesStrike && _nextStrike > 0 ) return $"Next strike available in {MathF.Ceiling( _nextStrike.Relative )} seconds.";
 		// The game takes anything but sky, roofs and walls too: the shells then fall on the roof over the mark.
@@ -229,7 +229,7 @@ public sealed class Strike : Component
 	const float FirstRound = 6, CallHeard = 1;
 
 	static SceneTrace Sky( Scene scene, Vector3 from, float height ) =>
-		scene.Trace.Ray( from, from + Vector3.Up * height ).WithoutTags( "trigger", "projectile", "player", "npc" );
+		scene.Trace.Ray( from, from + Vector3.Up * height ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" );
 
 	/// <summary>Up to <paramref name="height"/> over a point, or just under the sky, through any roofs and floors between.</summary>
 	static Vector3 OpenSky( Scene scene, Vector3 from, float height )
@@ -310,7 +310,7 @@ public sealed class Strike : Component
 		round.IgniteRadius = plan.Burns ? plan.Radius : 0;
 		round.Tremor = (_kind switch { Kinds.Napalm => 4, Kinds.Phosphorus => 3, Kinds.Barrage => 1.7f, _ => 2 }, 32, 0.7f);
 		if ( _kind is not (Kinds.Napalm or Kinds.Phosphorus) ) return;
-		var ground = Scene.Trace.Ray( start, above + Vector3.Down * 2000 ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run();
+		var ground = Scene.Trace.Ray( start, above + Vector3.Down * 2000 ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" ).Run();
 		if ( !ground.Hit ) return;
 		if ( _kind == Kinds.Napalm ) GroundFire.Ignite<NapalmFire>( ground.EndPosition + Vector3.Up, _attacker, _mount );
 		// The pieces go when the shell lands: it falls the rest of the way at its own speed.

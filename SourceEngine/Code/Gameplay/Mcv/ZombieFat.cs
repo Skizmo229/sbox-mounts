@@ -316,7 +316,7 @@ public sealed class ZombieLeak : ZombieBehaviour
 		if ( !target.IsValid() || Npc.IsAirborne || WorldPosition.Distance( _last ) < Spacing ) return false;
 		_last = WorldPosition;
 		var above = WorldPosition - WorldRotation.Forward * 20 + Vector3.Up * 40;
-		var ground = Scene.Trace.Ray( above, above + Vector3.Down * 120 ).WithoutTags( "trigger", "player", "npc", "projectile", "debris" ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		var ground = Scene.Trace.Ray( above, above + Vector3.Down * 120 ).WithoutTags( "trigger", "player", "npc", "projectile", "debris", "playerclip" ).IgnoreGameObjectHierarchy( GameObject ).Run();
 		if ( ground.Hit && ground.Normal.z > 0.7f ) ZombieSlime.Drop( GameObject, Mount, ground.HitPosition, ground.Normal, Damage, Lifetime );
 		return false;
 	}

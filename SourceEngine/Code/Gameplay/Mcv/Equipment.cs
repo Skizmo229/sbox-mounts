@@ -127,7 +127,7 @@ public sealed class MineLayer : Tool
 	SceneTraceResult Spot()
 	{
 		var aim = Owner.EyeTransform.ForwardRay;
-		var ground = Scene.Trace.Ray( aim, 128 ).IgnoreGameObjectHierarchy( Owner.GameObject ).WithoutTags( "trigger", "projectile" ).Run();
+		var ground = Scene.Trace.Ray( aim, 128 ).IgnoreGameObjectHierarchy( Owner.GameObject ).WithoutTags( "trigger", "projectile", "playerclip" ).Run();
 		return ground.Hit && ground.Normal.z >= Level && !Npcs.IsCharacter( ground.GameObject ) ? ground : default;
 	}
 
@@ -239,7 +239,7 @@ public sealed class Mine : Projectile, Component.IDamageable, Component.IPressab
 
 	Vector3 Knot => (Renderer.IsValid() ? Renderer.GetAttachment( "wire_end" )?.Position : null) ?? WorldPosition + Vector3.Up * 8;
 
-	SceneTrace Between( Vector3 from, Vector3 to ) => Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Stake.GameObject ).WithoutTags( "trigger", "projectile" );
+	SceneTrace Between( Vector3 from, Vector3 to ) => Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Stake.GameObject ).WithoutTags( "trigger", "projectile", "playerclip" );
 
 	/// <summary>Ties the wire to a stake. False when the world is in its way.</summary>
 	internal bool Wire( MineStake stake )
@@ -249,7 +249,7 @@ public sealed class Mine : Projectile, Component.IDamageable, Component.IPressab
 		_owner = PlayerOf( Attacker );
 		WireThickness = WireWidth.Clamp( Thinnest, Thickest );
 		WireTint = Color.Parse( WireColor ?? "" ) ?? Plain;
-		return !Between( Knot, stake.Knot ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run().Hit;
+		return !Between( Knot, stake.Knot ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" ).Run().Hit;
 	}
 
 	protected override void OnStart()

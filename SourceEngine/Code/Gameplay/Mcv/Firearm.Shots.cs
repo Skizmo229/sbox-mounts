@@ -20,20 +20,6 @@ public partial class Firearm
 		return hits;
 	}
 
-	(GameObject Attacker, string[] Tags) _unseen;
-
-	/// <summary>
-	/// Bullets go through a character's movement box to the hitboxes in it. A trace holds only eight tags to leave out, and the
-	/// collision rules fill them all, so what to leave out has to come first or it's dropped.
-	/// </summary>
-	protected override SceneTrace BulletTrace( Ray ray, float distance, float radius )
-	{
-		var attacker = Attacker;
-		if ( _unseen.Tags is null || _unseen.Attacker != attacker ) _unseen = (attacker, ["playercontroller", OwnedProjectileTag( attacker )]);
-		return Scene.Trace.Ray( ray, distance ).IgnoreGameObjectHierarchy( AimIgnoreRoot )
-			.WithoutTags( _unseen.Tags ).WithCollisionRules( "bullet" ).Radius( radius ).UseHitboxes();
-	}
-
 	/// <summary>
 	/// One bullet, through up to four things, or off one of them. Returns the first it hit; the marks it leaves after that go in <paramref name="beyond"/>.
 	/// </summary>

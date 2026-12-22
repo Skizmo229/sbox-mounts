@@ -89,7 +89,7 @@ partial class Soldier
 	}
 
 	internal bool Sees( GameObject person ) => person == GameObject || !Scene.Trace.Ray( EyePosition, Body( person ).Center ).IgnoreGameObjectHierarchy( GameObject )
-		.IgnoreGameObjectHierarchy( person ).WithoutTags( "trigger", "player", "npc", "ragdoll", "projectile" ).Run().Hit;
+		.IgnoreGameObjectHierarchy( person ).WithoutTags( "trigger", "player", "npc", "ragdoll", "projectile", "playerclip" ).Run().Hit;
 
 	internal bool StillCares => Patient.IsValid() && Health > 0 && !Senses.FindBestTarget().IsValid() && Npcs.HealthOf( Patient ) is { Health: > 0 };
 

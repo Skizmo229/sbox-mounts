@@ -191,7 +191,7 @@ public partial class Firearm
 		_bashLands = null;
 		var stab = BayonetFixed;
 		var aim = Owner.EyeTransform.ForwardRay;
-		var trace = Scene.Trace.Ray( aim, stab ? StabReach : BashReach ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile" );
+		var trace = Scene.Trace.Ray( aim, stab ? StabReach : BashReach ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile", "playerclip" );
 		var hit = trace.Run();
 		if ( !hit.Hit ) hit = trace.Radius( stab ? 4 : 2 ).Run();
 		if ( !stab && !Owner.ThirdPerson )
@@ -251,7 +251,7 @@ public partial class Firearm
 		if ( !Owner.IsOnGround ) return false;
 		var eye = Owner.EyeTransform.Position;
 		var ahead = eye + Rotation.FromYaw( Owner.EyeAngles.yaw ).Forward * 30;
-		SceneTrace Solid( Vector3 from, Vector3 to ) => Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile", "player", "npc" );
+		SceneTrace Solid( Vector3 from, Vector3 to ) => Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" );
 		if ( Solid( eye, ahead ).Run().Hit ) return false;
 		var drop = Owner.IsDucking ? eye.z - Owner.WorldPosition.z + 8 : 24;
 		var rest = Solid( ahead, ahead + Vector3.Down * drop ).Run();

@@ -1,12 +1,13 @@
 using System;
 using System.Runtime.InteropServices;
+using Sandbox.Volumes;
 using static Source1.BspGeometry;
 
 namespace Source1;
 
 partial class MapLoader
 {
-	float BuildWorldPhysics( BspFile bsp, GameObject world, bool skybox = false, int modelIndex = 0, bool staticCollider = true )
+	float BuildWorldPhysics( BspFile bsp, GameObject world, bool skybox = false, int modelIndex = 0, bool staticCollider = true, GameObject clipParent = null )
 	{
 		var fluids = new List<BspPhysicsFluid>();
 		var (hulls, meshes, virtualTerrain, mass) = bsp.ParsePhysicsGeometry( modelIndex, skybox ? null : fluids );
@@ -37,15 +38,47 @@ partial class MapLoader
 		BuildWaterPhysics( fluids, world, $"{modelIndex}" );
 		return BuildCollision( world, hulls, meshes, displacements ? face => !bsp.IsSkyboxFace( face ) : null, "" ) ? mass : 0;
 
+		// Whether people walk on it: one of its faces leans no more than they can climb, or is level and low enough to jump onto.
+		static bool IsFloor( List<Vector3> corners )
+		{
+			var low = corners.Max( corner => corner.z ) - corners.Min( corner => corner.z ) <= 56;
+			for ( var a = 0; a < corners.Count; a++ )
+				for ( var b = a + 1; b < corners.Count; b++ )
+					for ( var c = b + 1; c < corners.Count; c++ )
+					{
+						var normal = Vector3.Cross( corners[b] - corners[a], corners[c] - corners[a] ).Normal;
+						if ( normal.z < 0 ) normal = -normal;
+						if ( normal.z < 0.7f || normal.z > 0.999f && !low ) continue;
+						var height = Vector3.Dot( normal, corners[a] ) + 0.1f;
+						if ( corners.All( corner => Vector3.Dot( normal, corner ) <= height ) ) return true;
+					}
+			return false;
+		}
+
 		bool BuildCollision( GameObject parent, List<BspPhysicsHull> hulls, List<BspPhysicsMesh> meshes, Func<int, bool> displacementFaces, string prefix )
 		{
 			var bodies = new Dictionary<(Surface Surface, BspCollisionKind Kind), PhysicsBodyBuilder>();
 			var surfaces = new List<Surface>();
 			var surfaceIndices = new Dictionary<Surface, byte>();
 			foreach ( var hull in hulls )
-				GetBody( hull.SurfaceName, hull.Kind ).AddHull( CollectionsMarshal.AsSpan( hull.Vertices ) );
+			{
+				// Only a thrown grenade would stop at these, and those here fly by traces of their own.
+				if ( hull.Kind == BspCollisionKind.GrenadeClip ) continue;
+				if ( hull.Kind == BspCollisionKind.NpcClip )
+				{
+					// NPC-only brushes block navigation without making an invisible wall for players.
+					var area = parent.AddComponent<NavMeshArea>( false );
+					area.IsBlocker = true;
+					area.SceneVolume = new SceneVolume { Type = SceneVolume.VolumeTypes.Box, Box = BBox.FromPoints( hull.Vertices ) };
+					area.Enabled = true;
+					continue;
+				}
+				var unseen = hull.Kind == BspCollisionKind.PlayerClip && Host.SeesThroughClips && !IsFloor( hull.Vertices );
+				GetBody( hull.SurfaceName, unseen ? BspCollisionKind.UnseenClip : hull.Kind ).AddHull( CollectionsMarshal.AsSpan( hull.Vertices ) );
+			}
 			foreach ( var mesh in meshes )
 			{
+				if ( mesh.Kind is BspCollisionKind.NpcClip or BspCollisionKind.GrenadeClip ) continue;
 				var materials = mesh.SurfaceNames.Select( name => GetMaterial( Host.GetSurface( name, FullPath ) ) ).ToArray();
 				GetBody( mesh.SurfaceName, mesh.Kind ).AddMesh( CollectionsMarshal.AsSpan( mesh.Vertices ), CollectionsMarshal.AsSpan( mesh.Indices ), materials );
 			}
@@ -58,33 +91,25 @@ partial class MapLoader
 				var kind = group.Key;
 				var parts = group.Select( entry => entry.Value ).ToList();
 				var target = parent;
-				string clip = kind switch
-				{
-					BspCollisionKind.PlayerClip => MapClipRules.PlayerClip,
-					BspCollisionKind.NpcClip => MapClipRules.NpcClip,
-					BspCollisionKind.ActorClip => MapClipRules.ActorClip,
-					BspCollisionKind.GrenadeClip => MapClipRules.GrenadeClip,
-					_ => null
-				};
 				if ( kind != BspCollisionKind.Solid )
 				{
-					target = new GameObject( false, clip ?? (kind == BspCollisionKind.Sky ? "sky collision" : "window collision") )
+					bool playerClip = kind is BspCollisionKind.PlayerClip or BspCollisionKind.UnseenClip;
+					target = new GameObject( false, playerClip ? "playerclip" : kind == BspCollisionKind.Sky ? "sky collision" : "window collision" )
 					{
-						Parent = parent,
+						Parent = playerClip && parent == world && clipParent is not null ? clipParent : parent,
 						IsStatic = staticCollider
 					};
-					if ( clip is not null ) target.Tags.Add( clip );
-					else target.Tags.Add( "world" );
+					target.Tags.Add( playerClip ? "playerclip" : "world" );
 					if ( kind == BspCollisionKind.Window ) target.Tags.Add( "source1_window" );
 					else target.Tags.Add( "passaudio" );
 					if ( kind == BspCollisionKind.Sky ) target.Tags.Add( "source1_sky" );
 				}
 
-				var suffix = kind switch { BspCollisionKind.Sky => "_sky", BspCollisionKind.Window => "_window", _ => clip is null ? "" : $"_{clip}" };
+				var suffix = kind == BspCollisionKind.Solid ? "" : $"_{kind.ToString().ToLowerInvariant()}";
 				var physics = PhysicsGroupDescription.Create( $"source1/{Host.Ident}/{FullPath}/{prefix}model_{modelIndex}{suffix}.vphys", parts, surfaces );
 				_worldPhysics.Add( physics );
 				var collider = target.AddComponent<PhysicsCollider>( false );
-				if ( clip is not null ) collider.ColliderFlags |= ColliderFlags.IgnoreTraces;
+				if ( kind == BspCollisionKind.UnseenClip ) collider.ColliderFlags |= ColliderFlags.IgnoreTraces;
 				collider.Static = staticCollider;
 				collider.Physics = physics;
 				collider.Enabled = true;

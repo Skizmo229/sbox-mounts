@@ -8,7 +8,7 @@ public sealed partial class MilitaryConflictVietnam
 {
 	internal override bool HasLooseDebris => true;
 	internal override bool HasFadedContent => true;
-	internal override bool BulletsReachHitboxes => true;
+	internal override bool SeesThroughClips => true;
 	// A squad's blades need the pose of a soldier who may be among them, and still be loading.
 	internal override bool LoadsModelsUndisturbed => true;
 	internal override bool NpcsFallWhenSpawned => true;

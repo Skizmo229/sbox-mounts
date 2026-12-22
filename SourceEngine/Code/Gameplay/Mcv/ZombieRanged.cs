@@ -247,8 +247,7 @@ public sealed class ZombieGun : ZombieBehaviour
 		var start = WorldPosition.WithZ( muzzle.Position.z );
 		var aim = Rotation.LookAt( _aim - start );
 		var spread = BulletWeapon.SampleSpreadDisk() * MathF.Tan( (Spread * 0.5f).DegreeToRadian() );
-		var trace = Scene.Trace.Ray( new Ray( start, (aim.Forward + aim.Right * spread.x + aim.Up * spread.y).Normal ), 8192 ).IgnoreGameObjectHierarchy( GameObject )
-			.WithoutTags( "playercontroller" ).WithCollisionRules( "bullet" ).UseHitboxes().Run();
+		var trace = Scene.Trace.Ray( new Ray( start, (aim.Forward + aim.Right * spread.x + aim.Up * spread.y).Normal ), 8192 ).IgnoreGameObjectHierarchy( GameObject ).AsBullet().Run();
 		BaseCombatWeapon.ShootBullet( trace, Damage, DamageForce.FromDamage( Damage ), GameObject, GameObject, ["bullet"] );
 		if ( _shots.Length > 0 ) PlayGesture( Game.Random.FromArray( _shots ) );
 		Present( new( trace.EndPosition, trace.Hit, trace.Normal, trace.GameObject, trace.Surface, muzzle.Position ) );

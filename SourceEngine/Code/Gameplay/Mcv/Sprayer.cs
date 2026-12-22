@@ -52,7 +52,7 @@ public sealed class Sprayer : Firearm
 	{
 		var aim = Rotation.LookAt( forward );
 		var spread = MathF.Tan( FlameSpread.DegreeToRadian() );
-		var trace = Scene.Trace.Ray( eye, eye ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile" );
+		var trace = Scene.Trace.Ray( eye, eye ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile", "playerclip" );
 		var reached = new Dictionary<Component, Vector3>();
 		for ( var i = 0; i < Streams; i++ )
 		{

@@ -69,7 +69,7 @@ public sealed partial class Melee
 	{
 		if ( Script is not { } script ) return;
 		var aim = AimRay;
-		var trace = Scene.Trace.Ray( aim, PunchReach ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "playercontroller" ).WithCollisionRules( "bullet" ).UseHitboxes();
+		var trace = Scene.Trace.Ray( aim, PunchReach ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).AsBullet();
 		var hit = trace.Run();
 		if ( !hit.Hit ) hit = trace.Size( BBox.FromPositionAndSize( Vector3.Zero, PunchWidth * 2 ) ).Run();
 		var rest = PrimaryDelay + (hit.Hit ? HitRest : 0);

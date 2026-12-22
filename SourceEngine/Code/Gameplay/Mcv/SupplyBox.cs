@@ -164,7 +164,7 @@ public sealed class SupplyBox : Component, Component.IPressable
 		var body = CombatNpc.Body( person );
 		var center = GameObject.GetBounds().Center;
 		return body.ClosestPoint( center ).Distance( center ) <= Range && !Scene.Trace.Ray( center, body.Center ).IgnoreGameObjectHierarchy( GameObject )
-			.IgnoreGameObjectHierarchy( person ).WithoutTags( "trigger", "player", "npc", "ragdoll", Tag ).Run().Hit;
+			.IgnoreGameObjectHierarchy( person ).WithoutTags( "trigger", "player", "npc", "ragdoll", Tag, "playerclip" ).Run().Hit;
 	}
 
 	/// <summary>Whether the box has anything for someone.</summary>

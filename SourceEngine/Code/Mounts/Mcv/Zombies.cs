@@ -4,10 +4,11 @@ using System.Text.RegularExpressions;
 using Sandbox.Npcs.Layers;
 using Source1.Mcv;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>The zombies of the game's zombie mode, with the numbers that its cfg/zombie_skill.cfg gives them.</summary>
-static class MilitaryConflictVietnamZombies
+[Library]
+public static class MilitaryConflictVietnamZombies
 {
 	const string Folder = "models/zombies/";
 
@@ -89,6 +90,8 @@ static class MilitaryConflictVietnamZombies
 		{
 			zombie.Bodies = [.. new[] { "01a", "01b", "02a", "02b", "03a", "03b" }.Select( body => $"{Folder}vc_zombie{body}.mdl" )];
 			zombie.Hats = [.. Hats];
+			// The game paints them all in the same white cloth. Ours come in colours of their own.
+			zombie.RandomClothes = true;
 		} );
 
 		yield return Kind( "armor", "Zombie Armor", "Takes twice as much, and may drop supplies", "armor", "us_zombie01", "Horde", (160, 215, 120, 8, 42, 64), ( p, zombie, settings ) =>
@@ -232,6 +235,7 @@ static class MilitaryConflictVietnamZombies
 
 		yield return Kind( "rat", "Zombie Rat", "Small and quick; it bursts after a while", "rat", $"{Critters}zombie_rat", "Rat", (8, 255, 110, 2, 108, 108), ( p, zombie, settings ) =>
 		{
+			zombie.PassesWires = true;
 			zombie.EyeHeight = 8;
 			zombie.MeleeHitSound = "Vietnam_Zombie_Rat.Bite";
 			zombie.MeleeHullHalfSize = new( 8, 8, 8 );

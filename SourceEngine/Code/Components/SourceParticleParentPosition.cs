@@ -8,6 +8,8 @@ public sealed class SourceParticleParentPosition : SourceParticleInitializer
 	[Property] public bool RandomParent { get; set; }
 	[Property] public int Increment { get; set; } = 1;
 	[Property] public float VelocityScale { get; set; }
+	/// <summary>Ends a particle that has no parent to start at. The engine works out DeathTime again each step, so setting it doesn't last.</summary>
+	[Property] public SourceParticleLifetimes Lifetimes { get; set; }
 	int _next;
 
 	internal override void Initialize( Particle particle )
@@ -22,7 +24,8 @@ public sealed class SourceParticleParentPosition : SourceParticleInitializer
 		var parents = Source.Particles;
 		if ( parents.Count == 0 )
 		{
-			particle.DeathTime = particle.BornTime;
+			if ( Lifetimes.IsValid() ) Lifetimes.Cull( particle );
+			else particle.DeathTime = particle.BornTime;
 			return;
 		}
 

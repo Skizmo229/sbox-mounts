@@ -58,7 +58,7 @@ static class Blasts
 	}
 
 	/// <summary>Sets the characters and props around a burst alight that it can see.</summary>
-	internal static void Ignite( Scene scene, Vector3 origin, float radius, GameObject attacker, GameObject weapon, float damage )
+	internal static void Ignite( Scene scene, Vector3 origin, float radius, GameObject attacker, GameObject weapon )
 	{
 		if ( radius <= 0 ) return;
 		var reached = new HashSet<GameObject>();
@@ -67,23 +67,25 @@ static class Blasts
 			if ( found.GetComponentInParent<Component.IDamageable>() is not Component victim || !reached.Add( victim.GameObject ) ) continue;
 			var sight = scene.Trace.Ray( origin + Vector3.Up * 8, victim.GameObject.GetBounds().Center ).WithoutTags( "trigger", "projectile" ).Run();
 			if ( sight.Hit && sight.GameObject?.GetComponentInParent<Component.IDamageable>() != (Component.IDamageable)victim ) continue;
-			Burning.Ignite( victim.GameObject, attacker, weapon, damage );
+			Burning.Ignite( victim.GameObject, attacker, weapon );
 		}
 	}
 }
 
-/// <summary>A character or prop set alight by phosphorus, a flare or a flamethrower.</summary>
+/// <summary>
+/// A character or prop set alight. It hurts them the same whatever lit it, for as long as that lights them for,
+/// and lighting someone who is already burning changes nothing.
+/// </summary>
 [Hide]
 public sealed class Burning : Component
 {
-	const float Duration = 5;
-	const float Interval = 0.5f;
+	const float Duration = 4;
+	const float Damage = 3, Interval = 0.2f;
 	[Sync( SyncFlags.FromHost )] TimeUntil Expires { get; set; }
 	TimeUntil _next;
-	float _damage;
 	GameObject _attacker, _weapon, _flames;
 
-	internal static void Ignite( GameObject target, GameObject attacker, GameObject weapon, float damage )
+	internal static void Ignite( GameObject target, GameObject attacker, GameObject weapon, float duration = Duration )
 	{
 		if ( !Networking.IsHost || !target.IsValid() ) return;
 		if ( target.GetComponent<Prop>() is { } prop )
@@ -98,9 +100,9 @@ public sealed class Burning : Component
 			burn = target.AddComponent<Burning>();
 			target.Network.Refresh( burn );
 		}
-		if ( burn.Expires <= 0 ) burn._next = Interval;
-		burn.Expires = Duration;
-		burn._damage = damage;
+		if ( burn.Expires > 0 ) return;
+		burn._next = Interval;
+		burn.Expires = duration;
 		burn._attacker = attacker;
 		burn._weapon = weapon;
 	}
@@ -113,8 +115,9 @@ public sealed class Burning : Component
 			Expires = 0;
 			return;
 		}
-		_next = Interval;
-		var hit = new DamageInfo( _damage * Interval, _attacker.IsValid() ? _attacker : null, _weapon.IsValid() ? _weapon : null ) { Position = WorldPosition };
+		// Counted from when it was due, so that the frame rate doesn't change what it does.
+		_next = _next + Interval;
+		var hit = new DamageInfo( Damage, _attacker.IsValid() ? _attacker : null, _weapon.IsValid() ? _weapon : null ) { Position = WorldPosition };
 		hit.Tags.Add( "burn" );
 		health.OnDamage( hit );
 	}
@@ -143,24 +146,33 @@ public sealed class Burning : Component
 
 /// <summary>
 /// One of the burning pieces a phosphorus strike throws: twenty of them leave the blast 14 units out of the ground, each on its own way
-/// out of it at 525 units a second sideways and 770 up, burn for 5 s with the game's tendril trail and set alight what they land by.
+/// out of it at 525 units a second sideways and 770 up, bounce about for 5 s with the
+/// game's tendril trail, and burn who they touch.
 /// </summary>
 [Hide]
 public sealed class PhosphorusBit : Projectile
 {
 	const int Count = 20;
+	// The blast's own white cloud hides people for a while, over two thirds of its radius.
+	const float ScreenLasts = 8, ScreenShare = 2 / 3f;
 	const float Out = 14, Across = 525, Up = 770, Burns = 5;
-	// What a piece does to who it lands by is a guess: the game's own (phosphorus_particle) is not decoded yet.
-	const float Reach = 48, Damage = 6;
+	// It hurts nobody and loses no speed for the first half second. After that a touch does 2 damage every 0.1 s and sets alight for 4 s.
+	const float Harmless = 0.5f, Touch = 2, TouchWait = 0.1f, Alight = 4;
+	// The corner of its box, 6 units either way.
+	const float Reach = 10;
+	const float Bounce = 0.4f, RestSpeed = 16;
+	bool _resting;
+	TimeUntil _nextTouch;
 
-	protected override float Gravity => Rounds.Gravity;
+	protected override float Gravity => 500;
 	protected override float Lifetime => Burns;
 	protected override bool DrawModel => false;
 	protected override float TraceRadius => 1;
 
 	/// <summary>Throws a phosphorus strike's pieces out of a surface.</summary>
-	internal static void Throw( GameObject attacker, string mount, Vector3 position, Vector3 normal )
+	internal static void Throw( GameObject attacker, string mount, Vector3 position, Vector3 normal, float radius )
 	{
+		SmokeScreen.Leave( position, radius * ScreenShare, ScreenLasts );
 		var from = position + normal * Out;
 		for ( var i = 0; i < Count; i++ )
 		{
@@ -178,17 +190,39 @@ public sealed class PhosphorusBit : Projectile
 			GameObject.Destroy();
 			return;
 		}
-		WorldPosition = tr.EndPosition + tr.Normal * 2;
-		Land();
+		var early = Age < Harmless;
+		Reflect( tr, early ? 1 : Bounce );
+		if ( early ) return;
+		if ( Velocity.Length < RestSpeed )
+		{
+			_resting = true;
+			Velocity = Vector3.Zero;
+		}
+		else Landed( WorldPosition, MountName );
 	}
 
-	protected override void Expire() => Land();
-
-	void Land()
+	protected override bool Simulate()
 	{
-		Blasts.Ignite( Scene, WorldPosition, Reach, Attacker, null, Damage );
-		Landed( WorldPosition, MountName );
-		GameObject.Destroy();
+		if ( Age >= Harmless && _nextTouch <= 0 ) Burn();
+		if ( !_resting ) return true;
+		if ( Age > Burns ) GameObject.Destroy();
+		return false;
+	}
+
+	void Burn()
+	{
+		_nextTouch = TouchWait;
+		var touched = new HashSet<GameObject>();
+		foreach ( var found in Scene.FindInPhysics( new Sphere( WorldPosition, Reach ) ) )
+		{
+			if ( found.GetComponentInParent<IDamageable>() is not Component victim || !touched.Add( victim.GameObject ) ) continue;
+			var attacker = Attacker.IsValid() ? Attacker : null;
+			Burning.Ignite( victim.GameObject, attacker, null, Alight );
+			if ( !Npcs.IsCharacter( victim.GameObject ) ) continue;
+			var hit = new DamageInfo( Touch, attacker, null ) { Position = WorldPosition };
+			hit.Tags.Add( "burn" );
+			((IDamageable)victim).OnDamage( hit );
+		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

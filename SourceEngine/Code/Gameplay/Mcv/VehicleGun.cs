@@ -27,9 +27,10 @@ public sealed class VehicleGun : Component
 	[Property] public string Casings { get; set; }
 	[Property] public GameObject Ejector { get; set; }
 
+	// What a player can change about it is in VehicleGunSettings.
 	/// <summary>All the rounds that the vehicle has for it, and how many go in at a time: a belt, or a single shell.</summary>
-	[Property] public int Capacity { get; set; }
-	[Property] public int Load { get; set; } = 1;
+	[Property, Sync( SyncFlags.FromHost )] public int Capacity { get; set; }
+	[Property, Sync( SyncFlags.FromHost )] public int Load { get; set; } = 1;
 	/// <summary>In seconds.</summary>
 	[Property] public float LoadTime { get; set; }
 	/// <summary>Rounds a second, with a belt in.</summary>
@@ -60,7 +61,8 @@ public sealed class VehicleGun : Component
 	/// <summary>The seconds until the next load is in, rounded up.</summary>
 	[Sync( SyncFlags.FromHost )] int Wait { get; set; }
 
-	const float InchesPerMeter = 39.37f, Range = 20000, Refill = 0.385f;
+	internal const float InchesPerMeter = 39.37f;
+	const float Range = 20000, Refill = 0.385f;
 	const string Tracer = "vietnam_turrets_tracer_dshk_primary";
 	static readonly TagSet BulletTags = new( [DamageTags.Bullet] );
 
@@ -76,7 +78,17 @@ public sealed class VehicleGun : Component
 	{
 		if ( !Networking.IsHost ) return;
 		Ammo = Capacity;
-		Loaded = Load;
+		Loaded = Math.Min( Load, Ammo );
+	}
+
+	/// <summary>Makes room for more or fewer rounds. What was full stays full.</summary>
+	internal void SetRoom( int capacity, int load )
+	{
+		var (isFull, isLoaded) = (Ammo >= Capacity, Loaded >= Load);
+		(Capacity, Load) = (capacity, load);
+		if ( !Networking.IsHost ) return;
+		Ammo = isFull ? Capacity : Math.Min( Ammo, Capacity );
+		Loaded = Math.Min( isLoaded ? Load : Math.Min( Loaded, Load ), Ammo );
 	}
 
 	internal bool Resupply()

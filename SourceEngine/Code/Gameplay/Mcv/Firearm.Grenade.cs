@@ -126,6 +126,7 @@ public partial class Firearm
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
+		if ( JoinPair( inventory ) ) return false;
 		// A second rifle's rounds go to the magazine's reserve, whatever the one carried is set to.
 		var set = inventory.GetComponentsInChildren<Firearm>( true ).Where( gun => gun != this && gun._gunSettings is not null ).ToArray();
 		foreach ( var gun in set ) gun.UseGrenadeSettings( false );

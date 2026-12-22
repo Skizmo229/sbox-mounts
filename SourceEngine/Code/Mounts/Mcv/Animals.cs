@@ -2,15 +2,16 @@ using System;
 using Sandbox.Npcs.Layers;
 using Source1.Mcv;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>
 /// The game's living animals. MCV's server has one living-animal class, CChicken, which is its chicken and (in its other mode) its
 /// rat: it hears shots and bullet impacts, follows a player who uses it, and bursts apart in a blast. Its chicken has 45 health. The
-/// rooster and the water buffalo are props in the game; here they live too. The elephant (only an idle clip), the crow and seagull
-/// flocks (one still clip for a whole flock) and the fish (water only) are left out.
+/// rooster and the water buffalo are props in the game; here they live too. Its fish are another class, CFish, which only one map
+/// has. The elephant (only an idle clip) and the crow and seagull flocks (one still clip for a whole flock) are left out.
 /// </summary>
-static class MilitaryConflictVietnamAnimals
+[Library]
+public static class MilitaryConflictVietnamAnimals
 {
 	/// <summary>Spawn-menu titles start with this, so the animals stand together in the game's list of NPCs.</summary>
 	internal const string Prefix = "Animal: ";
@@ -71,8 +72,60 @@ static class MilitaryConflictVietnamAnimals
 		{
 			rat.Calls = "Vietnam_Zombie_Rat";
 			rat.Bursts = true;
+			rat.PassesWires = true;
 			rat.ShyDistance = 180;
 			rat.WanderRadius = 192;
 		} );
+
+		yield return new( Rounds.Mount, EntityKind.Npc, "animal_fish", Prefix + "Fish", "models/animals/fish01.mdl", "swim" )
+		{
+			Description = "Swims about in water, darts off from gunfire and people, and can't live on land",
+			Build = p =>
+			{
+				var fish = p.Npc<Fish>();
+				// The game's dies of any hit.
+				fish.Health = fish.MaxHealth = 1;
+				(fish.Idle, fish.Move, fish.Attack) = ("idle", "swim", null);
+				fish.Aquatic = true;
+				fish.Locomotion = CreatureNpc.Locomotions.Flying;
+				fish.EyeHeight = 0;
+				fish.BloodImpactParticle = "vietnam_fish_impact";
+				fish.Bodies = [.. Enumerable.Range( 1, 3 ).Select( i => $"models/animals/fish0{i}.mdl" )];
+				p.Root.AddComponent<FishSwim>();
+				p.BoxAt( fish.Frame.Center, fish.Frame.Size );
+				// People and other animals go through it, as in the game.
+				p.Root.Tags.Add( MapClipRules.LooseDebris );
+				p.Root.AddComponent<MapClipRules>();
+				// On land it tumbles about freely.
+				p.Root.GetComponent<Rigidbody>( true ).Locking = default;
+				p.Root.GetComponent<SensesLayer>( true ).SightRange = 256;
+			}
+		};
+	}
+}
+
+public sealed partial class MilitaryConflictVietnam
+{
+	Material _buffalo;
+	readonly object _buffaloLock = new();
+
+	/// <summary>
+	/// The water buffalo's hide with duller eyes. They are painted on it as plain black patches, and are the only part of it that reflects, at
+	/// 80%: next to sharp reflections of the scene they look like mirrors. A wet eye gives back a few hundredths of the light, and more at a glance.
+	/// </summary>
+	Material BuffaloHide()
+	{
+		lock ( _buffaloLock )
+		{
+			// Mounting the game again loads its textures anew. A copy from before is still valid, but its own no longer sharpen up close.
+			if ( _buffalo is { IsValid: true } && GetMaterialSource( _buffalo ) is not null ) return _buffalo;
+			const string hide = "materials/models/props_critters/buffalo";
+			var bindings = new SourceMaterialOverrides();
+			bindings.Vectors["g_vSourceEnvTint"] = new( 0.07f, 0.07f, 0.07f );
+			// Its highlight's ranges, doubling towards the rim, serve the reflection too.
+			bindings.Scalars["g_flSourceEnvFresnel"] = 1;
+			bindings.Scalars["g_flSourceEnvRoughness"] = 0.12f;
+			return _buffalo = CreateMaterialVariant( LoadContentMaterial( $"{hide}.vmt" ), $"source1/{Ident}/{hide}_eyes.vmat", bindings );
+		}
 	}
 }

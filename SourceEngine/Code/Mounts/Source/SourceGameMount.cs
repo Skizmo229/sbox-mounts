@@ -54,6 +54,14 @@ public abstract partial class SourceGameMount : BaseGameMount
 	internal virtual bool HasFadedContent => false;
 	/// <summary>Whether a model's aiming poses of two frames are read, as ones of a single frame are.</summary>
 	internal virtual bool HasTwoFramePoses => false;
+	/// <summary>Whether particles that start at a parent system's particles end at once when it has none, as Source's do. Otherwise they live on at the effect's own place.</summary>
+	internal virtual bool EndsParentlessParticles => false;
+	/// <summary>Whether particle sprites that take their shape from one picture and their color from another are drawn so. Otherwise both come from the shape's.</summary>
+	internal virtual bool HasTwoPartSprites => false;
+	/// <summary>The particle system of a splash, or of a ripple when something enters too softly for one. Null leaves the white ones of Half-Life 2.</summary>
+	internal virtual string WaterParticle( WaterImpact.Sizes size ) => null;
+	/// <summary>Whether its view models' clips have more than one additive layer that holds the hands with IK. The hold then goes to the clip under them, once.</summary>
+	internal virtual bool HasPlainLayers => false;
 	/// <summary>
 	/// This game's shooters hit a character's hitboxes, so that heads count and near misses miss. Otherwise their bullets stop at
 	/// the box it moves in. A character without hitboxes then needs <see cref="EntityPrefab.HitboxAt"/>. See <see cref="BulletRules"/>.
@@ -64,6 +72,11 @@ public abstract partial class SourceGameMount : BaseGameMount
 	/// own wait does run queued work, and whatever in there asks for the same model, or for the prefab that needs it, gets null.
 	/// </summary>
 	internal virtual bool LoadsModelsUndisturbed => false;
+	/// <summary>
+	/// An NPC put down a little above the ground falls onto it. The engine gives an NPC's body to physics only when it leaves or
+	/// reaches the ground, so one that starts out in the air with a still body would hang there and never do anything.
+	/// </summary>
+	internal virtual bool NpcsFallWhenSpawned => false;
 	/// <summary>A material that asks for a frame its texture doesn't have gets the first, as in Source, instead of failing to load.</summary>
 	internal virtual bool WrapsMissingTextureFrames => false;
 	/// <summary>The material to use when a model names one its game doesn't ship.</summary>

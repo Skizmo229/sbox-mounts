@@ -7,8 +7,14 @@ public sealed class Sprayer : Firearm
 {
 	/// <summary>The chainsaw cuts what's in reach. The rest throw burning fuel.</summary>
 	[Property] public bool Cuts { get; set; }
-	// 12 m, about as far as the flame is seen. The scripts give no range.
-	const float FlameReach = 12 / 0.0254f;
+	// The game's own settings. The zombie mode's flamethrowers reach twice as far, and wider.
+	bool Zombies => Setup.Data is ScriptWeapon { ClassName: { } name } && name.EndsWith( "_zombie", StringComparison.OrdinalIgnoreCase );
+	float FlameReach => Zombies ? 1024 : 512;
+	float FlameSpread => Zombies ? 7 : 5;
+	const int Streams = 30;
+	/// <summary>How long the flame has been on something, which has to be a moment before anything catches.</summary>
+	TimeSince _touching;
+	TimeSince _lastTouched = 1;
 
 	[Sync] bool Running { get; set; }
 	bool _shown;
@@ -44,16 +50,28 @@ public sealed class Sprayer : Firearm
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void Burn( Vector3 eye, Vector3 forward )
 	{
-		var end = eye + forward * FlameReach;
-		var wall = Scene.Trace.Ray( eye, end ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run();
-		var reached = new HashSet<GameObject>();
-		foreach ( var hit in Scene.Trace.Ray( eye, wall.EndPosition ).Radius( 18 ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile" ).RunAll() )
+		var aim = Rotation.LookAt( forward );
+		var spread = MathF.Tan( FlameSpread.DegreeToRadian() );
+		var trace = Scene.Trace.Ray( eye, eye ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( "trigger", "projectile" );
+		var reached = new Dictionary<Component, Vector3>();
+		for ( var i = 0; i < Streams; i++ )
 		{
-			if ( hit.GameObject?.GetComponentInParent<IDamageable>() is not Component victim || !reached.Add( victim.GameObject ) ) continue;
-			var info = new DamageInfo( Ballistics.Damage, AttackInstigator, GameObject ) { Origin = eye, Position = hit.HitPosition };
+			var way = (forward + aim.Right * Game.Random.Float( -spread, spread ) + aim.Up * Game.Random.Float( -spread, spread )).Normal;
+			var hit = trace.FromTo( eye, eye + way * FlameReach ).Run();
+			if ( hit.GameObject?.GetComponentInParent<IDamageable>() is Component victim ) reached.TryAdd( victim, hit.HitPosition );
+		}
+		if ( reached.Count == 0 ) return;
+		if ( _lastTouched > PrimaryDelay * 2 + 0.05f ) _touching = 0;
+		_lastTouched = 0;
+		foreach ( var (victim, position) in reached )
+		{
+			if ( !victim.IsValid() ) continue;
+			// It burns less the farther it has come, down to a tenth.
+			var near = Math.Max( 1 - victim.WorldPosition.Distance( eye ) / FlameReach, 0.1f );
+			var info = new DamageInfo( Ballistics.Damage * near, AttackInstigator, GameObject ) { Origin = eye, Position = position };
 			info.Tags.Add( "burn" );
 			((IDamageable)victim).OnDamage( info );
-			Burning.Ignite( victim.GameObject, AttackInstigator, GameObject, 8 );
+			if ( victim.IsValid() && _touching > Game.Random.Float( 0.2f, 0.5f ) ) Burning.Ignite( victim.GameObject, AttackInstigator, GameObject );
 		}
 	}
 

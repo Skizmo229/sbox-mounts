@@ -7,15 +7,18 @@ internal sealed class VectorIconLoader( string file ) : ResourceLoader<SourceGam
 
 	protected override object Load() => Draw( Host, file, Path );
 
-	/// <summary>Draws it on a square, or else as wide as it is for its height.</summary>
-	internal static Texture Draw( SourceGameMount mount, string file, string name, bool square = true )
+	/// <summary>Draws it on a square, or else as wide as it is for its height. Mirrored, its left is on the right.</summary>
+	internal static Texture Draw( SourceGameMount mount, string file, string name, bool square = true, bool mirrored = false )
 	{
 		var svg = System.Text.Encoding.UTF8.GetString( mount.GetFileBytes( file ) );
 		var width = Size;
 		if ( !square && System.Text.RegularExpressions.Regex.Match( svg, @"viewBox=""\s*\S+\s+\S+\s+([\d.]+)\s+([\d.]+)" ) is { Success: true } box && box.Groups[2].Value.ToFloat() is > 0 and var height )
 			width = System.Math.Clamp( (Size * box.Groups[1].Value.ToFloat() / height).CeilToInt(), 1, Size * 8 );
 		using var bitmap = Bitmap.CreateFromSvgString( svg, width, Size ) ?? throw new InvalidDataException( $"{file} isn't a picture that can be drawn." );
-		var rgba = bitmap.GetPixels32().SelectMany( pixel => new[] { pixel.r, pixel.g, pixel.b, pixel.a } ).ToArray();
+		var pixels = bitmap.GetPixels32();
+		if ( mirrored )
+			for ( var row = 0; row < bitmap.Height; row++ ) System.Array.Reverse( pixels, row * bitmap.Width, bitmap.Width );
+		var rgba = pixels.SelectMany( pixel => new[] { pixel.r, pixel.g, pixel.b, pixel.a } ).ToArray();
 		return Texture.Create( bitmap.Width, bitmap.Height ).WithName( name ).WithData( rgba ).WithMips().Finish();
 	}
 }

@@ -23,6 +23,10 @@ internal sealed class Loadouts
 		static IEnumerable<string> Leaves( VmtNode node ) => node?.Children.SelectMany( x => x.IsBlock ? Leaves( x ) : [x.Name] ) ?? [];
 	}
 
+	/// <summary>A class that can carry a main weapon, for a soldier who is given the weapon first.</summary>
+	internal string RoleWith( string side, string weapon ) =>
+		Any( Roles.Where( role => Weapons( side, role, "primary" ).Contains( weapon, StringComparer.OrdinalIgnoreCase ) ) );
+
 	/// <summary>
 	/// A random choice for every slot beside the main weapon: a sidearm, a grenade for each of the class's slots, and the
 	/// equipment only that class has. A soldier doesn't carry two of the same grenade.
@@ -112,13 +116,15 @@ internal sealed class Loadouts
 
 	internal string Hat( string side, string name ) => ModelOf( Find( _loadout, "wearables", "hats", side, name ) );
 
-	/// <summary>A hat's skin with a uniform, or -1 for a hat that isn't worn with it. Hats list their skins in the uniforms' order.</summary>
+	/// <summary>
+	/// A hat's skin with a uniform, or -1 for a hat that isn't worn with it. Hats list their skins in the order of the uniforms' own
+	/// skins, which isn't the order that the file lists the American uniforms in.
+	/// </summary>
 	internal int HatSkin( string side, string hat, string uniform )
 	{
-		var order = Find( _loadout, "wearables", "camouflages", side )?.Children.Select( x => x.Name ).ToList() ?? [];
 		var skins = Names( Find( _loadout, "wearables", "hats", side, hat )?.Values.GetValueOrDefault( "skins" ) );
-		var index = order.FindIndex( name => name.Equals( uniform, StringComparison.OrdinalIgnoreCase ) );
-		return index >= 0 && index < skins.Length && int.TryParse( skins[index], out var skin ) ? skin : -1;
+		var worn = Find( _loadout, "wearables", "camouflages", side, uniform ) is null ? -1 : UniformSkin( side, uniform );
+		return worn >= 0 && worn < skins.Length && int.TryParse( skins[worn], out var skin ) ? skin : -1;
 	}
 
 	static string ModelOf( VmtNode item ) => item?.Values.GetValueOrDefault( "model" )?.Replace( '\\', '/' ).ToLowerInvariant();

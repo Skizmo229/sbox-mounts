@@ -1,7 +1,7 @@
 using System;
 using Source1.Mcv;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 public sealed partial class MilitaryConflictVietnam
 {
@@ -146,17 +146,41 @@ public sealed partial class MilitaryConflictVietnam
 		yield return Css.Prefabs.Effects.Explosion( Ident, "explosion", "BaseExplosionEffect.Sound", 350 );
 		yield return SupplyBox.Item( Ident, "ammobox_us", "Ammunition Box (US)", "models/weapons/w_box.mdl", heals: false );
 		yield return SupplyBox.Item( Ident, "ammobox_vc", "Ammunition Box (Viet Cong)", "models/weapons/w_vcammobox.mdl", heals: false );
-		yield return SupplyBox.Item( Ident, "medicbox_us", "Medical Box (US)", "models/weapons/w_medicbox.mdl", heals: true );
-		yield return SupplyBox.Item( Ident, "medicbox_vc", "Medical Box (Viet Cong)", "models/weapons/w_vcmedicbox.mdl", heals: true );
+		yield return SupplyBox.Item( Ident, "medicbox_us", "Medical Kit (US)", "models/weapons/w_medicbox.mdl", heals: true );
+		yield return SupplyBox.Item( Ident, "medicbox_vc", "Medical Kit (Viet Cong)", "models/weapons/w_vcmedicbox.mdl", heals: true );
 		var classes = scripts.Select( data => data.ClassName ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+		var titles = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var data in scripts.OfType<ScriptWeapon>() )
 		{
 			var name = data.ClassName["weapon_".Length..];
-			var title = name.Replace( '_', ' ' ).ToUpperInvariant();
-			foreach ( var part in Weapon( data, name, title, GrenadeOf( name, classes ) ) ?? [] ) yield return part;
+			titles[name] = WeaponFacts?.Name( data ) ?? name.Replace( '_', ' ' ).ToUpperInvariant();
+		}
+		foreach ( var data in scripts.OfType<ScriptWeapon>() )
+		{
+			var name = data.ClassName["weapon_".Length..];
+			var title = titles[name];
+			// The spawn menu tells apart those that the game gives one name. In a player's hands they have that name alone.
+			var variant = titles.Values.Count( other => other == title ) > 1 ? Variant( name, titles ) : null;
+			foreach ( var part in Weapon( data, name, title, GrenadeOf( name, classes ) ) ?? [] )
+				yield return variant is not null && part.Kind == EntityKind.Weapon ? part with { Title = $"{title} ({variant})" } : part;
 		}
 		foreach ( var soldier in SoldierDefinitions( scripts.OfType<ScriptWeapon>().Where( data => IsGun( data ) || data.WeaponType?.ToLowerInvariant() == "crossbow" ).Select( data => data.ClassName["weapon_".Length..] ).ToHashSet() ) ) yield return soldier;
 	}
+
+	/// <summary>How a weapon is unlike the others with its name. Null for the plain one.</summary>
+	static string Variant( string name, IReadOnlyDictionary<string, string> titles ) => name switch
+	{
+		"c96_stock" => "Stock",
+		"type64p" => "Pistol",
+		"type69_rpg" => "Type 69",
+		"minigun_zombie" => "Zombies Minigun",
+		_ when name.EndsWith( "_zombie", StringComparison.Ordinal ) => "Zombies",
+		_ when name.EndsWith( "_us", StringComparison.Ordinal ) => "US",
+		_ when name.EndsWith( "_vc", StringComparison.Ordinal ) => "Viet Cong",
+		// The rifle it goes on. One of them has its rifle's name.
+		_ when name.EndsWith( "_riflegrenade", StringComparison.Ordinal ) => titles.GetValueOrDefault( name[..name.LastIndexOf( '_' )] ) is { } rifle && rifle != titles[name] ? rifle : "Rifle Grenade",
+		_ => null
+	};
 
 	internal static bool IsGun( ScriptWeapon data ) => data is { ClipSize: > 0, PlayerDamage: > 0, CycleTime: > 0 } && Family( data.WeaponType?.ToLowerInvariant() ) is not null;
 
@@ -309,7 +333,13 @@ public sealed partial class MilitaryConflictVietnam
 				};
 				weapon.UsesAmmo = weapon.Support != Strike.Kinds.None && !weapon.ChangesStrike;
 			} ),
-			_ when name.StartsWith( "gasmask", StringComparison.Ordinal ) => Set<GasMask>( WeaponBucket.Equipment, "slam", weapon => weapon.UsesAmmo = false ),
+			_ when name.StartsWith( "gasmask", StringComparison.Ordinal ) => Set<GasMask>( WeaponBucket.Equipment, "slam", weapon =>
+			{
+				weapon.UsesAmmo = weapon.PrimaryAutomatic = false;
+				// Its picture is the mask up close from the front. The model stands where a soldier's head would.
+				new GameObject( weapon.GameObject, true, "icon" ) { LocalPosition = new( 50, 0, 66 ), LocalRotation = Rotation.FromYaw( 180 ) }
+					.AddComponent<ThumbnailCamera>().FieldOfView = 15;
+			} ),
 			"ammobox_us" or "ammobox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = true ),
 			"medicbox_us" or "medicbox_vc" => Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Drops = weapon.Heals = true ),
 			"morphine" => Carded( Set<Supplies>( WeaponBucket.Equipment, "slam", weapon => weapon.Heals = true ) ),

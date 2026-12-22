@@ -49,7 +49,7 @@ partial class Soldier
 
 	/// <summary>NPCs regard others of their own side as neutral.</summary>
 	bool IsFriend( GameObject person ) => GetDisposition( person ) is var regard && (regard == Disposition.Friendly
-		|| regard == Disposition.Neutral && person.GetComponent<Soldier>()?.Faction == Faction);
+		|| regard == Disposition.Neutral && person.GetComponent<Soldier>()?.Team == Team);
 
 	bool IsCalm => _sawEnemy > CalmTime && !Senses.FindBestTarget().IsValid();
 

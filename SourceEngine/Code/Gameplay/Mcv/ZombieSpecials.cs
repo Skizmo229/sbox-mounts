@@ -15,8 +15,7 @@ public sealed class ZombieFire : ZombieBehaviour
 	const float Reach = 44;
 	TimeUntil _next;
 
-	// Whoever is set alight burns for five seconds here, and so for less each second, which comes to the same.
-	void Ignite( GameObject victim ) => Burning.Ignite( victim, GameObject, GameObject, Damage / Interval * BurnTime / 5 );
+	void Ignite( GameObject victim ) => Burning.Ignite( victim, GameObject, GameObject, BurnTime );
 
 	internal override void OnStruck( GameObject victim ) => Ignite( victim );
 
@@ -187,7 +186,7 @@ public sealed class ZombieScream : ZombieBehaviour
 	{
 		if ( !Screaming )
 		{
-			if ( _clip is null || !target.IsValid() || _next > 0 || Zombie.ArmsHeld || Npc.IsAirborne || Zombie.Gap( target ) > Radius * 0.8f || !CanSee( target ) ) return false;
+			if ( _clip is null || !target.IsValid() || _next > 0 || Zombie.ArmsHeld || Npc.IsAirborne || Zombie.Gap( target ) > Radius * 0.8f || !Zombie.SeesPrey || !CanSee( target ) ) return false;
 			Screaming = true;
 			_began = 0;
 			_nextHarm = 0.3f;

@@ -1,7 +1,7 @@
 using Source1.Mcv;
 using Seat = Source1.Mcv.VehicleDefinition.Seat;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>What floats.</summary>
 public sealed partial class MilitaryConflictVietnam
@@ -21,7 +21,7 @@ public sealed partial class MilitaryConflictVietnam
 		Shape = new()
 		{
 			Path = $"{VehicleModels}/drivable/us_patrol_boat_river.mdl",
-			Pieces = Parts( "us_patrol_boat_river", [""] ),
+			Pieces = [new( $"{VehicleModels}/us_patrol_boat_river.mdl" ) { Without = OldBrowning }],
 			Yaw = 180,
 			// Its keel is on the ground.
 			Offset = new( 0, 0, 28.65f ),
@@ -54,14 +54,16 @@ public sealed partial class MilitaryConflictVietnam
 					Path = $"{VehicleModels}/drivable/us_patrol_boat_river_tub.mdl",
 					Axis = new( 154.5f, 0, 80 ),
 					Trunnion = new( 166, 0.1f, 89.2f ),
-					Muzzle = new( 235.4f, 13.4f, 93 ),
-					OtherMuzzle = new( 235.4f, -13.2f, 93 ),
+					Added = [PatrolTubLeft.Tilting(), PatrolTubRight.Tilting()],
+					Muzzle = PatrolTubLeft.Muzzle,
+					OtherMuzzle = PatrolTubRight.Muzzle,
 					Tilting = [new( new Vector3( 140, -34, 87.8f ), new Vector3( 236, 34, 102 ) )],
 					Turning = [new( new Vector3( 128, -18.5f, 65 ), new Vector3( 141, 18.5f, 88 ) ), new( new Vector3( 132, -16.5f, 71 ), new Vector3( 178, 16.5f, 77 ) ),
 						new( new Vector3( 181, -12, 73 ), new Vector3( 190, 12, 92 ) ), new( new Vector3( 165, -23.5f, 76 ), new Vector3( 182, 23.5f, 91 ) )],
-					LeftHand = new( 142.7f, 9.9f, 92.8f ),
-					RightHand = new( 142.7f, -9.7f, 92.8f ),
-					Ejector = new( 160, -13.2f, 88 ),
+					// The inner grip of each.
+					LeftHand = PatrolTubLeft.RightHand,
+					RightHand = PatrolTubRight.LeftHand,
+					Ejector = PatrolTubRight.Ejector,
 					Shields = [new( new Vector3( 181.9f, -11.2f, 73.5f ), new Vector3( 189.3f, 11.2f, 91.9f ) )]
 				},
 				// On three legs at the stern, behind two plates.
@@ -69,14 +71,15 @@ public sealed partial class MilitaryConflictVietnam
 				{
 					Path = $"{VehicleModels}/drivable/us_patrol_boat_river_stern.mdl",
 					Facing = 180,
-					Axis = new( -162.8f, 0, 86 ),
+					Axis = PatrolSternAxis,
 					Trunnion = new( -162.6f, 0.35f, 94 ),
-					Muzzle = new( -83.9f, 0.35f, 98 ),
+					Added = [PatrolStern.Tilting( 180, PatrolSternAxis )],
+					Muzzle = PatrolStern.Muzzle,
 					Tilting = [new( new Vector3( -242.5f, -4.8f, 93.05f ), new Vector3( -147, 4.05f, 104 ) ), new( new Vector3( -171, 2, 100.2f ), new Vector3( -168, 9, 102.5f ) )],
 					Turning = [new( new Vector3( -179, -21, 77 ), new Vector3( -158, 21, 112 ) )],
-					LeftHand = new( -176.6f, 3.8f, 98 ),
-					RightHand = new( -176.6f, -3.1f, 98 ),
-					Ejector = new( -162, -2, 94 ),
+					LeftHand = PatrolStern.LeftHand,
+					RightHand = PatrolStern.RightHand,
+					Ejector = PatrolStern.Ejector,
 					Shields = [new( new Vector3( -154.4f, 3.5f, 77.4f ), new Vector3( -147.4f, 20.5f, 111.8f ) ), new( new Vector3( -154.4f, -20.5f, 77.4f ), new Vector3( -147.4f, -3.5f, 111.8f ) )]
 				}
 			],
@@ -156,6 +159,8 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/cargo_ship.mdl",
 			Pieces = Parts( "cargo_ship", [""] ),
+			// Its deckhouses and bulwarks, which are strips of a texture that has the hull and the deck as well.
+			Paint = new( "cargo_ship_tile" ) { Panels = [(new( 0, 0, 1, 0.25f ), 0), (new( 0, 0.44f, 1, 0.5f ), 0)] },
 			Yaw = 180,
 			// Its keel is on the ground.
 			Offset = new( 0, 0, 176 ),
@@ -272,8 +277,8 @@ public sealed partial class MilitaryConflictVietnam
 			},
 			Mounts =
 			[
-				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_left.mdl", new( 40, 54, 92 ), 90 ),
-				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_right.mdl", new( 40, -54, 92 ), -90 ),
+				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_left.mdl", new( 59, 50.2f, 92 ), 90 ),
+				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_right.mdl", new( 59, -50.2f, 92 ), -90 ),
 				// On the deck between the engine hatches.
 				JeepBrowning( $"{VehicleModels}/drivable/light_seal_support_craft_m2.mdl", new( -165, 0, 70.9f ), 180 )
 			],
@@ -307,20 +312,20 @@ public sealed partial class MilitaryConflictVietnam
 			{
 				Name = "Left M60",
 				Pitch = new( -15, 45 ),
-				Yaw = new( -5, 150 ),
-				Gunner = Standing( 16.5f, 54, 26.9f ) with { Exit = new( -32, 14, 27.9f ) },
-				ArmLength = 15,
-				Floor = new( new Vector3( 28, 17, 26.4f ), new Vector3( 50, 52, 27.4f ) ),
+				Yaw = new( -5, 120 ),
+				Gunner = Standing( 33.7f, 50.2f, 26.9f ) with { Exit = new( -32, 14, 27.9f ) },
+				ArmLength = 12,
+				Floor = new( new Vector3( 28, 17, 26.4f ), new Vector3( 48, 50, 27.4f ) ),
 				Main = M60( 1000 )
 			},
 			new()
 			{
 				Name = "Right M60",
 				Pitch = new( -15, 45 ),
-				Yaw = new( -150, 5 ),
-				Gunner = Standing( 16.5f, -54, 26.9f ) with { Exit = new( -32, -14, 27.9f ) },
-				ArmLength = 15,
-				Floor = new( new Vector3( 28, -52, 26.4f ), new Vector3( 50, -17, 27.4f ) ),
+				Yaw = new( -120, 5 ),
+				Gunner = Standing( 33.7f, -50.2f, 26.9f ) with { Exit = new( -32, -14, 27.9f ) },
+				ArmLength = 12,
+				Floor = new( new Vector3( 28, -50, 26.4f ), new Vector3( 48, -17, 27.4f ) ),
 				Main = M60( 1000 )
 			},
 			// Nearer the bow than that, it would fire into the cockpit and the radar.
@@ -502,6 +507,13 @@ public sealed partial class MilitaryConflictVietnam
 		Exhaust = new( new( -182.15f, 16.43f, 47.41f + SampanKeel ), new( 0.283f, 0.779f, -0.56f ) )
 	};
 
+	/// <summary>The patrol boat's guns, made as big as the ones that it had, which its mounts are made for.</summary>
+	static PlacedGun PatrolTubLeft => Browning50.On( 166, 13.4f, 87.9f, 1.15f );
+	static PlacedGun PatrolTubRight => Browning50.On( 166, -13.2f, 87.9f, 1.15f );
+	/// <summary>Far enough back for its ammunition box to be clear of the shields.</summary>
+	static PlacedGun PatrolStern => Browning50.On( -160.6f, 0.35f, 92.9f, 1.15f );
+	static readonly Vector3 PatrolSternAxis = new( -162.8f, 0, 86 );
+
 	/// <summary>How far below the middle of the sampan's model its keel is.</summary>
 	const float SampanKeel = 18.66f;
 	static readonly Vector3 LongTailHub = new( -302.007f, 0, -12.095f + SampanKeel );
@@ -515,13 +527,13 @@ public sealed partial class MilitaryConflictVietnam
 	/// much bigger along each of its axes about that point. Places are in the sampan's own model, whose keel is below its middle.
 	/// </summary>
 	static VehicleShape.Piece Kit( string path, Vector3 point, Vector3 scale, Angles turn, Vector3 at, string bone = null ) =>
-		new( path, At: at + Vector3.Up * SampanKeel - turn.ToRotation() * (point * scale), Turn: turn, Scale: scale, Bone: bone );
+		new( path, At: at + Vector3.Up * SampanKeel - turn.ToRotation() * (point * scale), Turn: turn, Scale: scale, Bones: bone is null ? null : [bone] );
 
 	static VehicleShape.Piece Kit( string path, Vector3 point, float scale, Angles turn, Vector3 at, string bone = null ) => Kit( path, point, Vector3.One * scale, turn, at, bone );
 
 	/// <summary>
-	/// An M60 on a post at the edge of an open boat, still on its legs, pointing out to that side until somebody takes it. It goes up and down about the front
-	/// of its receiver. Its gunner holds its grip and its carrying handle.
+	/// An M60 on a socket at the edge of an open boat, in the fork of a .50 and still on its legs, pointing out to that side until somebody takes it. It goes
+	/// up and down about the front of its receiver, 9 inches above the socket. Its gunner has a hand on its grip and one on top of its stock.
 	/// </summary>
 	static MountShape SideM60( string path, Vector3 trunnion, float facing )
 	{
@@ -538,7 +550,8 @@ public sealed partial class MilitaryConflictVietnam
 			Trunnion = trunnion,
 			Muzzle = Ahead( new( 0, -27.6f, 1 ) ),
 			Tilting = [BBox.FromPoints( new BBox( new Vector3( -6, -28.5f, -11 ), new Vector3( 7, 17.5f, 5 ) ).Corners.Select( InModel ) )],
-			LeftHand = Ahead( new( -0.4f, -5, 3.3f ) ),
+			AddedTurning = [Browning50.On( trunnion.x, trunnion.y, trunnion.z - 8.8f ).Turning( facing, trunnion )],
+			LeftHand = Ahead( new( -0.6f, 9, 1.6f ) ),
 			RightHand = Ahead( new( 0, 3.5f, -3.5f ) ),
 			Ejector = Ahead( new( -1.5f, 0, 0 ) )
 		};
@@ -556,10 +569,13 @@ public sealed partial class MilitaryConflictVietnam
 		Vector3 Ahead( Vector3 point ) => point + move;
 		Vector3 InModel( Vector3 point ) => foot + Rotation.FromYaw( facing ) * (point + move - foot);
 		BBox Box( BBox box ) => BBox.FromPoints( box.Corners.Select( InModel ) );
+		VehicleShape.Piece Moved( VehicleShape.Piece piece ) => piece with { Yaw = piece.Yaw + facing, At = InModel( piece.At ?? jeep.Offset ) };
 		return gun with
 		{
 			Path = path,
-			Piece = gun.Piece is { } piece ? piece with { Yaw = jeep.Yaw + piece.Yaw + facing, At = InModel( jeep.Offset ) } : null,
+			Piece = gun.Piece is { } piece ? Moved( piece with { Yaw = jeep.Yaw + piece.Yaw } ) : null,
+			Added = [.. gun.Added.Select( Moved )],
+			AddedTurning = [.. gun.AddedTurning.Select( Moved )],
 			Facing = facing,
 			Axis = Ahead( gun.Axis ),
 			Trunnion = Ahead( gun.Trunnion ),

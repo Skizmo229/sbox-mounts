@@ -34,6 +34,8 @@ public sealed class Animal : CreatureNpc, Component.INetworkSpawn
 	[Property] public float RamDamage { get; set; } = 30;
 	/// <summary>Whether a blast tears it apart rather than leaving a body.</summary>
 	[Property] public bool Bursts { get; set; }
+	/// <summary>Whether it's small enough to run under a mine's tripwire.</summary>
+	[Property] public bool PassesWires { get; set; }
 
 	/// <summary>Which of its model's skins it has, picked when it comes.</summary>
 	[Sync( SyncFlags.FromHost )] public int Coat { get; private set; } = -1;
@@ -138,11 +140,20 @@ public sealed class Animal : CreatureNpc, Component.INetworkSpawn
 		float Floor( Rotation rotation ) => Enumerable.Range( 0, 8 ).Min( i => (rotation * new Vector3( (i & 1) == 0 ? bounds.Mins.x : bounds.Maxs.x,
 			(i & 2) == 0 ? bounds.Mins.y : bounds.Maxs.y, (i & 4) == 0 ? bounds.Mins.z : bounds.Maxs.z )).z );
 
+		// Its lowest corner stays where its feet were.
+		var corpse = Corpse( renderer, name, new Transform( renderer.WorldPosition + Vector3.Up * (Floor( standing ) - Floor( lying ) + 1), lying, renderer.WorldScale ), bounds );
+		corpse.Enabled = true;
+		corpse.NetworkSpawn( true, null );
+		return corpse;
+	}
+
+	/// <summary>A loose body that looks as the creature does now, still to be switched on and spawned for everyone.</summary>
+	internal static GameObject Corpse( SkinnedModelRenderer renderer, string name, Transform at, BBox bounds )
+	{
 		var corpse = new GameObject( false, name );
 		corpse.Tags.Add( "ragdoll" );
 		corpse.Tags.Add( "removable" );
-		// Its lowest corner stays where its feet were.
-		corpse.WorldTransform = new Transform( renderer.WorldPosition + Vector3.Up * (Floor( standing ) - Floor( lying ) + 1), lying, renderer.WorldScale );
+		corpse.WorldTransform = at;
 		var shown = corpse.AddComponent<SkinnedModelRenderer>();
 		shown.CopyFrom( renderer );
 		shown.UseAnimGraph = false;
@@ -151,8 +162,6 @@ public sealed class Animal : CreatureNpc, Component.INetworkSpawn
 		box.Scale = bounds.Size;
 		var body = corpse.AddComponent<Rigidbody>();
 		body.AngularDamping = 4;
-		corpse.Enabled = true;
-		corpse.NetworkSpawn( true, null );
 		return corpse;
 	}
 

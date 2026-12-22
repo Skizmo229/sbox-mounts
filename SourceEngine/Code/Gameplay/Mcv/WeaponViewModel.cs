@@ -13,7 +13,7 @@ public sealed class WeaponViewModel : ViewModel
 	[Property] public ClipSets ClipSet { get; set; }
 
 	internal float Aim { get; set; }
-	float _speed;
+	float _stride;
 	Model _dressed;
 	SourceModelSequenceData[] _shots = [], _leftShots = [], _restedShots = [];
 	readonly Dictionary<string, float> _poses = new( StringComparer.OrdinalIgnoreCase );
@@ -28,19 +28,14 @@ public sealed class WeaponViewModel : ViewModel
 	private protected override bool PumpsAfterShot => Holder is not { UsesPrimaryClip: true, Clip1: 0 } || !_keepsBoltOpen;
 	bool _keepsBoltOpen;
 
-	// The clips already hold each hand where MCV's animators put it on the weapon. Solving the hand holds again at runtime
-	// turned the hand round its wrist, so melee weapons and grenades sat beside the hand instead of in it.
-	internal override AnimationPlayer CreatePlayer( ModelSequences sequences, string idle ) => new()
-	{
-		UseBlendGrids = true, UseActionGrids = true, GripHands = Holder is Melee or GrenadeWeapon ? NoGrips : null
-	};
-	static readonly Dictionary<string, string> NoGrips = [];
+	internal override AnimationPlayer CreatePlayer( ModelSequences sequences, string idle ) => new() { UseBlendGrids = true, UseActionGrids = true };
 
 	protected override IEnumerable<(string Name, bool Loop)> InteractionClips( ModelSequences sequences )
 	{
 		_keepsBoltOpen = sequences.FindGesture( "ACT_VM_SHOOTLAST" ) is not null || sequences.FindActivity( "ACT_VM_SHOTGUN_RELOADEMPTY_START" ) is not null;
 		string[] actions = ["ACT_VM_SLASH", "ACT_VM_STAB", "ACT_VM_MISSCENTER", "ACT_VM_MISSCENTER1", "ACT_VM_MISSCENTER2", "ACT_VM_HITCENTER",
-			"ACT_VM_SECONDARYATTACK", "ACT_VM_GIVE", "ACT_VM_SELF", "ACT_VM_PLACEMINE", "ACT_VM_RECOIL1", "ACT_VM_RECOIL2"];
+			"ACT_VM_SECONDARYATTACK", "ACT_VM_GIVE", "ACT_VM_SELF", "ACT_VM_PLACEMINE", "ACT_VM_PLACESTICK", "ACT_VM_RECOIL1", "ACT_VM_RECOIL2",
+			Holder is Firearm { DrawsFirst: true } or Melee { DrawsFirst: true } ? FirstDraw.Activity : ""];
 		SourceModelSequenceData[] Shots( string activity ) => ClipSet != ClipSets.Standard ? [] : sequences.WithActivity( activity )
 			.Where( s => s.Delta && Renderer.Model.AnimationClips().ContainsKey( s.Name ) ).ToArray();
 		_shots = Shots( "ACT_VM_PRIMARYATTACK" );
@@ -51,9 +46,14 @@ public sealed class WeaponViewModel : ViewModel
 		string[] suffixes = ClipSet == ClipSets.Underbarrel ? ["_GL"] : gun is { GrenadeScript: not null, GrenadeClips: ClipSets.Underbarrel } ? ["", "_GL"] : [""];
 		string[] switches = gun is { GrenadeScript: not null } ? ["ACT_VM_IDLETOGL", "ACT_VM_GLTOIDLE"] : [];
 		return [.. _shots.Concat( _leftShots ).Concat( _restedShots ).Select( s => (s.Name, false) ), .. actions.Select( activity => (Clip( sequences, activity ), false) ),
+			.. Holder is Melee ? WindUps.Select( activity => (Clip( sequences, activity ), activity.EndsWith( "_LOOP" )) ) : [],
 			.. switches.Select( activity => (Clip( sequences, activity ), false) ),
 			.. gun is null ? [] : suffixes.SelectMany( suffix => Handling.Select( activity => (Clip( sequences, activity + suffix ), activity is "ACT_VM_NEARWALL" or "ACT_VM_DEPLOY") ) )];
 	}
+
+	// Drawing a blade back to swing it hard, or to throw it.
+	static readonly string[] WindUps = ["ACT_VM_FISTS_CHARGE_START", "ACT_VM_FISTS_CHARGE_LOOP", "ACT_VM_FISTS_CHARGE_END",
+		"ACT_VM_THROW", "ACT_VM_THROW_START", "ACT_VM_THROW_LOOP", "ACT_VM_THROW_END"];
 
 	// What a gun's holder does besides shooting and reloading.
 	static readonly string[] Handling = ["ACT_VM_BASH", "ACT_VM_BASH_BAYONET", "ACT_VM_BAYONET_EQUIP", "ACT_VM_BAYONET_UNEQUIP",
@@ -221,14 +221,20 @@ public sealed class WeaponViewModel : ViewModel
 		if ( Renderer.Model?.Parts.Get( name ) is not null ) Renderer.SetBodyGroup( name, choice );
 	}
 
+	const float FullStride = 268.5f, ActingStride = 80;
+
 	internal override void UpdatePoseParameters( AnimationPlayer player )
 	{
 		var weapon = Holder;
 		var owner = weapon?.Owner;
-		var speed = owner.IsValid() && owner.IsOnGround ? owner.Velocity.WithZ( 0 ).Length : 0;
-		_speed = MathX.Lerp( _speed, speed, 1 - MathF.Exp( -10 * Time.Delta ) );
+		var grounded = owner.IsValid() && owner.IsOnGround;
+		// The game's own curve: a slow walk hardly shows and only a sprint is whole. It's lost slower in the air.
+		var stride = grounded ? MathF.Pow( owner.Velocity.WithZ( 0 ).Length / FullStride, 2.15f ) * FullStride : 0;
+		_stride = Math.Clamp( _stride + (stride - _stride) * Math.Min( Time.Delta * (grounded ? 5 : 3), 1 ), 0, FullStride );
+		// While a shot or a bolt pull plays, a run looks no faster than a slow walk.
+		if ( player is { Finished: false, Current: { } action } && player.ActionLayers.ContainsKey( action ) ) _stride = Math.Min( _stride, ActingStride );
 		player.SetPoseParameter( "ironsight", Aim );
-		player.SetPoseParameter( "player_movement", _speed );
+		player.SetPoseParameter( "player_movement", _stride );
 		// A reload moves its own rounds, by events in its clip.
 		// A rifle set to its grenades counts those, and its magazine stays as it was.
 		if ( weapon is { UsesPrimaryClip: true, IsReloading: false } and not Firearm { GrenadeMode: true } ) ShowRounds( weapon, weapon.Clip1 );

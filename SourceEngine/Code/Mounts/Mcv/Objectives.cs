@@ -1,6 +1,6 @@
 using Source1.Mcv;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>Things of the game's objective modes to place by hand: crates of dynamite, and flags to capture.</summary>
 public sealed partial class MilitaryConflictVietnam

@@ -55,8 +55,8 @@ public sealed class LiveWeapon : Component, Component.IPressable
 	}
 
 	/// <summary>
-	/// Puts the weapon in the world and has the inventory pick it up, so that it decides as it does for any other. Returns the weapon,
-	/// which is gone already if the inventory had one and only took its rounds. Null leaves the prop where it is.
+	/// Puts the weapon in the world and has the inventory pick it up, so that it decides as it does for any other. Returns the weapon, or the pair
+	/// that it became one of. It is gone already if the inventory had one and only took its rounds. Null leaves the prop where it is.
 	/// </summary>
 	BaseCombatWeapon Give( BaseInventoryComponent inventory )
 	{
@@ -74,14 +74,14 @@ public sealed class LiveWeapon : Component, Component.IPressable
 		}
 
 		GameObject.Destroy();
-		return weapon;
+		return (weapon as Firearm)?.Joined ?? weapon;
 	}
 
-	/// <summary>An inventory has one of each weapon, and takes another for its rounds.</summary>
+	/// <summary>An inventory has one of each weapon, and takes another for its rounds, or to make a pair of the two.</summary>
 	static bool HasUse( BaseInventoryComponent inventory, string path )
 	{
 		if ( inventory.Items.OfType<BaseCombatWeapon>().FirstOrDefault( item => item.GameObject.PrefabInstanceSource == path ) is not { } held ) return true;
-		return held.UsesAmmo && (HasRoom( held.PrimaryAmmoType ) || HasRoom( held.SecondaryAmmoType ));
+		return Firearm.PartnerFor( inventory, path ) is not null || held.UsesAmmo && (HasRoom( held.PrimaryAmmoType ) || HasRoom( held.SecondaryAmmoType ));
 		bool HasRoom( BaseAmmoResource ammo ) => ammo is not null && inventory.GetAmmo( ammo ) < ammo.MaxReserve;
 	}
 
@@ -124,7 +124,7 @@ public sealed class LiveWeapon : Component, Component.IPressable
 	{
 		const string extension = ".vmdl";
 		if ( look.Model?.ResourcePath is not { } name || !name.EndsWith( extension, StringComparison.OrdinalIgnoreCase )
-			|| Sandbox.Mounting.Directory.Get( MountContent.Of( name ) ) is not Valve.MilitaryConflictVietnam mount ) return null;
+			|| Sandbox.Mounting.Directory.Get( MountContent.Of( name ) ) is not MilitaryConflictVietnam mount ) return null;
 
 		// A viewmodel is a prop under a name of its own.
 		var view = (mount.GetByPath( name ) as ViewModelPropLoader)?.ViewModel;

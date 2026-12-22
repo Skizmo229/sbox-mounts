@@ -94,6 +94,30 @@
     {
       "Kind": "Title",
       "Ident": null,
+      "Title": "WW2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/ww2_us.prefab",
+      "Title": "American",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/ww2_ger.prefab",
+      "Title": "German",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/ww2_sov.prefab",
+      "Title": "Soviet",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
       "Title": "Zombies",
       "Icon": null
     },
@@ -221,6 +245,12 @@
       "Kind": "Item",
       "Ident": "mountprefab:mount://mcv/entities/npcs/animal_rat.prefab",
       "Title": "Rat",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "mountprefab:mount://mcv/entities/npcs/animal_fish.prefab",
+      "Title": "Fish",
       "Icon": null
     }
   ],

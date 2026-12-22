@@ -24,6 +24,12 @@ public sealed class Hint : Component
 		if ( player.IsValid() && !player.IsProxy ) Show( player.Scene, text );
 	}
 
+	/// <summary>Tells the player here which keys a weapon in their hands has, unless the window under its card does.</summary>
+	internal static void Explain( Weapon weapon, string text )
+	{
+		if ( !WeaponCards.TellsKeys( weapon ) ) Show( weapon.Scene, text );
+	}
+
 	/// <summary>Shows a line to the player here, in white or in a colour that it's about, such as a smoke's.</summary>
 	internal static void Show( Scene scene, string text, Color? color = null )
 	{

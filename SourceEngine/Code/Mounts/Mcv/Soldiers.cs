@@ -2,7 +2,7 @@ using System;
 using Sandbox.Npcs.Layers;
 using Source1.Mcv;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 public sealed partial class MilitaryConflictVietnam
 {
@@ -11,6 +11,7 @@ public sealed partial class MilitaryConflictVietnam
 	internal override bool BulletsReachHitboxes => true;
 	// A squad's blades need the pose of a soldier who may be among them, and still be loading.
 	internal override bool LoadsModelsUndisturbed => true;
+	internal override bool NpcsFallWhenSpawned => true;
 	internal override string BodyGroupTitle( string model, string part ) => SoldierParts.Title( model, part );
 	internal override string BodyGroupChoiceTitle( string model, string part, int choice, int count ) => SoldierParts.Choice( model, part, choice, count );
 	internal override bool HasEyeBones => true;
@@ -27,6 +28,18 @@ public sealed partial class MilitaryConflictVietnam
 	/// <summary>Null until the game's files can be read.</summary>
 	internal Loadouts Loadouts => _loadouts ??= ReadResource( "resource/vietnam_loadout.txt" ) is { } loadout
 		? new( loadout, ReadResource( "resource/vietnam_loadout_outfits.txt" ) ) : null;
+
+	readonly Dictionary<string, Loadouts> _older = [];
+
+	/// <summary>What an army's soldiers carry and wear, or null when the game lacks the file.</summary>
+	internal Loadouts LoadoutsOf( Army army )
+	{
+		if ( army is null || !army.IsOlder ) return Loadouts;
+		if ( _older.TryGetValue( army.Id, out var loadouts ) ) return loadouts;
+		var file = army.File is { } path ? ReadResource( path )
+			: ScriptManifest.Parse( Army.Soviets, army.Id, message => Log.Trace( message ) ).FirstOrDefault( node => node.IsBlock );
+		return file is null ? null : _older[army.Id] = new( file, null );
+	}
 
 	readonly Dictionary<(Material, string), Material> _painted = [];
 
@@ -59,7 +72,8 @@ public sealed partial class MilitaryConflictVietnam
 		setup.NpcDamageScale = Css.Rules.NpcDamageScale;
 	}
 
-	protected internal override string[] VoicePatterns( string prefix, VoiceLine line ) => line switch
+	protected internal override string[] VoicePatterns( string prefix, VoiceLine line ) => prefix == Army.Speechless
+		? line switch { VoiceLine.Pain => ["German_Soldier.Pain_Generic"], VoiceLine.Death => ["German_Soldier.Death_Generic"], _ => [] } : line switch
 	{
 		VoiceLine.Alert or VoiceLine.AlertNpc => ["{0}.EnemySpotted"],
 		VoiceLine.Pain => ["{0}.Pain_Generic"],
@@ -73,36 +87,46 @@ public sealed partial class MilitaryConflictVietnam
 		_ => []
 	};
 
-	/// <summary>A soldier of each side for every class, with the main weapons the game gives that class.</summary>
+	/// <summary>
+	/// A soldier of each side for every class, with the main weapons the game gives that class. The armies of the Second World War
+	/// have one soldier each, who takes the class of the weapon that they get.
+	/// </summary>
 	IEnumerable<EntityDefinition> SoldierDefinitions( IReadOnlyCollection<string> guns )
 	{
-		if ( Loadouts is not { } loadouts ) yield break;
-		foreach ( var (side, title, friendly, faces) in new[] { (Loadouts.American, "US", true, Soldiers.Americans), (Loadouts.Vietnamese, "VC", false, Soldiers.VietCong) } )
-			for ( var i = 0; i < Loadouts.Roles.Length; i++ )
+		foreach ( var army in Army.All )
+		{
+			if ( LoadoutsOf( army ) is not { } loadouts ) continue;
+			string[] Weapons( string role ) => [.. loadouts.Weapons( army.Section, role, "primary" ).Select( name => name["weapon_".Length..].ToLowerInvariant() ).Where( guns.Contains )];
+			if ( army.IsOlder )
 			{
-				var role = Loadouts.Roles[i];
-				var weapons = loadouts.Weapons( side, role, "primary" ).Select( name => name["weapon_".Length..].ToLowerInvariant() ).Where( guns.Contains ).ToArray();
-				if ( weapons.Length > 0 )
-					yield return Soldier( side, role, $"{title} {char.ToUpperInvariant( role[0] )}{role[1..]}", friendly, faces, faces[i % faces.Length], weapons );
+				var weapons = Loadouts.Roles.SelectMany( Weapons ).Distinct().ToArray();
+				if ( weapons.Length > 0 ) yield return Soldier( army, null, army.Title, weapons );
+				continue;
 			}
+			foreach ( var role in Loadouts.Roles )
+			{
+				var weapons = Weapons( role );
+				if ( weapons.Length > 0 ) yield return Soldier( army, role, $"{army.Title} {char.ToUpperInvariant( role[0] )}{role[1..]}", weapons );
+			}
+		}
 	}
 
-	EntityDefinition Soldier( string side, string role, string title, bool friendly, string[] faces, string preview, string[] weapons ) =>
-		new( Ident, EntityKind.Npc, $"{side.ToLowerInvariant()}_{role}", title, preview, "rifle_menu" )
+	EntityDefinition Soldier( Army army, string role, string title, string[] weapons ) =>
+		new( Ident, EntityKind.Npc, SoldierPicture.NameOf( army, role ), title, SoldierPicture.ModelOf( army, role ), null )
 		{
-			ModelPath = faces[0],
+			ModelPath = army.Faces[0],
 			RequiredPrefabs = [$"entities/weapons/{weapons[0]}.prefab"],
 			Build = p =>
 			{
 				p.Root.AddComponent<SoldierAnimator>();
 				// Goes before the soldier, who starts with the weapon it chooses.
 				var choice = p.Root.AddComponent<SpawnChoice>();
-				choice.ModelChoices = [.. faces];
-				choice.Team = side;
+				choice.ModelChoices = [.. army.Faces];
+				choice.Team = army.Id;
 				var npc = p.Npc<Soldier>();
-				npc.Side = side;
+				npc.Side = army.Id;
 				npc.Role = role;
-				npc.Friendly = friendly;
+				npc.Friendly = army.Friendly;
 				npc.Medic = role == "medic";
 				npc.PatrolRadius = 2048;
 				npc.SearchTimeout = 20;

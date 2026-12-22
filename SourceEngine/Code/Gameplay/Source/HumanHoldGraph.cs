@@ -13,7 +13,7 @@ internal static class HumanHoldGraph
 	internal readonly record struct MovingHold( string Walk, float WalkSpeed, string Run, float RunSpeed, string CrouchWalk, float CrouchSpeed );
 
 	internal static Graph Build( Model donor, string idleName, string crouch, string shot, string load, bool aimed,
-		string weaponBone = null, string crouchShot = null, string crouchLoad = null, SourceAnimations source = null, string lowerIdle = null, string lowerCrouch = null, bool invertAim = false, bool parentPitch = false, TimedAction[] actions = null, (string Standing, string Crouching)? alternateHold = null, (string Idle, string Moving)? alternateAttack = null, bool leftHandWeapon = false, System.Action<ClipBuilder, string> gestureEvents = null, string heldGesture = null, string deploy = null, (string Idle, string Moving)[] swings = null, (string Idle, string Moving)? readyGesture = null, string movingShot = null, MovingHold? alternateMovement = null, Model holdModel = null, string leftWeaponBone = "weapon_hand_L" )
+		string weaponBone = null, string crouchShot = null, string crouchLoad = null, SourceAnimations source = null, string lowerIdle = null, string lowerCrouch = null, bool invertAim = false, bool parentPitch = false, TimedAction[] actions = null, (string Standing, string Crouching)? alternateHold = null, (string Idle, string Moving)? alternateAttack = null, bool leftHandWeapon = false, System.Action<ClipBuilder, string> gestureEvents = null, string heldGesture = null, string deploy = null, (string Idle, string Moving)[] swings = null, (string Idle, string Moving)? readyGesture = null, string movingShot = null, MovingHold? alternateMovement = null, Model holdModel = null, string leftWeaponBone = "weapon_hand_L", bool aimsOnce = false )
 	{
 		var human = Skeleton.Load( "models/citizen_human/animgraphs/human.skel" );
 		var sequences = ModelSequences.Of( donor );
@@ -61,11 +61,14 @@ internal static class HumanHoldGraph
 			if ( holdClips is not null && holdClips.TryGetValue( name, out var replacement ) )
 				held = holdRetarget.BakePose( replacement );
 			var layers = builder.Layers( builder.Clip( held, new() { Looping = true, SampleRootMotion = false } ) );
+			var turned = new HashSet<string>();
 			foreach ( var companion in sequences.Get( name ).AdditiveLayers )
 			{
 				var grid = sequences.Get( companion );
 				if ( grid is not { Delta: true, BlendGrid.Length: > 0 } || grid.BlendAxes.Any( axis => axis.Parameter is not ("aim_pitch" or "aim_yaw" or "body_pitch" or "body_yaw") ) )
 					continue;
+				// Each cell is baked from all the layers at its angle. A second grid for that angle would turn the body twice.
+				if ( aimsOnce && !grid.BlendAxes.Any( axis => turned.Add( axis.Parameter ) ) ) continue;
 				GraphBuilder.Node Sample( string cell )
 				{
 					var sample = clips[cell];

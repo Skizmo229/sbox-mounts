@@ -11,6 +11,7 @@ public sealed class Binoculars : Firearm
 	[Property] public bool ChangesStrike { get; set; }
 	[Sync] public int StrikeChoice { get; set; }
 
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_binoculars_all_strikes", ConVarFlags.Saved | ConVarFlags.Replicated | ConVarFlags.Server | ConVarFlags.GameSetting,
 		Help = "US and VC binoculars call all four strikes, instead of air strikes for the US and artillery for the VC." )]
 	public static bool AllStrikes { get; set; }
@@ -32,7 +33,6 @@ public sealed class Binoculars : Firearm
 	{
 		StrikeChoice = (StrikeChoice + 1) % Strikes.Length;
 		Act( Clip( "ACT_VM_FIREMODE" ), 0.5f );
-		Hint.Show( Scene, Strike.Title( Chosen ) );
 	}
 
 	protected override void OnUpdate()
@@ -41,7 +41,7 @@ public sealed class Binoculars : Firearm
 		// Held to the eyes, they'd fill the view with their own eyepieces.
 		if ( ViewModel.IsValid() ) ViewModel.Tags.Set( "sniper_scoped", Aim > 0.9f );
 		// They never reload, so reload alone changes the strike too, as the game's own hint has it.
-		if ( LocalPlayer && ChangesStrike && Input.Pressed( "reload" ) && !Input.Down( "use" ) && NextPrimaryFire <= 0 ) Choose();
+		if ( LocalPlayer && ChangesStrike && Input.Pressed( "reload" ) && !Input.Down( "use" ) && !Occupied && NextPrimaryFire <= 0 ) Choose();
 		ShowStrike();
 	}
 
@@ -121,11 +121,14 @@ public sealed class Binoculars : Firearm
 			_strikeChange = Line( column, 16 );
 		}
 		var raised = Aim > 0.9f;
+		// The keys can wait while the window under their card tells them.
+		var told = WeaponCards.TellsKeys( this );
 		var state = !raised ? $"Press [{Key( "attack2" )}] to zoom." : Refusal( out _ ) ?? $"Press [{Key( "attack1" )}] to call it in.";
 		_strikeName.Text = Strike.Title( Chosen );
 		_strikeState.Text = state;
+		_strikeState.Style.Display = raised || !told ? DisplayMode.Flex : DisplayMode.None;
 		_strikeChange.Text = $"Press [{Key( "reload" )}] to change strike type.";
-		_strikeChange.Style.Display = ChangesStrike ? DisplayMode.Flex : DisplayMode.None;
+		_strikeChange.Style.Display = ChangesStrike && !told ? DisplayMode.Flex : DisplayMode.None;
 	}
 
 	static Label Line( Panel parent, int size )
@@ -173,20 +176,28 @@ public sealed class Strike : Component
 
 	// The creeping barrage. Every default is the game's own mortar strike: its first shell lands 6 s after the call, the radio call is heard
 	// after 1 s, and shell n lands n steps further along the caller's line of sight, scattered by up to 0.7 of a step either way.
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_shells", Setting, Help = "Shells in a creeping barrage." )]
 	public static int BarrageShells { get; set; } = 7;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_step", Setting, Help = "Units each creeping barrage shell lands beyond the one before, along the caller's line of sight." )]
 	public static float BarrageStep { get; set; } = 384;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_spread", Setting, Help = "Units a creeping barrage shell may land to either side of, and before or past, its step." )]
 	public static float BarrageSpread { get; set; } = 268.8f;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_delay", Setting, Help = "Seconds from the call to the creeping barrage's first shell." )]
 	public static float BarrageDelay { get; set; } = 6;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_gap_min", Setting, Help = "Fewest seconds between creeping barrage shells." )]
 	public static float BarrageGapMin { get; set; } = 0.4f;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_gap_max", Setting, Help = "Most seconds between creeping barrage shells." )]
 	public static float BarrageGapMax { get; set; } = 0.6f;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_damage", Setting, Help = "Damage at the centre of a creeping barrage shell's blast." )]
 	public static float BarrageDamage { get; set; } = 125;
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_barrage_radius", Setting, Help = "Radius in units of a creeping barrage shell's blast." )]
 	public static float BarrageRadius { get; set; } = 384;
 
@@ -274,7 +285,7 @@ public sealed class Strike : Component
 		if ( _pieces is { } pieces && _sincePieces >= pieces.After )
 		{
 			_pieces = null;
-			PhosphorusBit.Throw( _attacker, _mount, pieces.At, pieces.Normal );
+			PhosphorusBit.Throw( _attacker, _mount, pieces.At, pieces.Normal, plan.Radius );
 		}
 		if ( _next > 0 ) return;
 		if ( _pieces is not null ) return;
@@ -297,6 +308,7 @@ public sealed class Strike : Component
 		round.Family = plan.Family;
 		round.BlastSound = plan.Blast;
 		round.IgniteRadius = plan.Burns ? plan.Radius : 0;
+		round.Tremor = (_kind switch { Kinds.Napalm => 4, Kinds.Phosphorus => 3, Kinds.Barrage => 1.7f, _ => 2 }, 32, 0.7f);
 		if ( _kind is not (Kinds.Napalm or Kinds.Phosphorus) ) return;
 		var ground = Scene.Trace.Ray( start, above + Vector3.Down * 2000 ).WithoutTags( "trigger", "projectile", "player", "npc" ).Run();
 		if ( !ground.Hit ) return;

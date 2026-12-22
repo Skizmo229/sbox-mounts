@@ -33,7 +33,10 @@ public sealed class VehicleTurret : Component, ICameraModifier
 	/// <summary>Where the hands of whoever stands at it go.</summary>
 	[Property] public GameObject LeftHand { get; set; }
 	[Property] public GameObject RightHand { get; set; }
-	/// <summary>How far behind those they stand, if they don't just turn with it, and where there is floor for that. They reach for them from its edge.</summary>
+	/// <summary>
+	/// How far behind those they stand, if they don't just turn with it, and where there is floor for that. At its edge they turn to grips that are
+	/// further away, and lean over to them.
+	/// </summary>
 	[Property] public float ArmLength { get; set; }
 	[Property] public BBox Floor { get; set; }
 
@@ -157,10 +160,25 @@ public sealed class VehicleTurret : Component, ICameraModifier
 	/// <summary>Their seat turns with the gun. This moves it to where they can stand.</summary>
 	void PlaceGunner()
 	{
-		var grips = Turn.Parent.WorldTransform.PointToLocal( (LeftHand.WorldPosition + RightHand.WorldPosition) / 2 );
+		// How much further than that their arms are long enough for, how high their shoulders are, and how far they turn and lean.
+		const float Stretch = 4, Shoulders = 57, MostTurn = 65, MostLean = 11;
+
+		var grips = Turn.Parent.WorldTransform.PointToLocal( (LeftHand.WorldPosition + RightHand.WorldPosition) / 2 ).WithZ( Floor.Center.z );
 		var place = Floor.ClosestPoint( grips + Turn.LocalRotation.Backward * ArmLength );
+		// Along the edge until they are near enough, or as near as they get.
+		for ( var i = 0; i < 4 && place.Distance( grips ) > ArmLength + Stretch; i++ )
+			place = Floor.ClosestPoint( grips + (place - grips).Normal * (ArmLength + Stretch) );
+
+		var reach = grips - place;
+		var missing = MathF.Max( 0, reach.Length - ArmLength );
+		var aside = MathX.DeltaDegrees( Turn.LocalRotation.Yaw(), MathF.Atan2( reach.y, reach.x ).RadianToDegree() );
+		var turn = (aside * MathF.Min( missing / (Stretch * 1.5f), 1 )).Clamp( -MostTurn, MostTurn );
+		var lean = MathF.Min( MathF.Asin( MathF.Min( missing / Shoulders, 1 ) ).RadianToDegree(), MostLean );
+
+		// About their feet.
 		var seat = Gunner.GameObject;
-		seat.LocalPosition = (Turn.LocalRotation.Inverse * (place - Turn.LocalPosition) - Gunner.Hips).WithZ( seat.LocalPosition.z );
+		seat.LocalRotation = Rotation.FromYaw( turn ) * Rotation.FromPitch( lean );
+		seat.LocalPosition = Turn.LocalRotation.Inverse * (place - Turn.LocalPosition) - seat.LocalRotation * Gunner.SeatPosition.LocalPosition;
 	}
 
 	internal void Kick( bool isOther ) => _sinceRecoil[isOther ? 1 : 0] = 0;

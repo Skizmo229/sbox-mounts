@@ -59,7 +59,7 @@ public sealed class WeaponOptions : Component
 	Texture _ownIcon;
 	bool _hasOwnIcon;
 
-	/// <summary>Puts the icon asked for on the weapon. Runs for carried weapons that are put away too, which don't update.</summary>
+	/// <summary>Puts the icon asked for on the weapon, pointing left as the Sandbox game's own do. Runs for carried weapons that are put away too, which don't update.</summary>
 	internal void ShowIcon()
 	{
 		if ( Application.IsDedicatedServer || Weapon is not { } weapon ) return;
@@ -67,13 +67,14 @@ public sealed class WeaponOptions : Component
 		{
 			(_ownIcon, _hasOwnIcon) = (weapon.DisplayIcon, true);
 		}
-		var game = WeaponCards.Script( weapon ) is { } script ? Facts?.Icon( script ) : null;
-		KillNoticeIcons.Note( _ownIcon, game );
+		var script = WeaponCards.Script( weapon );
+		var game = script is null ? null : Facts?.BarIcon( script );
+		if ( game is not null ) KillNoticeIcons.Note( Facts.Icon( script ), game, _ownIcon );
 		var icon = GameIcon && game is not null ? game : _ownIcon;
 		if ( weapon.DisplayIcon != icon ) weapon.DisplayIcon = icon;
 	}
 
-	internal static WeaponFacts Facts => Sandbox.Mounting.Directory.Get( "mcv" ) is Valve.MilitaryConflictVietnam { IsMounted: true } mount ? mount.WeaponFacts : null;
+	internal static WeaponFacts Facts => Sandbox.Mounting.Directory.Get( "mcv" ) is MilitaryConflictVietnam { IsMounted: true } mount ? mount.WeaponFacts : null;
 
 	#endregion
 
@@ -248,13 +249,13 @@ public sealed class KillNoticeIcons : GameObjectSystem<KillNoticeIcons>
 	public KillNoticeIcons( Scene scene ) : base( scene ) => Listen( Stage.FinishUpdate, 10, Swap, nameof( KillNoticeIcons ) );
 
 	/// <summary>
-	/// A weapon's bar picture and the game's icon to show for it. The icon is listed as well, for notices that already have it (the
-	/// option on), so it is turned too. The path is for notices sent from another machine.
+	/// The game's icon of a weapon, and the pictures that the weapon bar can have of it: the same icon pointing left, or one of its model. The
+	/// icon is listed as well, so that a notice that has it already is turned too. The path is for notices sent from another machine.
 	/// </summary>
-	internal static void Note( Texture picture, Texture icon )
+	internal static void Note( Texture icon, params Texture[] pictures )
 	{
 		if ( !icon.IsValid() ) return;
-		foreach ( var shown in new[] { icon, picture } )
+		foreach ( var shown in pictures.Append( icon ) )
 		{
 			if ( shown is null ) continue;
 			_byPicture[shown] = icon;

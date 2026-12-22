@@ -2,7 +2,7 @@ using System;
 using Source1.Mcv;
 using Seat = Source1.Mcv.VehicleDefinition.Seat;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 public sealed partial class MilitaryConflictVietnam
 {
@@ -80,6 +80,12 @@ public sealed partial class MilitaryConflictVietnam
 		Casings = "vietnam_weaponeffect_shelleject_side_mg_m2b", Capacity = rounds, Load = 100, LoadTime = 6, FireRate = 8, Damage = 55, Spread = 0.0025f, Kick = 55
 	};
 
+	/// <summary>In its fork on the jeep's post.</summary>
+	static PlacedGun JeepGun => Browning50.On( -28.8f, -1.65f, 71.6f );
+
+	/// <summary>On the mounting that the jeep has for its own.</summary>
+	static PlacedGun JeepRifle => Recoilless106.On( -64.25f, -0.55f, 65.04f );
+
 	/// <summary>
 	/// The body that the game has for the jeep with the recoilless rifle. Its windshield lies on the hood, as a gun behind it needs. Over one that stands
 	/// up, nothing on level ground ahead could be hit.
@@ -108,16 +114,18 @@ public sealed partial class MilitaryConflictVietnam
 				new()
 				{
 					Path = $"{VehicleModels}/drivable/military_jeep_m38_m2_gun.mdl",
-					Piece = new( $"{Jeep}_machinegun.mdl" ),
+					Piece = new( $"{Jeep}_machinegun.mdl" ) { Without = OldBrowning },
+					Added = [JeepGun.Tilting()],
+					AddedTurning = [JeepGun.Turning()],
 					Axis = new( -28.8f, -1.65f, 74 ),
-					Trunnion = new( -28.8f, -1.65f, 75 ),
-					Muzzle = new( 14.7f, -1.65f, 76 ),
+					Trunnion = JeepGun.Place,
+					Muzzle = JeepGun.Muzzle,
 					Tilting = [new( new Vector3( -52, -8, 72.9f ), new Vector3( 15, 2, 81 ) ), new( new Vector3( -43, -3, 71 ), new Vector3( -39, 0, 73.5f ) )],
 					Turning = [new( new Vector3( -34, -3.2f, 59 ), new Vector3( -30, 0, 62 ) )],
 					Strut = new( new Vector3( -42.2f, -2.3f, 60.7f ), new Vector3( -32.5f, -0.9f, 73.2f ) ),
-					LeftHand = new( -50, 0.8f, 76 ),
-					RightHand = new( -50, -4.1f, 76 ),
-					Ejector = new( -37, -3.5f, 76 )
+					LeftHand = JeepGun.LeftHand,
+					RightHand = JeepGun.RightHand,
+					Ejector = JeepGun.Ejector
 				}
 			]
 		},
@@ -150,20 +158,23 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/military_jeep_m38_m40.mdl",
 			Mass = 1450,
+			// The rifle and the wheel that points it up and down. Its mounting stays.
+			Omitted = [new( new Vector3( -101, -8.2f, 64.1f ), new Vector3( 42.5f, 11, 81 ) ), new( new Vector3( -70, 1.4f, 58.9f ), new Vector3( -58.9f, 6.7f, 69.5f ) )],
 			Mounts =
 			[
 				new()
 				{
 					Path = $"{VehicleModels}/drivable/military_jeep_m38_m40_gun.mdl",
+					Added = [JeepRifle.Tilting()],
 					Axis = new( -55, -0.55f, 56 ),
-					Trunnion = new( -64.25f, -0.55f, 64.25f ),
-					Muzzle = new( 41.3f, -0.55f, 68.95f ),
-					BesideMuzzle = new( -18.2f, -0.55f, 74.1f ),
+					Trunnion = JeepRifle.Place,
+					Muzzle = JeepRifle.Muzzle,
+					BesideMuzzle = new( -31, -0.55f, 73.6f ),
 					Tilting = [new( new Vector3( -100, -8, 64.2f ), new Vector3( 42, 11, 80.5f ) )],
 					// The wheels that turn it and the arm that it is on. The drum under those stands still.
 					Turning = [new( new Vector3( -70, -7, 56 ), new Vector3( -49, 8, 70 ) ), new( new Vector3( -66, -5, 49.7f ), new Vector3( -57.5f, 3, 66 ) )],
-					LeftHand = new( -54.5f, 6.5f, 76 ),
-					RightHand = new( -67.3f, 6.5f, 61 )
+					LeftHand = JeepRifle.LeftHand,
+					RightHand = JeepRifle.RightHand
 				}
 			]
 		},
@@ -179,7 +190,7 @@ public sealed partial class MilitaryConflictVietnam
 				FrontYaw = 40,
 				FrontPitch = -6.5f,
 				Gunner = Seat.InHatch( -60, 16, 29.3f ),
-				Sight = new( -50, 7.6f, 79.3f ),
+				Sight = new( -54, 5.2f, 77.3f ),
 				Zoom = 3,
 				Main = new( "106 mm recoilless rifle", "Weapon_Turrets_M40RR.Single", "vietnam_turrets_muzzleflash_recoilless" )
 				{
@@ -195,8 +206,8 @@ public sealed partial class MilitaryConflictVietnam
 	};
 
 	/// <summary>
-	/// Vehicles go last, because their prefabs are built from models that are put together here. They drive with parts of the Sandbox game, so
-	/// another game that loads this mount doesn't list them.
+	/// Vehicles go last, because their prefabs are built from models that are put together here. They are listed for every game: an installed
+	/// mount loads before the game does, so whether that has what they drive with isn't known yet.
 	/// </summary>
 	protected override Task Mount( MountContext context )
 	{
@@ -209,7 +220,7 @@ public sealed partial class MilitaryConflictVietnam
 		}
 		foreach ( var vehicle in new[] { M38, M38Browning, M38Recoilless, Uaz469, Gaz69, Gaz69A, Wc54, Renault4Cv, Transit, Datsun510, Gaz63, Tanker, Bus, M35A2, Ural375, Zil157, Btr152, M38Radio, M38Top, M38Litter, Gaz69ATop, M35A2Covered, BoxTruck, Ural375Missile, Zil157Missile, Zil157Camouflaged, Btr152Covered, Btr152Camouflaged, M113, T55, Zsu57, Pt76, Pbr, Lssc, Sampan, LongTailSampan, M42, M551, M107, CargoShip, Moped, Scooter, Bicycle } )
 		{
-			if ( !VehicleDefinition.IsSupported || !vehicle.Shape.Whole.Pieces.All( piece => HasModel( piece.Path ) ) ) continue;
+			if ( !vehicle.Shape.Whole.Pieces.All( piece => HasModel( piece.Path ) ) ) continue;
 			AddModel( context, vehicle.Shape.Path, new VehicleModelLoader( vehicle.Shape ) );
 			if ( vehicle.Shape.Whole is var whole && !ReferenceEquals( whole, vehicle.Shape ) ) AddModel( context, whole.Path, new VehicleModelLoader( whole ) );
 			if ( vehicle.Shape.Tracks is { } tracks ) AddModel( context, tracks.Path, new VehicleTrackModelLoader( vehicle.Shape ) );

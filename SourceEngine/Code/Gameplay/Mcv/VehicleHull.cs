@@ -68,6 +68,8 @@ public sealed class VehicleHull : Component
 
 	/// <summary>What the engines turn at, and how hard the jets push, from 0 to 1.</summary>
 	[Sync( SyncFlags.FromHost )] public float Rpm { get; private set; }
+	/// <summary>How far above idling the engine is, from 0 to 1. It has a clutch, so nothing that it drives turns below that.</summary>
+	internal float Revving => MaxRpm > IdleRpm ? ((Rpm - IdleRpm) / (MaxRpm - IdleRpm)).Clamp( 0, 1 ) : 0;
 	[Sync( SyncFlags.FromHost )] public float Thrust { get; private set; }
 	[Sync( SyncFlags.FromHost )] public bool IsAstern { get; private set; }
 	/// <summary>How far the jets are turned to steer, in degrees, the right way round for a propeller that swings with them.</summary>

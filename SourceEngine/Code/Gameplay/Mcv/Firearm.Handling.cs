@@ -17,7 +17,7 @@ public partial class Firearm
 
 	// The hands are busy until then.
 	TimeUntil _occupied;
-	bool Occupied => _occupied > 0;
+	private protected bool Occupied => _occupied > 0;
 	bool _bashHeld, _contextHeld, _reloadHeld, _useAlone, _zoomTapped;
 
 	internal FireModes Mode => Script is { Modes: { Count: > 0 } modes } ? modes[ModeIndex % modes.Count] : FireModes.Semi;
@@ -125,7 +125,7 @@ public partial class Firearm
 		else if ( script.HasBayonet ) actions.Add( $"{Key( "attack2" )} bayonet" );
 		else if ( script.Barrels > 1 ) actions.Add( $"{Key( "attack2" )} {(script.Barrels > 2 ? "all" : "both")} barrels" );
 		else if ( HasSkins ) actions.Add( $"{Key( "attack2" )} skin" );
-		if ( actions.Count > 0 && _explained.Add( string.Join( ",", actions ) ) ) Hint.Show( Scene, $"Hold {Key( "use" )} and press: {string.Join( ", ", actions )}" );
+		if ( actions.Count > 0 && _explained.Add( string.Join( ",", actions ) ) ) Hint.Explain( this, $"Hold {Key( "use" )} and press: {string.Join( ", ", actions )}" );
 	}
 
 	internal override float ScriptCycleTime( float cycle ) => Script?.ModeDelays.GetValueOrDefault( Mode ) is > 0 and var delay && Mode != FireModes.Burst ? delay : cycle;
@@ -169,8 +169,8 @@ public partial class Firearm
 		} );
 	}
 
-	// The game's own numbers for a bash, which no script has. A bayonet does the gun's damage, a little short of as far.
-	const float BashDamage = 35, BashReach = 58, StabReach = 54;
+	// The game's own numbers for a bash and a bayonet's thrust, which no script has.
+	const float BashDamage = 35, BashReach = 58, StabDamage = 175, StabReach = 54;
 	TimeUntil _nextBash;
 	TimeUntil? _bashLands;
 
@@ -197,7 +197,7 @@ public partial class Firearm
 		if ( !stab && !Owner.ThirdPerson )
 			ViewPunch.Apply( Owner, new( Game.Random.Float( -12, -8 ), Game.Random.Float( -2, 2 ), Game.Random.Float( -8, 8 ) ), false );
 		if ( !hit.Hit ) return;
-		var damage = stab ? script.PlayerDamage ?? BashDamage : BashDamage;
+		var damage = stab ? StabDamage : BashDamage;
 		MeleeHit( hit, damage, damage * DamageForce.ImpulsePerDamage, Npcs.IsCharacter( hit.GameObject ) ? "melee_hit" : "melee_hit_world", stab ? ["slash"] : null );
 	}
 
@@ -284,6 +284,7 @@ public partial class Firearm
 	float _unsteady;
 
 	bool Sprinting => Input.Down( Owner.AltMoveButton ) != Owner.RunByDefault;
+	bool SprintsNow => Sprinting && Owner.IsOnGround && !Owner.IsDucking && Owner.Velocity.WithZ( 0 ).Length > 20;
 
 	/// <summary>The cone's scale for how the holder stands and moves.</summary>
 	float Steadiness( ScriptWeapon script )
@@ -291,12 +292,12 @@ public partial class Firearm
 		var moving = Owner.Velocity.WithZ( 0 ).Length > 20;
 		if ( !Owner.IsOnGround )
 		{
-			// Falling or rising fast makes it worse, from a quarter of a jump's speed up to all of it.
+			// Falling or rising fast makes it worse, from a quarter of a jump's speed up. A long fall counts for two jumps.
 			const float jump = 17.4f; // the square root of the game's jump speed, 302
-			var rush = MathF.Sqrt( MathF.Abs( Owner.Velocity.z ) ).Remap( jump * 0.25f, jump, 0, script.JumpSpread, true );
-			return 1 + _unsteady + rush;
+			var rush = MathF.Sqrt( MathF.Abs( Owner.Velocity.z ) ).Remap( jump * 0.25f, jump, 0, 1, false );
+			return 1 + _unsteady + Math.Clamp( rush, 0, 2 ) * script.JumpSpread;
 		}
-		if ( moving && !Owner.IsDucking && Sprinting ) return (script.MoveSpread + _unsteady) * 2;
+		if ( SprintsNow ) return (script.MoveSpread + _unsteady) * 2;
 		return _unsteady + (moving ? Owner.IsDucking ? script.CrouchMoveSpread : Input.Down( "walk" ) ? script.SneakSpread : script.MoveSpread
 			: Owner.IsDucking ? script.CrouchSpread : 1);
 	}

@@ -15,14 +15,26 @@ static class ZombieClothes
 		new( 146, 104, 72 ), new( 172, 96, 64 ), new( 150, 150, 146 ), new( 96, 96, 100 ), new( 236, 232, 220 ), new( 186, 160, 120 )
 	];
 
-	static readonly Dictionary<(Material Original, Color32 Tint), Material> Dyed = new();
+	/// <summary>The dyed cloth, with the import it is a copy of: mounting the game again loads the textures anew, and a copy keeps the old ones.</summary>
+	static readonly Dictionary<(Material Original, Color32 Tint), (Material Cloth, object Import)> Dyed = new();
 	static readonly Dictionary<string, bool> Tintable = new( StringComparer.OrdinalIgnoreCase );
 
-	/// <summary>One of the dyes, a little lighter or darker each time.</summary>
+	/// <summary>
+	/// A bit for every dye that is taken. They are dealt out like cards, so that zombies who come together don't share one until all have been
+	/// used. A list of them can come out of a hotload with its count but without its contents.
+	/// </summary>
+	static int _dealt;
+
+	/// <summary>One of the dyes, a little lighter or darker each time. The shades are few, because every colour's cloth is kept.</summary>
 	internal static Color Random()
 	{
-		var dye = Game.Random.FromArray( Dyes ).ToColor();
-		var shade = Game.Random.Float( 0.85f, 1.1f );
+		if ( _dealt == (1 << Dyes.Length) - 1 ) _dealt = 0;
+		int next;
+		do next = Game.Random.Int( 0, Dyes.Length - 1 );
+		while ( (_dealt & 1 << next) != 0 );
+		_dealt |= 1 << next;
+		var dye = Dyes[next].ToColor();
+		var shade = 0.85f + 0.05f * Game.Random.Int( 0, 5 );
 		return new Color( Math.Min( dye.r * shade, 1 ), Math.Min( dye.g * shade, 1 ), Math.Min( dye.b * shade, 1 ) );
 	}
 
@@ -37,20 +49,26 @@ static class ZombieClothes
 		for ( var i = 0; i < materials.Count; i++ )
 		{
 			var original = materials.GetOriginal( i );
-			if ( !original.IsValid() || !original.Name.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) || !IsTintable( mount, original.Name[prefix.Length..] ) ) continue;
+			if ( !original.IsValid() || !original.Name.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) || !IsTintable( mount, original.Name[prefix.Length..] ) )
+			{
+				// The body it had before, if only for a moment, may have left its cloth in this one's place.
+				if ( materials.GetOverride( i ) is { } left && Dyed.Values.Any( dye => dye.Cloth == left ) ) materials.SetOverride( i, null );
+				continue;
+			}
 			if ( white )
 			{
 				materials.SetOverride( i, null );
 				continue;
 			}
-			if ( !Dyed.TryGetValue( (original, tint), out var dyed ) || !dyed.IsValid() )
+			var import = mount.GetMaterialSource( original );
+			if ( !Dyed.TryGetValue( (original, tint), out var dyed ) || !dyed.Cloth.IsValid() || !ReferenceEquals( dyed.Import, import ) )
 			{
-				dyed = original.CreateCopy();
+				dyed = (original.CreateCopy(), import);
 				// The shader reads the tint as linear light, as it does the material's own $color2.
-				dyed.Set( "g_vSourceColorTint", tint.ToColor( srgb: true ) );
+				dyed.Cloth.Set( "g_vSourceColorTint", tint.ToColor( srgb: true ) );
 				Dyed[(original, tint)] = dyed;
 			}
-			materials.SetOverride( i, dyed );
+			materials.SetOverride( i, dyed.Cloth );
 		}
 	}
 

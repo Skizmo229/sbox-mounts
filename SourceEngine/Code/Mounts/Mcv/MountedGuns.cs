@@ -1,6 +1,6 @@
 using Source1.Mcv;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>
 /// The game's guns on mountings. The numbers are the ones its server sets for ordinary play; only its zombie and training

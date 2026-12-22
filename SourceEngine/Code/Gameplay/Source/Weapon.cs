@@ -457,7 +457,7 @@ public abstract class Weapon : BaseCombatWeapon
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	internal void MeleeSwingEffects( Vector3 start, Vector3 end, bool alternate, bool playSound, string clip = null, string missSound = "melee_miss" )
 	{
-		WaterImpact.TrySplash( Scene, start, end );
+		WaterImpact.TrySplash( Scene, start, end, WaterImpact.Sizes.Small );
 		if ( clip is not null && WeaponModel is ViewModel melee ) melee.PlayMeleeSwing( clip );
 		else if ( alternate && WeaponModel is ViewModel view ) view.OnAlternateAttack( muzzleFlash: false );
 		else WeaponModel?.OnAttack();

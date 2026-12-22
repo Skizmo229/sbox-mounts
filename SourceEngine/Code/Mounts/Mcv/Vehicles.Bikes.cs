@@ -2,7 +2,7 @@ using System;
 using Source1.Mcv;
 using Seat = Source1.Mcv.VehicleDefinition.Seat;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 public sealed partial class MilitaryConflictVietnam
 {
@@ -10,8 +10,9 @@ public sealed partial class MilitaryConflictVietnam
 	/// The game's moped, which has a tubular frame with the tank on its top tube, a rigid fork, pedals and a rack: an early Motobecane Mobylette such as the
 	/// AV3. Its engine, weight and top speed are the AV3's, from the Musee de l'Aventure Industrielle (musee-malartre.com, "Cyclomoteur Motobecane AV3"):
 	/// 49 cc two-stroke, 1.2 hp at 5,000 rpm, 28 kg, 40 km/h, driven straight through a belt and a chain, rod brakes and no suspension. Its tyres are
-	/// 600 mm across. The model is about a third bigger than that. Estimates: the overall ratio, which has the engine just short of its most at top
-	/// speed, the brakes, the drag, the turning circle and where its weight is. In Vietnam a passenger rode on the rack.
+	/// 600 mm across. The model is about a third bigger than that. As it has no clutch, its rider pedals to pull away, and helps along uphill. Estimates:
+	/// the overall ratio, which has the engine just short of its most at top speed, the brakes, the drag, the turning circle and where its weight is. In
+	/// Vietnam a passenger rode on the rack.
 	/// </summary>
 	static VehicleDefinition Moped => new()
 	{
@@ -20,6 +21,7 @@ public sealed partial class MilitaryConflictVietnam
 		Shape = new()
 		{
 			Path = "models/props_vehicles/drivable/motobike_moped.mdl",
+			Paint = new( "moped1" ),
 			Pieces = [new( $"{VehicleModels}/motobike_moped.mdl" )],
 			Offset = new( 8.66f, 0, 22.69f ),
 			Mass = 28,
@@ -55,7 +57,9 @@ public sealed partial class MilitaryConflictVietnam
 			}
 		},
 		MassCenter = new( -2, 0, 20 ),
-		Horsepower = 1.2f,
+		// The Sandbox game's engine pulls as hard at any speed as it does at its most power. A small two-stroke pulls about a quarter harder than that lower
+		// down, where a moped spends its time, and with 1.2 here it took half a minute to 20 mph and never got to its 25. An estimate.
+		Horsepower = 1.5f,
 		MaxRpm = 5000,
 		ShiftRpm = 5000,
 		Gears = [1],
@@ -78,7 +82,11 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Power = "1.2 hp at 5,000 rpm, 49 cc two-stroke",
 			Gearing = "None, no clutch",
-			Drive = "Rear wheel, by a belt and a chain",
+			Drive = "Rear wheel, by a belt and a chain, and by its pedals",
+			// Its pedals and its engine turn the same wheel. Estimates: what a rider can keep up for a minute or so, and the gearing, at which their legs
+			// go round 80 times a minute at 13 mph.
+			PedalPower = 400,
+			CrankRatio = 0.55f,
 			FootDown = new( -6, 12, 4.5f ),
 			Tilt = 8,
 			Smoke = 0.35f
@@ -101,6 +109,7 @@ public sealed partial class MilitaryConflictVietnam
 		Shape = new()
 		{
 			Path = "models/props_vehicles/drivable/scooter.mdl",
+			Paint = new( "scooter1" ),
 			Pieces = [new( $"{VehicleModels}/scooter.mdl" )],
 			Yaw = 90,
 			Offset = new( -2.785f, 0, 0.23f ),
@@ -176,6 +185,7 @@ public sealed partial class MilitaryConflictVietnam
 		Shape = new()
 		{
 			Path = "models/props_vehicles/drivable/bicycle1a.mdl",
+			Paint = new( "bicycle01" ),
 			Pieces = [new( $"{VehicleModels}/bicycle1a.mdl" )],
 			Offset = new( 2.145f, 0, 21.39f ),
 			Mass = 20,

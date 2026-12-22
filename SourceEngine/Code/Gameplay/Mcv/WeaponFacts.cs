@@ -10,12 +10,12 @@ internal sealed class WeaponFacts
 {
 	const string Texts = "resource/vietnam_english.txt", Years = "resource/loadouts/mcv_weapon_by_year.csv", Icons = "materials/panorama/images/icons/equipment";
 
-	readonly Valve.MilitaryConflictVietnam _mount;
+	readonly MilitaryConflictVietnam _mount;
 	readonly IReadOnlyDictionary<string, string> _texts;
 	readonly Dictionary<string, int> _years = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, Texture> _icons = [];
 
-	internal WeaponFacts( Valve.MilitaryConflictVietnam mount, VmtNode texts )
+	internal WeaponFacts( MilitaryConflictVietnam mount, VmtNode texts )
 	{
 		_mount = mount;
 		_texts = texts.GetBlock( "Tokens" )?.Values ?? texts.Values;
@@ -28,19 +28,41 @@ internal sealed class WeaponFacts
 	}
 
 	/// <summary>Null until the game's files can be read.</summary>
-	internal static WeaponFacts Read( Valve.MilitaryConflictVietnam mount ) => mount.ReadResource( Texts ) is { } texts ? new( mount, texts ) : null;
+	internal static WeaponFacts Read( MilitaryConflictVietnam mount ) => mount.ReadResource( Texts ) is { } texts ? new( mount, texts ) : null;
 
 	string Text( string name ) => name is not null && _texts.TryGetValue( name.TrimStart( '#' ), out var text ) && text.Length > 0 ? text : null;
 
-	/// <summary>Null for the few that only have a name in their script.</summary>
-	internal string Name( ScriptWeapon weapon ) => Text( weapon.PrintName );
+	/// <summary>Ours, for the guns whose script points to a text that the game doesn't have.</summary>
+	static readonly Dictionary<string, string> Unnamed = new( StringComparer.OrdinalIgnoreCase )
+	{
+		["weapon_cobra"] = "Cobra",
+		["weapon_dual_cobra"] = "Dual Cobra",
+		["weapon_rhogun"] = "Rhogun",
+		["weapon_dual_rhogun"] = "Dual Rhogun",
+		["weapon_dual_lacoste"] = "Dual Lacoste LDP",
+		["weapon_mg43b"] = "MG 34 Belt",
+		["weapon_pm63_sog"] = "PM-63 RAK SOG",
+		["weapon_dual_pm63_sog"] = "Dual PM-63 RAK SOG"
+	};
 
-	/// <summary>The picture that the game has for it in its own menus, or null.</summary>
-	internal Texture Icon( ScriptWeapon weapon )
+	/// <summary>What the game calls it. Several can have the one name.</summary>
+	internal string Name( ScriptWeapon weapon ) => Text( weapon.PrintName ) ?? Unnamed.GetValueOrDefault( weapon.ClassName );
+
+	/// <summary>Letters on these two are drawn in reverse, so they are only right the other way round.</summary>
+	static bool IsBackwards( ScriptWeapon weapon ) => weapon.ClassName.ToLowerInvariant() is "weapon_mk3a2" or "weapon_stielhand_explosive";
+
+	/// <summary>The picture that the game has for it in its own menus, pointing right, or null.</summary>
+	internal Texture Icon( ScriptWeapon weapon ) => Icon( weapon, IsBackwards( weapon ) );
+
+	/// <summary>The same picture for the weapon bar, where weapons point left.</summary>
+	internal Texture BarIcon( ScriptWeapon weapon ) => Icon( weapon, true );
+
+	Texture Icon( ScriptWeapon weapon, bool mirrored )
 	{
 		var file = $"{Icons}/{weapon.ClassName.ToLowerInvariant()}.svg";
-		if ( _icons.TryGetValue( file, out var icon ) && icon.IsValid() ) return icon;
-		return _mount.GetContentPath( file ) is null ? null : _icons[file] = VectorIconLoader.Draw( _mount, file, $"mount://{_mount.Ident}/{file}.vtex", square: false );
+		var name = $"mount://{_mount.Ident}/{file}{(mirrored ? ".left" : "")}.vtex";
+		if ( _icons.TryGetValue( name, out var icon ) && icon.IsValid() ) return icon;
+		return _mount.GetContentPath( file ) is null ? null : _icons[name] = VectorIconLoader.Draw( _mount, file, name, square: false, mirrored );
 	}
 
 	/// <summary>When it was first made. A pair is two of the one gun.</summary>

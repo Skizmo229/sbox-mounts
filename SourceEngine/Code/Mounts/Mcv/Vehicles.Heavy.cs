@@ -1,7 +1,7 @@
 using Source1.Mcv;
 using Seat = Source1.Mcv.VehicleDefinition.Seat;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>The trucks, the bus and the armored one. Their figures come from the same kinds of sources as the jeeps' do.</summary>
 public sealed partial class MilitaryConflictVietnam
@@ -104,6 +104,8 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/civil_truck_tanker.mdl",
 			Pieces = [.. Parts( "civil_truck_base", [""], 6 ), new( $"{VehicleModels}/civil_truck_back_b.mdl" )],
+			// The cab. The game leaves what is behind it as it is.
+			Paint = new( "civil_truck_cabine" ),
 			Yaw = 90,
 			Offset = new( 0, 0, 1.3f ),
 			Mass = 6600,
@@ -152,6 +154,15 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/urban_bus.mdl",
 			Pieces = Parts( "urban_bus", ["_base", "_rubber"], 5 ),
+			// Its texture doesn't mark the paint. The cream one that the game has too is the lightest, and keeps a darker stripe in any colour. The second is
+			// the lid on the roof.
+			Paint = new( "bus_base_01" )
+			{
+				Repainted = "bus_base_03", Own = new Color32( 74, 130, 104 ), Base = new Color32( 219, 196, 129 ),
+				Panels = [(new( 0, 0.405f, 1, 1 ), 60), (new( 0.805f, 0.83f, 0.9f, 0.89f ), 20)],
+				// The bars of its grille. The board with where it goes is painted on the panel over the windshield, and takes the colour with that.
+				Bare = [new( 0.158f, 0.772f, 0.24f, 0.808f )]
+			},
 			Yaw = 90,
 			Offset = new( 0, 0, 24.7f ),
 			Mass = 8740,
@@ -299,7 +310,7 @@ public sealed partial class MilitaryConflictVietnam
 			Wreck = Charred( "vc_soviet_military_big_truck_base" ),
 			Clearance = 16,
 			FrontWheel = new( 100.1f, 32.5f, 19.5f ),
-			RearWheel = new( -62.35f, 32.5f, 19.5f ),
+			RearWheel = new( -62.35f, 32.5f, 20.05f ),
 			Tandem = 48.7f,
 			WheelRadius = 19.75f,
 			WheelWidth = 12.3f,
@@ -348,7 +359,7 @@ public sealed partial class MilitaryConflictVietnam
 			Wreck = Charred( "vc_soviet_apc_base" ),
 			Clearance = 15,
 			FrontWheel = new( 100.1f, 32.5f, 19.5f ),
-			RearWheel = new( -56.25f, 32.5f, 19.5f ),
+			RearWheel = new( -56.25f, 32.5f, 20.05f ),
 			Tandem = 48.7f,
 			WheelRadius = 19.75f,
 			WheelWidth = 12.3f,

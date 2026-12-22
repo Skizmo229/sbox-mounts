@@ -146,7 +146,7 @@ internal sealed class SourceModel( SourceGameMount mount, string path, (MdlFile 
 		{
 			try
 			{
-				animations = mdl.ReadAnimations( mdlStream, filename, open, animationFiles, mount.HasFadedContent, mount.HasTwoFramePoses );
+				animations = mdl.ReadAnimations( mdlStream, filename, open, animationFiles, mount.HasFadedContent, mount.HasTwoFramePoses, mount.HasPlainLayers );
 			}
 			catch ( Exception e ) when ( MdlFile.IsDataError( e ) )
 			{

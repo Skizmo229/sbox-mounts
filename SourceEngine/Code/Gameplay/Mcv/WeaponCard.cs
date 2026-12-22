@@ -4,8 +4,9 @@ using Sandbox.UI;
 namespace Source1.Mcv;
 
 /// <summary>
-/// A card in the corner of a player's own screen about the weapon they have just picked up: its picture, its name and what the game says about it.
-/// It closes by itself.
+/// A card in the corner of a player's own screen about the weapon they have just picked up: its picture, its name and what the game says about it,
+/// with a window under it for the keys of what it does besides attacking. Both close by themselves, or as soon as the player does anything but move
+/// and look around.
 /// </summary>
 [Hide]
 public sealed class WeaponCard : Component
@@ -15,7 +16,8 @@ public sealed class WeaponCard : Component
 
 	// Above the health display, where neither the weapon bar, the notices, the ammunition nor a vehicle's display is.
 	const string Style = """
-		.weapon { position: absolute; left: 2vw; bottom: calc( 2vw + 112px ); flex-direction: column; width: 390px; padding: 14px 20px 16px 20px; font-family: Poppins; color: white; background-color: rgba( 0, 0, 0, 0.6 ); border-radius: 10px; }
+		.cards { position: absolute; left: 2vw; bottom: calc( 2vw + 112px ); flex-direction: column; width: 390px; }
+		.weapon { flex-direction: column; padding: 14px 20px 16px 20px; font-family: Poppins; color: white; background-color: rgba( 0, 0, 0, 0.6 ); border-radius: 10px; }
 		.icon { width: 100%; height: 88px; margin-bottom: 10px; background-size: contain; background-position: center; background-repeat: no-repeat; }
 		.name { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
 		.line { flex-direction: row; }
@@ -25,8 +27,13 @@ public sealed class WeaponCard : Component
 
 	Weapon _weapon;
 	BaseInventoryComponent _inventory;
-	Panel _card;
+	Panel _cards, _keys;
+	string _written = "";
+	TimeUntil _nextKeys;
 	float _age;
+	bool _isUp;
+
+	internal bool IsAbout( Weapon weapon ) => _weapon == weapon;
 
 	internal static WeaponCard Show( Weapon weapon, Texture icon, string name, Dictionary<string, string> facts, ScriptWeapon gun )
 	{
@@ -36,21 +43,39 @@ public sealed class WeaponCard : Component
 		// Below the game's own menus.
 		screen.ZIndex = 10;
 		var overlay = screen.AddOverlay();
-		overlay.StyleSheet.Parse( Style + ShotTargets.Style );
+		overlay.StyleSheet.Parse( Style + ShotTargets.Style + WeaponKeys.Style );
 
 		var card = go.AddComponent<WeaponCard>();
-		(card._weapon, card._inventory, card._card) = (weapon, weapon.Inventory, Add( overlay, "weapon" ));
-		card._card.Style.Opacity = 0;
-		if ( icon.IsValid() ) Add( card._card, "icon" ).Style.BackgroundImage = icon;
-		Write( card._card, "name", name );
+		(card._weapon, card._inventory, card._cards) = (weapon, weapon.Inventory, Add( overlay, "cards" ));
+		card._cards.Style.Opacity = 0;
+		var stats = Add( card._cards, "weapon" );
+		if ( icon.IsValid() ) Add( stats, "icon" ).Style.BackgroundImage = icon;
+		Write( stats, "name", name );
 		foreach ( var (fact, value) in facts )
 		{
-			var line = Add( card._card, "line" );
+			var line = Add( stats, "line" );
 			Write( line, "fact", fact );
 			Write( line, "value", value );
 		}
-		if ( gun is not null ) ShotTargets.Add( card._card, gun );
+		if ( gun is not null ) ShotTargets.Add( stats, gun );
+		card.ShowKeys();
 		return card;
+	}
+
+	/// <summary>Some are only known once the weapon's models have loaded, and some change with how it's set.</summary>
+	void ShowKeys()
+	{
+		if ( !_nextKeys || !_weapon.IsValid() ) return;
+		_nextKeys = 0.25f;
+		var keys = WeaponKeys.Of( _weapon ).ToArray();
+		if ( WeaponKeys.Signature( keys ) is var signature && signature == _written ) return;
+		_written = signature;
+		if ( keys.Length > 0 ) WeaponKeys.Write( _keys ??= Add( _cards, "keys" ), keys );
+		else
+		{
+			_keys?.Delete( true );
+			_keys = null;
+		}
 	}
 
 	protected override void OnUpdate()
@@ -63,9 +88,30 @@ public sealed class WeaponCard : Component
 			return;
 		}
 		// The card of a weapon from the spawn menu waits, unseen, until that is closed.
-		if ( !Mouse.Active ) _age += RealTime.Delta;
-		_card.Style.Opacity = IsHudHidden ? 0 : MathF.Min( _age, Duration - _age ).LerpInverse( 0, Fade );
+		if ( !Mouse.Active )
+		{
+			_age += RealTime.Delta;
+			// It fades from as far as it had come in.
+			if ( _isUp && ActsNow() ) _age = MathF.Max( _age, Duration - MathF.Min( _age, Fade ) );
+		}
+		// The key that closes a menu isn't done with the weapon in hand.
+		_isUp = !Mouse.Active;
+		ShowKeys();
+		_cards.Style.Opacity = IsHudHidden ? 0 : MathF.Min( _age, Duration - _age ).LerpInverse( 0, Fade );
 	}
+
+	/// <summary>Whether the player does anything but move about and look around: shooting, aiming, reloading, using, dropping, changing weapons.</summary>
+	static bool ActsNow()
+	{
+		if ( Input.Down( "attack1" ) || Input.Down( "attack2" ) ) return true;
+		var pressed = Input.ActionNames.Where( action => Input.Pressed( action ) ).ToArray();
+		if ( pressed.Length == 0 ) return false;
+		// One key can be bound to a way of moving and to something else as well.
+		var moves = Input.ActionNames.Where( IsMovement ).Select( action => Input.GetButtonOrigin( action ) ).ToHashSet();
+		return pressed.Any( action => !IsMovement( action ) && !moves.Contains( Input.GetButtonOrigin( action ) ) );
+	}
+
+	static bool IsMovement( string action ) => Input.GetGroupName( action ) == "Movement";
 
 	/// <summary>Anything in the Sandbox game can hide its own health display, the camera that takes pictures for one. This goes with it.</summary>
 	static bool IsHudHidden => Game.TypeLibrary.GetType( "Hud" )?.Methods.FirstOrDefault( method => method.Name == "IsVisible" ) is { IsStatic: true, Parameters: [{ ParameterType.IsEnum: true } element] } isVisible
@@ -101,7 +147,7 @@ public sealed class WeaponCards : GameObjectSystem<WeaponCards>
 
 	void Look()
 	{
-		if ( !_nextLook || Application.IsDedicatedServer || !Game.IsPlaying || Sandbox.Mounting.Directory.Get( "mcv" ) is not Valve.MilitaryConflictVietnam { IsMounted: true } mount ) return;
+		if ( !_nextLook || Application.IsDedicatedServer || !Game.IsPlaying || Sandbox.Mounting.Directory.Get( "mcv" ) is not MilitaryConflictVietnam { IsMounted: true } mount ) return;
 		_nextLook = Interval;
 
 		var player = Scene.GetAll<PlayerController>().FirstOrDefault( player => !player.IsProxy );
@@ -115,7 +161,7 @@ public sealed class WeaponCards : GameObjectSystem<WeaponCards>
 		if ( !inventory.IsValid() ) return;
 
 		var carried = inventory.Items.OfType<Weapon>().ToHashSet();
-		if ( _armed && carried.Where( weapon => !_carried.Contains( weapon ) && Script( weapon ) is not null && !LinkedLauncher.IsLinked( weapon ) ).ToArray() is { Length: > 0 } arrived )
+		if ( _armed && carried.Where( weapon => !_carried.Contains( weapon ) && IsNews( weapon ) ).ToArray() is { Length: > 0 } arrived )
 		{
 			_arrived.AddRange( arrived );
 			_settled = Settling;
@@ -129,14 +175,33 @@ public sealed class WeaponCards : GameObjectSystem<WeaponCards>
 		if ( weapon.IsValid() ) Show( mount, weapon );
 	}
 
-	void Show( Valve.MilitaryConflictVietnam mount, Weapon weapon )
+	/// <summary>A rifle's launcher comes with it, and the gun that is left of a pair was in hand before.</summary>
+	static bool IsNews( Weapon weapon ) => Script( weapon ) is not null && !LinkedLauncher.IsLinked( weapon ) && weapon is not Firearm { IsLeftOver: true, WasDropped: false };
+
+	/// <summary>What its card would say, or null if it gets none: it's off, it had one just now, or there is nothing to say.</summary>
+	Dictionary<string, string> FactsFor( WeaponFacts about, Weapon weapon, ScriptWeapon script )
 	{
-		if ( weapon.GetComponent<WeaponOptions>( true ) is { StatsCard: false } ) return;
-		if ( Script( weapon ) is not { } script || mount.WeaponFacts is not { } about || about.About( script ) is not { Count: > 0 } facts ) return;
-		if ( _shown.TryGetValue( script.ClassName, out var since ) && since < Again ) return;
+		if ( about is null || script is null || weapon.GetComponent<WeaponOptions>( true ) is { StatsCard: false } ) return null;
+		if ( _shown.TryGetValue( script.ClassName, out var since ) && since < Again ) return null;
+		var facts = about.About( script );
+		return facts.Count > 0 || WeaponKeys.Of( weapon ).Any() ? facts : null;
+	}
+
+	/// <summary>Whether the keys of a weapon that the player here holds are on the screen or about to be, so that nothing else has to tell them.</summary>
+	internal static bool TellsKeys( Weapon weapon )
+	{
+		if ( weapon.Scene.GetSystem<WeaponCards>() is not { } cards ) return false;
+		if ( cards._card.IsValid() && cards._card.IsAbout( weapon ) ) return true;
+		return cards._armed && cards._inventory.IsValid() && weapon.Inventory == cards._inventory && (!cards._carried.Contains( weapon ) || cards._arrived.Contains( weapon ))
+			&& IsNews( weapon ) && cards.FactsFor( WeaponOptions.Facts, weapon, Script( weapon ) ) is not null;
+	}
+
+	void Show( MilitaryConflictVietnam mount, Weapon weapon )
+	{
+		if ( Script( weapon ) is not { } script || mount.WeaponFacts is not { } about || FactsFor( about, weapon, script ) is not { } facts ) return;
 		_shown[script.ClassName] = 0;
 		if ( _card.IsValid() ) _card.GameObject.Destroy();
-		_card = WeaponCard.Show( weapon, about.Icon( script ) ?? weapon.DisplayIcon, about.Name( script ) ?? weapon.DisplayName, facts, Valve.MilitaryConflictVietnam.IsGun( script ) ? script : null );
+		_card = WeaponCard.Show( weapon, about.Icon( script ) ?? weapon.DisplayIcon, about.Name( script ) ?? weapon.DisplayName, facts, MilitaryConflictVietnam.IsGun( script ) ? script : null );
 	}
 
 	/// <summary>The game's script of a weapon, or null if it is another game's. A weapon can come over the network before its models do.</summary>

@@ -201,11 +201,12 @@ public struct VertexLitGenericTreeSway : ISurface
 #include "generic_surface_body.slangh"
 
 	// MCV's vertex shader moves each vertex in world space: a slow sway where the mask's red or green is, a fast flutter where its
-	// green is, both where its blue is. The squared distance from the world's origin sets each place's phase.
+	// green is, both where its blue is. The squared distance from the world's origin sets each place's phase. The hook gets the
+	// vertex's world position as it is: the engine takes its offset near the camera off afterwards, so adding it here would tie
+	// every phase to the camera and make the plants thrash whenever the camera moves.
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
-		float3 position = v.Position + g_vHighPrecisionLightingOffsetWs.xyz;
-		float place = dot( position, position );
+		float place = dot( v.Position, v.Position );
 		float low = v.Time * SourceTreeSway.x + place * SourceTreeSwayNoise.x;
 		float3 slow = SourceTreeSway.z * float3( sin( low ), sin( 1.2 * low + 0.6 ), sin( 3 * low + 3 ) );
 		float high = v.Time * SourceTreeSway.y + 2 * place * SourceTreeSwayNoise.y;

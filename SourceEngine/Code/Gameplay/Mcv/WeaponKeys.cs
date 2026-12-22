@@ -1,0 +1,96 @@
+using Sandbox.UI;
+
+namespace Source1.Mcv;
+
+/// <summary>Something special that a weapon does, the actions whose keys are pressed together for it, and how they are if not just pressed.</summary>
+readonly record struct WeaponKey( string Does, string[] Actions, string How = null );
+
+/// <summary>
+/// The window under a weapon's card with the keys for what it does besides plain attacks and aiming. The keys are the ones this player has set.
+/// </summary>
+static class WeaponKeys
+{
+	internal const string Style = """
+		.keys { flex-direction: column; margin-top: 8px; padding: 12px 20px 14px 20px; font-family: Poppins; color: white; background-color: rgba( 0, 0, 0, 0.6 ); border-radius: 10px; }
+		.special { flex-direction: row; align-items: center; margin-top: 3px; margin-bottom: 3px; }
+		.combo { flex-direction: row; align-items: center; width: 145px; flex-shrink: 0; }
+		.key { font-size: 13px; font-weight: 700; line-height: 18px; padding-left: 7px; padding-right: 7px; border-radius: 4px; background-color: rgba( 255, 255, 255, 0.2 ); }
+		.with { font-size: 13px; opacity: 0.7; margin-left: 4px; margin-right: 4px; }
+		.how { font-size: 13px; opacity: 0.7; margin-right: 5px; }
+		.does { font-size: 15px; font-weight: 600; flex-grow: 1; flex-shrink: 1; line-height: 18px; }
+		""";
+
+	/// <summary>None for a weapon that only attacks.</summary>
+	internal static IEnumerable<WeaponKey> Of( Weapon weapon ) => weapon switch
+	{
+		Binoculars glasses => Binoculars( glasses ),
+		Firearm gun => gun.Keys(),
+		GrenadeWeapon grenade => Grenade( grenade ),
+		Melee blade => Blade( blade ),
+		MineLayer => [new( "Set up the stake, then the mine at the other end of its wire", ["attack1"] ), new( "Disarm a mine you look at", ["use"] )],
+		GasMask => [new( "Put it on, or take it off", ["attack1"] )],
+		Supplies supplies =>
+		[
+			new( !supplies.Drops ? "Give morphine to whoever is in front of you" : supplies.Heals ? "Throw a medical box for others" : "Throw an ammunition box for others", ["attack1"] ),
+			new( supplies.Heals ? "Heal yourself" : "Refill your own guns", ["attack2"] )
+		],
+		_ => []
+	};
+
+	static IEnumerable<WeaponKey> Binoculars( Binoculars glasses )
+	{
+		yield return new( "Look through them", ["attack2"], "Hold" );
+		if ( glasses.Chosen != Strike.Kinds.None ) yield return new( "Call in the strike, while you look through them", ["attack1"] );
+		if ( glasses.ChangesStrike ) yield return new( "Change the kind of strike", ["reload"] );
+	}
+
+	static IEnumerable<WeaponKey> Grenade( GrenadeWeapon grenade )
+	{
+		if ( grenade.Payload == GrenadeWeapon.Payloads.Charge ) yield return new( "Stick it to a surface within reach", ["attack2"] );
+		else
+		{
+			yield return new( "Toss it underarm, about half as far", ["attack2"] );
+			yield return new( "Roll it along the ground", ["duck", "attack2"] );
+		}
+		if ( grenade.HasSmokes ) yield return new( "Change the color of the smoke", ["reload"] );
+	}
+
+	static IEnumerable<WeaponKey> Blade( Melee blade )
+	{
+		if ( blade.IsFists )
+		{
+			yield return new( "Punch with the other hand", ["attack2"], "Tap" );
+			yield return new( "Draw back, and let go to punch hard and knock a gun away", ["attack2"], "Hold" );
+			yield break;
+		}
+		if ( WeaponCards.Script( blade ) is { AlternateDamage: > 0 } )
+			yield return blade.WindsUp ? new( "Wind up, and let go to swing hard", ["attack2"], "Hold" )
+				: new( blade.Stabs ? "Stab, which is deadly from behind" : "Strike harder", ["attack2"] );
+		if ( blade.CanThrow ) yield return new( "Throw it. Hold to draw back first", ["reload"] );
+	}
+
+	/// <summary>Fills the window, one line for each.</summary>
+	internal static void Write( Panel window, IEnumerable<WeaponKey> keys )
+	{
+		window.DeleteChildren( true );
+		foreach ( var key in keys )
+		{
+			var line = new Panel( window, "special" );
+			var combo = new Panel( line, "combo" );
+			if ( key.How is { } how ) Add( combo, "how", how );
+			for ( var i = 0; i < key.Actions.Length; i++ )
+			{
+				if ( i > 0 ) Add( combo, "with", "+" );
+				Add( combo, "key", Label( key.Actions[i] ) );
+			}
+			Add( line, "does", key.Does );
+		}
+	}
+
+	/// <summary>Changes when the lines or the player's keys do.</summary>
+	internal static string Signature( IEnumerable<WeaponKey> keys ) => string.Join( "|", keys.Select( key => $"{key.How} {string.Join( "+", key.Actions.Select( Label ) )} {key.Does}" ) );
+
+	static string Label( string action ) => Input.GetButtonOrigin( action )?.ToUpperInvariant() ?? "NO KEY";
+
+	static void Add( Panel parent, string classes, string text ) => new Label { Parent = parent, Text = text }.AddClass( classes );
+}

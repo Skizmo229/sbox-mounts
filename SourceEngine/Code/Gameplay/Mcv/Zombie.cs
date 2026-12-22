@@ -26,6 +26,8 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 	[Property] public float WalkSpeed { get; set; } = 125;
 	[Property] public float RunSpeed { get; set; } = 225;
 	[Property] public bool FireProof { get; set; }
+	/// <summary>Whether it's small enough to run under a mine's tripwire.</summary>
+	[Property] public bool PassesWires { get; set; }
 	/// <summary>The share of its health that a blow or a blast must take to send it reeling.</summary>
 	[Property] public float StaggerShare { get; set; } = 0.25f;
 	[Property] public float MedicDrop { get; set; }
@@ -47,6 +49,10 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 	const float Memory = 12, PathInterval = 0.25f;
 	GameObject _prey;
 	TimeSince _seen;
+	// Where it goes for prey that smoke hides from it, and how near it must come to give them up.
+	const float Searched = 40;
+	Vector3 _known;
+	bool _blinded;
 	TimeSince _path = 10;
 	TimeUntil _nextCry, _nextPain;
 	bool _chosen;
@@ -68,7 +74,8 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		if ( !Networking.IsHost || _chosen ) return;
 		_chosen = true;
 		Look = Game.Random.Int( 0, 1000 );
-		if ( RandomClothes ) ClothesColor = ZombieClothes.Random();
+		// A colour it already has, from a save or a copy, stays.
+		if ( RandomClothes && ClothesColor == Color.White ) ClothesColor = ZombieClothes.Random();
 		_wasRandom = RandomClothes;
 		if ( Hats.Count > 0 && Game.Random.Float() < HatChance ) Hat = Game.Random.FromList( Hats );
 		if ( Bodies.Count > 0 && Renderer?.GetComponent<MountedModel>( true ) is { } mounted ) mounted.SpawnModel = Game.Random.FromList( Bodies );
@@ -173,8 +180,17 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 				hunted.SetRelationship( GameObject, Disposition.Hostile );
 			_prey = seen;
 			_seen = 0;
+			_known = seen.WorldPosition;
+			_blinded = false;
 		}
 		else if ( !_prey.IsValid() || _seen > Memory || !IsLiveTarget( _prey ) || GetDisposition( _prey ) != Disposition.Hostile ) _prey = null;
+		else
+		{
+			// It knows its way round a corner, but in smoke only where they were.
+			_blinded = SmokeScreen.Hides( Scene, EyePosition, CombatNpc.Body( _prey ).Center );
+			if ( !_blinded ) _known = _prey.WorldPosition;
+			else if ( WorldPosition.WithZ( 0 ).Distance( _known.WithZ( 0 ) ) < Searched ) _prey = null;
+		}
 		return _prey;
 	}
 
@@ -191,7 +207,8 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		}
 		if ( _path < PathInterval ) return;
 		_path = 0;
-		mover.MoveTo( target.WorldPosition, stop * 0.9f, Pace, target );
+		if ( _blinded ) mover.MoveTo( _known, Searched * 0.5f, Pace );
+		else mover.MoveTo( target.WorldPosition, stop * 0.9f, Pace, target );
 	}
 
 	internal float Pace => _parts.Select( part => part.Speed ).FirstOrDefault( speed => speed is not null ) ?? RunSpeed;

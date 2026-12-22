@@ -82,11 +82,12 @@ internal sealed partial class MdlFile
 	/// <paramref name="shared"/> holds included animation models already read for another model of the same mount.
 	/// <paramref name="fadesLayers"/> reads the layers that a pose parameter fades in (<see cref="SourceModelSequenceData.LayerRamp.IsFadedIn"/>).
 	/// <paramref name="twoFramePoses"/> takes an aiming pose stored as two frames for a still one, and its first frame for the pose.
+	/// <paramref name="plainLayers"/> gives the clip under its additive layers the hands' IK hold rather than each of the layers, whose holds would add up.
 	/// </summary>
 	internal ImportedAnimations ReadAnimations( Stream stream, string filename, Func<string, Stream> open,
 		Dictionary<string, WeakReference<AnimationFile>> shared = null, bool fadesLayers = false,
-		bool twoFramePoses = false )
-		=> new AnimationImporter( this, ReadFile( stream ), filename, open, shared, fadesLayers ) { TwoFramePoses = twoFramePoses }.Import();
+		bool twoFramePoses = false, bool plainLayers = false )
+		=> new AnimationImporter( this, ReadFile( stream ), filename, open, shared, fadesLayers ) { TwoFramePoses = twoFramePoses, PlainLayers = plainLayers }.Import();
 
 	internal static bool IsDataError( Exception e ) => e is IOException or InvalidDataException or NotSupportedException
 		or ArgumentException or IndexOutOfRangeException or ArithmeticException;
@@ -350,6 +351,7 @@ internal sealed partial class MdlFile
 		private readonly Dictionary<string, WeakReference<AnimationFile>> shared;
 		private readonly bool fadesLayers;
 		internal bool TwoFramePoses { get; init; }
+		internal bool PlainLayers { get; init; }
 		private readonly List<AnimationSource> sources = [];
 		private readonly HashSet<string> visited = new( StringComparer.OrdinalIgnoreCase );
 		// The virtual model's sequence table: the first definition of a name wins.
@@ -1118,6 +1120,8 @@ internal sealed partial class MdlFile
 			var poseBuffer = ikBones.Count > 0 || groundChains.Count > 0 ? new Transform[bind.Length] : null;
 			var covered = masked ? new bool[bind.Length] : null;
 			var ik = NewIkContext();
+			var holds = PlainLayers && !masked && omit is { Count: > 0 } ? NewIkContext() : null;
+			var holdBuffers = holds is null ? null : new PoseBuffers( bind.Length );
 			Dictionary<string, float[]> releases = null;
 			Dictionary<string, float[][]> contacts = null;
 			for ( var frame = 0; frame < frameCount; frame++ )
@@ -1156,7 +1160,12 @@ internal sealed partial class MdlFile
 						throw new InvalidDataException( "Non-finite or degenerate animation pose." );
 					pose[bone].Rotation = q.Normal;
 				}
-				frames[frame] = WithIkBones( pose, buffers, ik, delta );
+				if ( holds is not null )
+				{
+					foreach ( var rules in holds ) rules.Clear();
+					Accumulate( null, holdBuffers, source, index, cycle, 1, 0, cell, parameters, ik: holds );
+				}
+				frames[frame] = WithIkBones( pose, buffers, delta && PlainLayers ? null : holds ?? ik, delta );
 				if ( !delta && !masked && ik is not null ) BakeGround( frames[frame], pose, buffers, ik, frame, frameCount, ref contacts );
 				if ( masked && ik is not null ) RecordReleases( ik, frame, frameCount, ref releases );
 			}

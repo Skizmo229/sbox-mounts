@@ -147,7 +147,7 @@ public sealed class ZombieGun : ZombieBehaviour
 	// Not in the game's settings.
 	const float Nearest = 140, Farthest = 1800, Burst = 3.5f;
 	const string Arms = "gesture", Flash = "vietnam_muzzleflash_machinegun_type4_tp";
-	enum States { Idle, Raising, Firing, Lowering }
+	public enum States { Idle, Raising, Firing, Lowering }
 	[Sync( SyncFlags.FromHost )] States State { get; set; }
 	[Sync( SyncFlags.FromHost )] float Pitch { get; set; }
 	string _raise, _loop, _lower;

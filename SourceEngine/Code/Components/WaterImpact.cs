@@ -4,13 +4,16 @@ namespace Source1;
 [Hide]
 public sealed class WaterImpact : Component, Component.ITriggerListener
 {
+	/// <summary>What entered the water: a ripple for something soft, small for a blade and large for a bullet or anything heavy.</summary>
+	public enum Sizes { Ripple, Small, Large }
+
 	[Property] public string Mount { get; set; }
 
 	/// <summary>Play a local splash where a resolved shot enters mounted water.</summary>
-	public static bool TrySplash( Scene scene, Vector3 start, Vector3 end )
+	public static bool TrySplash( Scene scene, Vector3 start, Vector3 end, Sizes size = Sizes.Large )
 	{
 		if ( Application.IsDedicatedServer || TraceEntry( scene, start, end, out var position ) is not { } water ) return false;
-		WeaponEffects.WaterSplash( position, water.Mount, water.Tags.Has( "slime" ) );
+		WeaponEffects.WaterSplash( position, water.Mount, water.Tags.Has( "slime" ), size );
 		return true;
 	}
 
@@ -50,7 +53,7 @@ public sealed class WaterImpact : Component, Component.ITriggerListener
 	static void BroadcastSplash( Vector3 position, string mount, bool slime, bool rippleOnly )
 	{
 		if ( Application.IsDedicatedServer ) return;
-		if ( rippleOnly ) FlatQuad.WaterRipple( position, Vector3.Up, mount );
-		else WeaponEffects.WaterSplash( position, mount, slime );
+		if ( !rippleOnly ) WeaponEffects.WaterSplash( position, mount, slime );
+		else if ( !WeaponEffects.WaterParticle( position, mount, Sizes.Ripple ) ) FlatQuad.WaterRipple( position, Vector3.Up, mount );
 	}
 }

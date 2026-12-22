@@ -7,10 +7,12 @@ namespace Source1.Mcv;
 [Title( "MCV Map Objectives" ), Category( "Source Engine" )]
 public sealed class MapObjectives : Component
 {
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_objective_flags", ConVarFlags.Saved | ConVarFlags.Replicated | ConVarFlags.Server | ConVarFlags.GameSetting,
-		Help = "Show the flags of conquest and capture the flag points on Military Conflict: Vietnam maps." )]
+		Help = "Show the flags of conquest and capture the flag points on Military Conflict: Vietnam maps. Conquest's can be captured, by soldiers too." )]
 	public static bool ShowFlags { get; set; }
 
+	[Group( "Military Conflict: Vietnam" )]
 	[ConVar( "mcv_demolition_objects", ConVarFlags.Saved | ConVarFlags.Replicated | ConVarFlags.Server | ConVarFlags.GameSetting,
 		Help = "Show the explosives and supply crates of the demolition mode on Military Conflict: Vietnam maps." )]
 	public static bool ShowDemolition { get; set; }

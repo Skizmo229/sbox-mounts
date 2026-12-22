@@ -171,7 +171,7 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 		body.EnableImpactDamage = false;
 		body.LinearDamping = 0.5f;
 		body.Locking = new() { Pitch = true, Roll = true };
-		body.MotionEnabled = false;
+		body.MotionEnabled = Mount.NpcsFallWhenSpawned;
 		var npc = root.AddComponent<T>();
 		var model = new GameObject( root, true, "model" );
 		AddModel( model, bones: true );

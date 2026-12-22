@@ -10,9 +10,14 @@ internal sealed record VehicleShape
 {
 	/// <summary>
 	/// A model that it is made of. One with a place of its own is there on the vehicle, turned by its yaw alone or by all its angles, and made that much
-	/// bigger along each of its own axes. The rest lie as the body does. Of one with a bone named, only what moves with that is used.
+	/// bigger along each of its own axes. The rest lie as the body does. Of one with bones named, only what moves with those is used.
 	/// </summary>
-	public readonly record struct Piece( string Path, float Yaw = 0, bool Solid = true, Vector3? At = null, Angles? Turn = null, Vector3? Scale = null, string Bone = null );
+	public readonly record struct Piece( string Path, float Yaw = 0, bool Solid = true, Vector3? At = null, Angles? Turn = null, Vector3? Scale = null, string[] Bones = null )
+	{
+		/// <summary>The material of what is left out of it, and where the rest of that is on the vehicle: what lies wholly in one of these.</summary>
+		public string Without { get; init; }
+		public BBox[] Omitted { get; init; }
+	}
 
 	/// <summary>Something that is left of it when it blows up, and where that was. Charred ones are a part as it always was, blackened.</summary>
 	public readonly record struct Fragment( string Path, Vector3 Position = default, bool Charred = false );
@@ -131,6 +136,9 @@ internal sealed record VehicleShape
 	/// <summary>No collision is lower than this, that far ahead. Tracks have to meet a wall before anything above them does.</summary>
 	public float FloorAt( float x ) => Clearance + (Tracks is null ? 0 : TrackShape.Rise * MathF.Max( 0, MathF.Max( x - FrontWheel.x, RearWheel.x - x ) ));
 
+	/// <summary>What of it is painted, for one whose colour can be changed.</summary>
+	public PaintShape Paint { get; init; }
+
 	/// <summary>Whether a part of its collision is of something that is left out, or that moves by itself.</summary>
 	public bool IsLoose( BBox hull ) => Omitted.Any( box => box.Contains( hull.Center ) ) || Mounts.Any( gun => gun.Swings( hull ) );
 
@@ -138,13 +146,32 @@ internal sealed record VehicleShape
 	public VehicleShape Whole => Tracks is null && Turret is null && Mounts.Length == 0 && Motor is null ? this : this with
 	{
 		Path = Path.Replace( ".mdl", "_whole.mdl" ),
-		Pieces = [.. Pieces, .. Tracks?.Piece is { } piece ? new[] { piece } : [], .. Turret?.Pieces ?? [], .. Mounts.Select( gun => gun.Piece ).OfType<Piece>(),
+		Pieces = [.. Pieces, .. Tracks?.Piece is { } piece ? new[] { piece } : [], .. Turret?.Pieces ?? [], .. Turret?.Top?.Added ?? [],
+			.. Mounts.Select( gun => gun.Piece ).OfType<Piece>(), .. Mounts.SelectMany( gun => gun.Added.Concat( gun.AddedTurning ) ),
 			.. Motor?.Pieces ?? [], .. Motor is { } motor ? new[] { motor.Propeller } : []],
 		Tracks = null,
 		Turret = null,
 		Mounts = [],
 		Motor = null
 	};
+}
+
+/// <summary>The paint of a vehicle, which <see cref="VehiclePaint"/> gives another colour.</summary>
+/// <param name="Material">The name of the material that has it.</param>
+internal sealed record PaintShape( string Material )
+{
+	/// <summary>The one that is used instead once it is painted, for one that comes in a colour. Its paint is light, so that it can take on others.</summary>
+	public string Repainted { get; init; }
+	/// <summary>The colour that it comes in, and the one of the paint in the material that takes on others.</summary>
+	public Color Own { get; init; } = Color.White;
+	public Color Base { get; init; } = Color.White;
+	/// <summary>
+	/// Where its painted panels are in the texture, for one that doesn't mark its paint: from the left and the top to the right and the bottom. Only patches
+	/// of triangles that are at least so many inches long count, as smaller parts lie between them.
+	/// </summary>
+	public (Vector4 Area, float Size)[] Panels { get; init; } = [];
+	/// <summary>Where in those something else is that isn't painted, such as a grille.</summary>
+	public Vector4[] Bare { get; init; } = [];
 }
 
 /// <summary>The wheels and belts of a tracked vehicle, where they are on its left. The right ones mirror them.</summary>
@@ -373,6 +400,9 @@ internal sealed record MountShape
 	public BBox[] Turning { get; init; } = [];
 	/// <summary>Where a strut is in the model that holds it up, whose lower end only turns.</summary>
 	public BBox Strut { get; init; }
+	/// <summary>Other models that go up and down with it, such as a better gun in place of the one that was made with the vehicle, and those that only turn.</summary>
+	public VehicleShape.Piece[] Added { get; init; } = [];
+	public VehicleShape.Piece[] AddedTurning { get; init; } = [];
 	/// <summary>Where its gunner's hands go, which tilt with it.</summary>
 	public required Vector3 LeftHand { get; init; }
 	public required Vector3 RightHand { get; init; }
@@ -393,10 +423,10 @@ internal sealed record MountShape
 	public bool Swings( BBox hull ) => Tilting.Concat( Turning ).Any( box => box.Contains( hull.Center ) ) && (hull.Center - Axis).WithZ( 0 ).Length > 4;
 }
 
-/// <summary>A machine gun on the ring of a hatch in the turret's roof, which turns with it.</summary>
+/// <summary>A machine gun on the ring of a hatch in the turret's roof, or on a post on its rim, which turns with it.</summary>
 internal sealed record TopGunShape
 {
-	/// <summary>The middle of the hatch at the height of its rim, and how far from there everything is that the ring carries.</summary>
+	/// <summary>The middle of the hatch at the height of its rim, or of the post, and how far from there everything is that turns.</summary>
 	public required Vector3 Hatch { get; init; }
 	public required float Radius { get; init; }
 	/// <summary>The lid reaches no higher than this, and opens about this point.</summary>
@@ -404,6 +434,12 @@ internal sealed record TopGunShape
 	public required Vector3 Hinge { get; init; }
 	/// <summary>The space that the gun is in.</summary>
 	public required BBox Gun { get; init; }
+	/// <summary>Other models that go up and down with it, in place of the gun that was made with the turret.</summary>
+	public VehicleShape.Piece[] Added { get; init; } = [];
 	public required Vector3 Trunnion { get; init; }
 	public required Vector3 Muzzle { get; init; }
+	/// <summary>Where its gunner's hands go, and where it throws out its empty cases.</summary>
+	public required Vector3 LeftHand { get; init; }
+	public required Vector3 RightHand { get; init; }
+	public required Vector3 Ejector { get; init; }
 }

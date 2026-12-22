@@ -19,7 +19,7 @@ public sealed class VehicleMotor : Component
 
 	/// <summary>How quickly it swings round, in degrees a second, as a tiller is pushed.</summary>
 	const float Swinging = 90;
-	/// <summary>Faster than this, in turns a second, a propeller only blurs.</summary>
+	/// <summary>In turns a second, at full power. Faster than this, a propeller only blurs.</summary>
 	const float Blur = 9;
 
 	float _swing, _spin;
@@ -34,7 +34,7 @@ public sealed class VehicleMotor : Component
 		Motor.LocalRotation = Rotation.FromYaw( _swing );
 		if ( Hull.Nozzles.Count > 0 ) Hull.Nozzles[0] = Motor.LocalTransform.PointToWorld( Hub - Motor.LocalPosition );
 		if ( !Propeller.IsValid() ) return;
-		var turns = MathF.Min( Hull.Rpm / 60, Blur ) * (Hull.IsAstern ? -1 : 1);
+		var turns = Hull.Revving * Blur * (Hull.IsAstern ? -1 : 1);
 		_spin = (_spin + turns * 360 * Time.Delta) % 360;
 		Propeller.LocalRotation = _shaft * Rotation.FromRoll( _spin );
 	}

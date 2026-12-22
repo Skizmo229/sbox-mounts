@@ -1,7 +1,7 @@
 using Source1.Mcv;
 using Seat = Source1.Mcv.VehicleDefinition.Seat;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>What runs on tracks.</summary>
 public sealed partial class MilitaryConflictVietnam
@@ -72,15 +72,16 @@ public sealed partial class MilitaryConflictVietnam
 				new()
 				{
 					Path = $"{VehicleModels}/drivable/military_m113_gun.mdl",
-					Piece = new( $"{VehicleModels}/military_m113_body_part2.mdl" ),
+					Piece = new( $"{VehicleModels}/military_m113_body_part2.mdl" ) { Without = OldBrowning },
+					Added = [CarrierGun.Tilting()],
 					Axis = new( 2.85f, 0, 85 ),
 					Trunnion = new( 27.85f, 0, 107.6f ),
-					Muzzle = new( 93.6f, 0, 111.4f ),
+					Muzzle = CarrierGun.Muzzle,
 					Tilting = [new( new Vector3( 16.5f, -8, 105.5f ), new Vector3( 94, 4, 117 ) )],
 					Turning = [new( new Vector3( -31, -22, 80 ), new Vector3( 95, 22, 120 ) )],
-					LeftHand = new( 18.2f, 2.9f, 111.4f ),
-					RightHand = new( 18.2f, -2.8f, 111.4f ),
-					Ejector = new( 31, -2, 111 ),
+					LeftHand = CarrierGun.LeftHand,
+					RightHand = CarrierGun.RightHand,
+					Ejector = CarrierGun.Ejector,
 					// The shields, and the hatch that stands open behind them.
 					Shields = [new( new Vector3( 31.3f, -19, 88 ), new Vector3( 35.4f, 19, 115 ) ), new( new Vector3( 15.7f, 15.1f, 88 ), new Vector3( 31.7f, 19, 115 ) ),
 						new( new Vector3( 15.7f, -19, 88 ), new Vector3( 31.7f, -15.1f, 115 ) ), new( new Vector3( -20.3f, -13, 91.8f ), new Vector3( -14, 13, 117 ) )]
@@ -187,7 +188,12 @@ public sealed partial class MilitaryConflictVietnam
 			Turret = new()
 			{
 				Path = $"{VehicleModels}/drivable/military_tank_pt76_turret.mdl",
-				Pieces = Parts( "military_tank_pt76", ["_tower"] ),
+				Pieces = [new( $"{VehicleModels}/military_tank_pt76_tower.mdl" )
+				{
+					// As on the T-55.
+					Omitted = [new( new Vector3( 4.3f, -15.3f, 91.4f ), new Vector3( 14.1f, -8.5f, 100.6f ) ), new( new Vector3( 12.6f, -14.4f, 91.8f ), new Vector3( 62, -9.9f, 102 ) ),
+						new( new Vector3( 16.6f, -14.8f, 97.3f ), new Vector3( 23.3f, -8.7f, 98.5f ) ), new( new Vector3( 13.5f, -9.6f, 92.2f ), new Vector3( 23.6f, 2, 99.7f ) )]
+				}],
 				Ring = new( -0.95f, 0, 63.7f ),
 				Dome = [(46.5f, 63.7f), (41.4f, 72), (35, 80), (32, 86), (22, 90)],
 				Trunnion = new( 32, 0, 74.25f ),
@@ -204,8 +210,12 @@ public sealed partial class MilitaryConflictVietnam
 					LidTop = 90,
 					Hinge = new( -8.5f, -12, 90 ),
 					Gun = new( new Vector3( 3, -18, 90.5f ), new Vector3( 62, 2.5f, 107 ) ),
+					Added = [Pt76Gun.Tilting()],
 					Trunnion = new( 5.4f, -12, 97.4f ),
-					Muzzle = new( 60.5f, -12, 97.4f )
+					Muzzle = Pt76Gun.Muzzle,
+					LeftHand = Pt76Gun.LeftHand,
+					RightHand = Pt76Gun.RightHand,
+					Ejector = Pt76Gun.Ejector
 				}
 			},
 			// It has levers, which nobody can see.
@@ -313,7 +323,12 @@ public sealed partial class MilitaryConflictVietnam
 			Turret = new()
 			{
 				Path = $"{VehicleModels}/drivable/military_tank_t55_turret.mdl",
-				Pieces = Parts( "military_tank_t55", ["_tower"] ),
+				Pieces = [new( $"{VehicleModels}/military_tank_t55_tower.mdl" )
+				{
+					// The machine gun on its roof, in whose mount another goes.
+					Omitted = [new( new Vector3( -17.3f, -25.6f, 105.6f ), new Vector3( -7.5f, -18.8f, 114.4f ) ), new( new Vector3( -9, -24.9f, 105.9f ), new Vector3( 38, -20.5f, 115 ) ),
+						new( new Vector3( -5, -25, 111.4f ), new Vector3( 1.3f, -19.5f, 112.4f ) ), new( new Vector3( -8, -19.9f, 106.4f ), new Vector3( 1.8f, -9.2f, 113.6f ) )]
+				}],
 				// From the deck up, so that nothing gets through between the two.
 				Dome = [(57, 53), (57, 64), (54, 78), (40, 92), (28, 98)],
 				Trunnion = new( 44, -1.85f, 78.6f ),
@@ -328,8 +343,12 @@ public sealed partial class MilitaryConflictVietnam
 					LidTop = 101.6f,
 					Hinge = new( -33.2f, -22, 99.8f ),
 					Gun = new( new Vector3( -22, -40, 102.8f ), new Vector3( 42, -8, 121 ) ),
-					Trunnion = new( -6.1f, -23.5f, 111.2f ),
-					Muzzle = new( 37.2f, -23.6f, 111.4f )
+					Added = [T55Gun.Tilting()],
+					Trunnion = new( -6.1f, -22.7f, 111.2f ),
+					Muzzle = T55Gun.Muzzle,
+					LeftHand = T55Gun.LeftHand,
+					RightHand = T55Gun.RightHand,
+					Ejector = T55Gun.Ejector
 				}
 			},
 			// It has levers, which nobody can see.
@@ -376,8 +395,8 @@ public sealed partial class MilitaryConflictVietnam
 				Spread = 0.0005f, Kick = 22000, ShellModel = "models/weapons/shells/m40rr_shell.mdl", BlastFamily = "artillery"
 			},
 			Beside = new( "7.62 mm machine gun", "Weapon_PK.Single", "vietnam_turrets_muzzleflash_dshk" ) { Capacity = 3500, Load = 250, LoadTime = 8, Damage = 45, Spread = 0.002f },
-			// High enough to see over the gun's ammunition box.
-			TopGunner = Seat.InHatch( -22, -23.4f, 62 ),
+			// High enough to see over the gun, and far enough back for its grips.
+			TopGunner = Seat.InHatch( -28, -23.4f, 62 ),
 			Top = new( "12.7 mm machine gun", "Weapon_Turrets_DSHK.Single", "vietnam_turrets_muzzleflash_dshk" ) { Capacity = 300, Load = 50, LoadTime = 5, FireRate = 8, Damage = 55, Spread = 0.0025f }
 		},
 		Passengers = [Seat.OnRoof( -92, 66, 64 ), Seat.OnRoof( -92, -66, 65.3f ), Seat.OnRoof( -52, -66, 65.3f )],
@@ -504,8 +523,8 @@ public sealed partial class MilitaryConflictVietnam
 	/// speed, the ratios of the gears, how fast it backs up and turns, how far the barrels slide back, what a shell does and how well its thin steel holds
 	/// are estimates. Its sprocket has twelve teeth, for the model's links of 6.3 inches.
 	/// The game's only stands there, as one model with its wheels and belts and another for the turret, which has the guns 20 degrees up and ring sights
-	/// on arms beside them. Below 7 degrees, the ends of the guns' recoil cylinders go into the front of its wall. The machine gun on its rim stays as it
-	/// is, and it has no wreck of its own.
+	/// on arms beside them. Below 7 degrees, the ends of the guns' recoil cylinders go into the front of its wall. How far the machine gun on its rim turns
+	/// and how many rounds there are for it are estimates. It has no wreck of its own.
 	/// </summary>
 	static VehicleDefinition M42 => new()
 	{
@@ -547,7 +566,7 @@ public sealed partial class MilitaryConflictVietnam
 			Turret = new()
 			{
 				Path = $"{VehicleModels}/drivable/military_spg_m42_turret.mdl",
-				Pieces = Parts( "military_spg_m42", ["_tower"] ),
+				Pieces = [new( $"{VehicleModels}/military_spg_m42_tower.mdl" ) { Without = OldBrowning }],
 				Dome = [(50.3f, 66), (50.3f, 100)],
 				Floor = 69.6f,
 				// The two tall shields at its front.
@@ -561,7 +580,22 @@ public sealed partial class MilitaryConflictVietnam
 				Barrels = BothSides( new BBox( new Vector3( 14.5f, 0.6f, 98.5f ), new Vector3( 109, 9.9f, 139.5f ) ) ),
 				Tilting = [new( new Vector3( -27, -11.8f, 85.5f ), new Vector3( 46, 11.8f, 123.5f ) ), new( new Vector3( -22, -9.9f, 83.5f ), new Vector3( 20, 9.9f, 111 ) ),
 					new( new Vector3( -31.5f, -8, 80 ), new Vector3( -17.5f, 8, 93.5f ) ), new( new Vector3( -3, -48.5f, 100 ), new Vector3( 17.5f, -9, 125 ) ),
-					new( new Vector3( -5, 9, 100 ), new Vector3( 10, 43, 135 ) )]
+					new( new Vector3( -5, 9, 100 ), new Vector3( 10, 43, 135 ) )],
+				// The .50 cal on a post outside its wall. The post turns and the cradle on it goes up and down.
+				Top = new()
+				{
+					Hatch = new( 9.8f, -57, 105.5f ),
+					Radius = 7,
+					LidTop = 105.5f,
+					Hinge = new( 9.8f, -57, 105.5f ),
+					Gun = new( new Vector3( 5.5f, -60.5f, 119.9f ), new Vector3( 15.5f, -53.5f, 124.2f ) ),
+					Added = [DusterGun.Tilting()],
+					Trunnion = new( 10.3f, -56.85f, 122.5f ),
+					Muzzle = DusterGun.Muzzle,
+					LeftHand = DusterGun.LeftHand,
+					RightHand = DusterGun.RightHand,
+					Ejector = DusterGun.Ejector
+				}
 			},
 			// It has levers, which nobody can see.
 			SteeringWheel = new( 50, 22.3f, 50 ),
@@ -605,8 +639,15 @@ public sealed partial class MilitaryConflictVietnam
 				LoadSound = "Weapon_Foley_Turrets_SPG9.Cycle", Capacity = 480, Load = 14, LoadTime = 2, FireRate = 4, Damage = 80, BlastRadius = 160, ShellSpeed = 875,
 				Spread = 0.0015f, Kick = 1200, ShellModel = "models/weapons/shells/gren.mdl", BlastFamily = "underbarrelgrenade", ShellsGlow = true
 			},
-			// The squad leader on the other seat, and a loader behind each gun.
-			Crew = [Seat.On( -14, -34, 88, 69.6f ) with { IsOutside = true }, Seat.InHatch( -29, 13, 69.6f ), Seat.InHatch( -29, -13, 69.6f )]
+			// The squad leader, who leans over the wall to the .50 cal. It turns as far as they reach round it.
+			TopGunner = Seat.InHatch( -15, -36, 69.6f ),
+			Top = Browning( 1000 ),
+			TopYaw = new( -80, 25 ),
+			TopPitch = new( -10, 60 ),
+			TopArmLength = 15,
+			TopFloor = new( new Vector3( -34, -36, 69 ), new Vector3( -10, -14, 70 ) ),
+			// A loader behind each gun.
+			Crew = [Seat.InHatch( -29, 13, 69.6f ), Seat.InHatch( -29, -13, 69.6f )]
 		},
 		Headlight = new( 94, 31.85f, 59 ),
 		OtherHeadlight = new( 94, -31.85f, 59 ),
@@ -668,7 +709,7 @@ public sealed partial class MilitaryConflictVietnam
 			Turret = new()
 			{
 				Path = $"{VehicleModels}/drivable/military_m551_turret.mdl",
-				Pieces = Parts( "military_m551", ["_tower"] ),
+				Pieces = [new( $"{VehicleModels}/military_m551_tower.mdl" ) { Without = OldBrowning }],
 				Ring = new( 0, 0, 68.9f ),
 				Dome = [(54, 69), (59, 77), (60, 84), (52, 90), (46, 96), (34, 98)],
 				Trunnion = new( 56, 0, 81.15f ),
@@ -684,9 +725,13 @@ public sealed partial class MilitaryConflictVietnam
 					Radius = 33.5f,
 					LidTop = 108,
 					Hinge = new( -35.4f, -21.4f, 102 ),
-					Gun = new( new Vector3( -1, -26, 117 ), new Vector3( 82, -17, 127.5f ) ),
+					Gun = new( new Vector3( -1, -26, 116 ), new Vector3( 82, -17, 127.5f ) ),
+					Added = [SheridanGun.Tilting()],
 					Trunnion = new( 11.2f, -21.4f, 120 ),
-					Muzzle = new( 81.6f, -21.35f, 121.75f )
+					Muzzle = SheridanGun.Muzzle,
+					LeftHand = SheridanGun.LeftHand,
+					RightHand = SheridanGun.RightHand,
+					Ejector = SheridanGun.Ejector
 				}
 			},
 			// It has a T-bar, which nobody can see.
@@ -740,7 +785,7 @@ public sealed partial class MilitaryConflictVietnam
 				Spread = 0.0008f, Kick = 22000, ShellModel = "models/weapons/shells/m40rr_shell.mdl", BlastFamily = "artillery"
 			},
 			Beside = M60( 3000 ) with { Title = "7.62 mm machine gun", Casings = null, Spread = 0.002f },
-			TopGunner = Seat.InHatch( -19.6f, -21.4f, 70 ),
+			TopGunner = Seat.InHatch( -17, -21.4f, 70 ),
 			Top = Browning( 1000 ),
 			// The loader, standing in the hatch on the left.
 			Crew = [Seat.InHatch( -17, 14, 60 )]

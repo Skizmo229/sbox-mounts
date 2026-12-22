@@ -115,6 +115,8 @@ internal sealed partial class SourceModelBuilder
 			all.AddRange( read );
 			AddHulls( source, place );
 		}
+		foreach ( var added in shape.Mounts.SelectMany( gun => gun.Added.Concat( gun.AddedTurning ) ).Concat( shape.Turret?.Top?.Added ?? [] ) )
+			all.AddRange( ReadPiece( mount, shape, added ).Meshes );
 		hulls.RemoveAll( hull => shape.IsLoose( BBox.FromPoints( hull ) ) );
 		if ( meshes.Count == 0 )
 			throw new InvalidDataException( $"{name}: none of the vehicle's pieces has anything to show." );
@@ -124,6 +126,7 @@ internal sealed partial class SourceModelBuilder
 		bounds.Mins.z -= shape.WheelRadius;
 		if ( shape.Tracks?.Piece is { } belts ) all.AddRange( ReadPiece( mount, shape, belts ).Meshes );
 		foreach ( var piece in shape.Turret?.Pieces ?? [] ) all.AddRange( ReadPiece( mount, shape, piece ).Meshes );
+		if ( shape.Paint is { Panels.Length: > 0 } paint ) meshes = ApartPanels( meshes, paint );
 		AddBones( builder, bones, meshes, VehicleShape.Body );
 		foreach ( var (_, vertices, indices) in all ) builder.AddTraceMesh( vertices.Select( vertex => vertex.position ).ToArray(), indices );
 		Draw( builder, meshes, bounds );
@@ -148,15 +151,58 @@ internal sealed partial class SourceModelBuilder
 	private static (SourceModel Source, Transform Place, List<VehicleMesh> Meshes) ReadPiece( SourceGameMount mount, VehicleShape shape, VehicleShape.Piece piece )
 	{
 		var source = mount.ReadSourceModel( piece.Path );
-		var place = (piece.At is { } at ? new Transform( at, piece.Turn?.ToRotation() ?? Rotation.FromYaw( piece.Yaw ), piece.Scale ?? Vector3.One )
-			: new Transform( shape.Offset, Rotation.FromYaw( shape.Yaw + piece.Yaw ) )).ToWorld( GetPose( source ) );
-		var meshes = new SourceModelBuilder( mount, piece.Path ).ReadVehicleMeshes( source, place, piece.Bone );
-		if ( shape.Omitted.Length > 0 && piece == shape.Pieces[0] )
+		// Where one with a place of its own goes was measured in its file, which the loader turns ahead for whoever uses it as it is.
+		var place = piece.At is { } at ? new Transform( at, piece.Turn?.ToRotation() ?? Rotation.FromYaw( piece.Yaw ), piece.Scale ?? Vector3.One )
+			: new Transform( shape.Offset, Rotation.FromYaw( shape.Yaw + piece.Yaw ) ).ToWorld( GetPose( source ) );
+		var meshes = new SourceModelBuilder( mount, piece.Path ).ReadVehicleMeshes( source, place, piece );
+		var omitted = piece == shape.Pieces[0] ? [.. shape.Omitted, .. piece.Omitted ?? []] : piece.Omitted ?? [];
+		if ( omitted.Length > 0 )
 		{
-			SkinPatches( meshes, part => shape.Omitted.Any( box => box.Contains( part ) ) ? (byte)1 : (byte)0 );
+			SkinPatches( meshes, part => omitted.Any( box => box.Contains( part ) ) ? (byte)1 : (byte)0 );
 			meshes = OfBody( meshes, true );
 		}
 		return (source, place, meshes);
+	}
+
+	/// <summary>Gives painted panels a material of their own, so that they can take on a colour without the rest.</summary>
+	private static List<VehicleMesh> ApartPanels( List<VehicleMesh> meshes, PaintShape paint )
+	{
+		var patches = new Patches( meshes );
+		var sizes = patches.Bounds( meshes, _ => true );
+		var apart = new List<VehicleMesh>();
+		Material panels = null;
+		for ( var i = 0; i < meshes.Count; i++ )
+		{
+			var mesh = meshes[i];
+			if ( !System.IO.Path.GetFileNameWithoutExtension( mesh.Material.Name ).Equals( paint.Material, StringComparison.OrdinalIgnoreCase ) )
+			{
+				apart.Add( mesh );
+				continue;
+			}
+			bool IsPanel( int corner )
+			{
+				var (a, b, c) = (mesh.Indices[corner], mesh.Indices[corner + 1], mesh.Indices[corner + 2]);
+				var middle = (mesh.Vertices[a].texcoord + mesh.Vertices[b].texcoord + mesh.Vertices[c].texcoord) / 3;
+				var (x, y) = (middle.x - MathF.Floor( middle.x ), middle.y - MathF.Floor( middle.y ));
+				var size = sizes.TryGetValue( patches.Of( i, a ), out var box ) ? MathF.Max( box.Size.x, MathF.Max( box.Size.y, box.Size.z ) ) : 0;
+				bool IsIn( Vector4 area ) => x >= area.x && y >= area.y && x <= area.z && y <= area.w;
+				return !paint.Bare.Any( IsIn ) && paint.Panels.Any( panel => size >= panel.Size && IsIn( panel.Area ) );
+			}
+			var corners = Enumerable.Range( 0, mesh.Indices.Length / 3 ).Select( triangle => triangle * 3 ).ToLookup( IsPanel );
+			VehicleMesh Of( bool isPanel ) => mesh with { Indices = [.. corners[isPanel].SelectMany( corner => mesh.Indices.Skip( corner ).Take( 3 ) )] };
+			if ( corners[false].Any() ) apart.Add( Of( false ).Only( _ => true ) );
+			if ( !corners[true].Any() ) continue;
+			panels ??= mesh.Material.CreateCopy( mesh.Material.Name.Replace( paint.Material, $"{paint.Material}{VehiclePaint.PanelSuffix}", StringComparison.OrdinalIgnoreCase ) );
+			apart.Add( Of( true ).Only( _ => true ) with { Material = panels } );
+		}
+		return apart;
+	}
+
+	/// <summary>Models that go with one bone, all of them.</summary>
+	private static IEnumerable<VehicleMesh> ReadAdded( SourceGameMount mount, VehicleShape shape, VehicleShape.Piece[] pieces, byte bone )
+	{
+		foreach ( var mesh in pieces.SelectMany( piece => ReadPiece( mount, shape, piece ).Meshes ) )
+			yield return mesh with { Vertices = [.. mesh.Vertices.Select( vertex => vertex with { blendIndices = new Color32( bone, 0, 0, 0 ) } )] };
 	}
 
 	/// <summary>Gives each patch of touching triangles to the bone that goes with the space it takes up.</summary>
@@ -379,6 +425,8 @@ internal sealed partial class SourceModelBuilder
 				vertex.blendWeights = new Color32( share, (byte)(255 - share), 0, 0 );
 			}
 
+		if ( turret.Top is not null ) meshes.AddRange( ReadAdded( mount, shape, turret.Top.Added, Bone( TurretShape.TopGun ) ) );
+
 		// A gun that the model has up comes down level, with all that goes up and down with it.
 		if ( turret.Raised != 0 )
 		{
@@ -421,6 +469,9 @@ internal sealed partial class SourceModelBuilder
 				vertices[v].blendIndices = new Color32( 2, 1, 0, 0 );
 				vertices[v].blendWeights = new Color32( share, (byte)(255 - share), 0, 0 );
 			}
+
+		meshes.AddRange( ReadAdded( mount, shape, gun.Added, 2 ) );
+		meshes.AddRange( ReadAdded( mount, shape, gun.AddedTurning, 1 ) );
 
 		if ( gun.Facing != 0 )
 		{
@@ -557,12 +608,17 @@ internal sealed partial class SourceModelBuilder
 		if ( pieces.Length > 0 ) builder.WithData( pieces );
 	}
 
-	/// <summary>The closest level of detail, with every bodygroup at its first choice. Of one with a bone named, only what that bone moves.</summary>
-	private List<VehicleMesh> ReadVehicleMeshes( SourceModel source, Transform place, string bone = null )
+	/// <summary>The closest level of detail, with every bodygroup at its first choice, and only what the piece has of the model.</summary>
+	private List<VehicleMesh> ReadVehicleMeshes( SourceModel source, Transform place, VehicleShape.Piece piece )
 	{
 		var (mdl, vtx, _) = source.Source;
-		var only = bone is null ? -1 : Enumerable.Range( 0, mdl.BoneCount ).FirstOrDefault( i => string.Equals( mdl.GetBoneName( i ), bone, StringComparison.OrdinalIgnoreCase ), -2 );
-		if ( only == -2 ) throw new InvalidDataException( $"The model has no bone {bone}." );
+		int Find( string bone )
+		{
+			for ( var i = 0; i < mdl.BoneCount; i++ )
+				if ( string.Equals( mdl.GetBoneName( i ), bone, StringComparison.OrdinalIgnoreCase ) ) return i;
+			throw new InvalidDataException( $"{piece.Path} has no bone {bone}." );
+		}
+		var only = piece.Bones?.Select( Find ).ToHashSet();
 		var materials = new MaterialSlots( this, mdl, vtx );
 		var meshes = new List<VehicleMesh>();
 		for ( var part = 0; part < mdl.BodyPartCount; part++ )
@@ -571,7 +627,7 @@ internal sealed partial class SourceModelBuilder
 			for ( var i = 0; i < mdl.GetModel( part, 0 ).NumMeshes; i++ )
 			{
 				var mesh = mdl.GetMesh( part, 0, i );
-				if ( mesh.NumVertices == 0 ) continue;
+				if ( mesh.NumVertices == 0 || piece.Without is not null && System.IO.Path.GetFileNameWithoutExtension( mdl.GetMaterialName( mdl.GetSkinMaterial( mesh.Material, 0 ) ) ).Equals( piece.Without, StringComparison.OrdinalIgnoreCase ) ) continue;
 				var indices = new int[vtx.GetIndexCount( part, 0, 0, i )];
 				if ( indices.Length < 3 ) continue;
 				vtx.GetIndices( part, 0, 0, i, indices );
@@ -586,11 +642,11 @@ internal sealed partial class SourceModelBuilder
 					var tangent = tangents.IsEmpty ? default : tangents[v];
 					vertices[v] = new SkinnedVertex( place.PointToWorld( from[v].Position ), place.Rotation * from[v].Normal,
 						new Vector4( place.Rotation * new Vector3( tangent.x, tangent.y, tangent.z ), tangent.w ),
-						new Vector2( from[v].TexCoordX, from[v].TexCoordY ), new Color32( (byte)(only < 0 || from[v].BoneWeights.Bone0 == only ? 0 : 1), 0, 0, 0 ),
+						new Vector2( from[v].TexCoordX, from[v].TexCoordY ), new Color32( (byte)(only is null || only.Contains( from[v].BoneWeights.Bone0 ) ? 0 : 1), 0, 0, 0 ),
 						new Color32( 255, 0, 0, 0 ) );
 				}
 				var read = new VehicleMesh( materials.Get( mesh.Material, 0 ), vertices, indices );
-				if ( only >= 0 ) read = read.Only( vertex => vertex.blendIndices.r == 0 );
+				if ( only is not null ) read = read.Only( vertex => vertex.blendIndices.r == 0 );
 				if ( read.Indices.Length > 0 ) meshes.Add( read );
 			}
 		}

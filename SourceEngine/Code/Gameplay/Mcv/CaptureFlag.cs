@@ -2,18 +2,9 @@ using System;
 
 namespace Source1.Mcv;
 
-/// <summary>The sides a capture flag can belong to.</summary>
-public enum FlagSide
-{
-	Neutral,
-	US,
-	VC,
-	Zombies
-}
-
 /// <summary>
 /// Lets any character say which side it captures flags for, instead of the rules in <see cref="CaptureFlag.SideOf"/>.
-/// Return "US", "VC" or "Zombies", or null for one that doesn't count.
+/// Return "US", "VC", "German" or "Zombies", or null for one that doesn't count.
 /// </summary>
 public interface ICaptureTeam
 {
@@ -31,6 +22,17 @@ public sealed class CaptureFlag : Component
 {
 	public enum States { Idle, Held, Capturing, Neutralizing, Blocked, TooFew }
 
+	/// <summary>The sides a flag can belong to. It's in here because the engine only sends other players a type that it knows, such as a public one of a component.</summary>
+	public enum FlagSide
+	{
+		Neutral,
+		US,
+		VC,
+		Zombies,
+		/// <summary>The one army of the Second World War that sides with neither of the others.</summary>
+		German
+	}
+
 	[ConVar( "mcv_team", ConVarFlags.Saved, Help = "The side you capture Military Conflict: Vietnam flags for: us or vc." )]
 	public static string PlayerTeam { get; set; } = "us";
 
@@ -40,6 +42,14 @@ public sealed class CaptureFlag : Component
 	[Property] public int UsSkin { get; set; }
 	[Property] public int VcSkin { get; set; } = 1;
 	[Property] public int NeutralSkin { get; set; } = 2;
+
+	/// <summary>A map's own flag, which is only there while <see cref="MapObjectives.ShowFlags"/> is on.</summary>
+	[Property] public bool IsMaps { get; set; }
+	/// <summary>The map's flag itself. It only has a renderer once it has been shown.</summary>
+	[Property] public GameObject MapFlag { get; set; }
+	/// <summary>The box, about the flag, that a map wants it taken from in place of a circle.</summary>
+	[Property] public BBox Area { get; set; }
+	internal bool InPlay => !IsMaps || MapObjectives.ShowFlags;
 
 	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public string Letter { get; set; } = "A";
 
@@ -64,6 +74,9 @@ public sealed class CaptureFlag : Component
 	[Sync( SyncFlags.FromHost )] public FlagSide Owner { get; private set; }
 	/// <summary>The side the progress belongs to.</summary>
 	[Sync( SyncFlags.FromHost )] public FlagSide Capturer { get; private set; }
+	/// <summary>Whether those who raised it, and those who are at it, are all soldiers of the Second World War, who have flags of their own.</summary>
+	[Sync( SyncFlags.FromHost )] public bool IsOlder { get; private set; }
+	[Sync( SyncFlags.FromHost )] public bool IsCapturerOlder { get; private set; }
 	[Sync( SyncFlags.FromHost )] public float Progress { get; private set; }
 	[Sync( SyncFlags.FromHost )] public States State { get; private set; }
 	[Sync( SyncFlags.FromHost )] public int Present { get; private set; }
@@ -77,7 +90,8 @@ public sealed class CaptureFlag : Component
 	float _lastTick = -1;
 	int _shownSkin = -1;
 	FlagSide _shownOwner = (FlagSide)(-1);
-	Model _shownModel;
+	Model _shownModel, _newer, _older;
+	bool _seeksOlder;
 	States _heard;
 
 	protected override void OnStart()
@@ -90,6 +104,7 @@ public sealed class CaptureFlag : Component
 	{
 		if ( !_started || !Networking.IsHost ) return;
 		Owner = owner;
+		IsOlder = false;
 		Progress = 0;
 	}
 
@@ -98,14 +113,16 @@ public sealed class CaptureFlag : Component
 		FlagSide.US => new Color( 0.35f, 0.6f, 1f ),
 		FlagSide.VC => new Color( 1f, 0.3f, 0.25f ),
 		FlagSide.Zombies => new Color( 0.55f, 0.85f, 0.3f ),
+		FlagSide.German => new Color( 0.72f, 0.74f, 0.55f ),
 		_ => new Color( 0.85f, 0.85f, 0.85f )
 	};
 
-	public static string NameOf( FlagSide side ) => side switch
+	public static string NameOf( FlagSide side, bool older = false ) => side switch
 	{
 		FlagSide.US => "US",
-		FlagSide.VC => "Viet Cong",
+		FlagSide.VC => older ? "Soviets" : "Viet Cong",
 		FlagSide.Zombies => "Zombies",
+		FlagSide.German => "Germans",
 		_ => "no one"
 	};
 
@@ -114,16 +131,20 @@ public sealed class CaptureFlag : Component
 		"us" or "usa" or "american" => FlagSide.US,
 		"vc" or "viet cong" or "vietnamese" or "nva" => FlagSide.VC,
 		"zombie" or "zombies" => FlagSide.Zombies,
+		"german" or "germans" or "germany" => FlagSide.German,
 		_ => null
 	};
 
 	/// <summary>The side someone captures for, or null for anyone who doesn't: animals, other games' characters, the dead.</summary>
-	public static FlagSide? SideOf( GameObject go )
+	public static FlagSide? SideOf( GameObject go ) => go.IsValid() && Npcs.HealthOf( go ) is { Health: > 0 } ? TeamOf( go ) : null;
+
+	/// <summary>The side someone belongs to, alive or dead.</summary>
+	internal static FlagSide? TeamOf( GameObject go )
 	{
-		if ( !go.IsValid() || Npcs.HealthOf( go ) is not { Health: > 0 } ) return null;
+		if ( !go.IsValid() ) return null;
 		if ( go.Components.Get<ICaptureTeam>( FindMode.EnabledInSelf ) is { } own ) return Parse( own.CaptureTeam );
 		if ( go.GetComponent<PlayerController>() is { } player ) return OfPlayer( player );
-		if ( go.GetComponent<Soldier>() is { } soldier ) return Parse( soldier.Side );
+		if ( go.GetComponent<Soldier>() is { } soldier ) return soldier.Team is not FlagSide.Neutral and var team ? team : null;
 		if ( go.GetComponent<Zombie>().IsValid() ) return FlagSide.Zombies;
 		return null;
 	}
@@ -137,7 +158,15 @@ public sealed class CaptureFlag : Component
 
 	// Players pick a side with mcv_team. The host reads its own; every other machine tells the host what its says.
 	static readonly Dictionary<Guid, FlagSide> _chosen = [];
-	static string _sent;
+	static (Guid Host, string Team) _sent;
+
+	/// <summary>Lets the host know which side this machine's player is on, when it doesn't yet.</summary>
+	internal static void TellHost()
+	{
+		if ( Networking.IsHost || Connection.Host is not { } host || _sent == (host.Id, PlayerTeam) ) return;
+		_sent = (host.Id, PlayerTeam);
+		Choose( PlayerTeam );
+	}
 
 	internal static FlagSide OfPlayer( PlayerController player )
 	{
@@ -152,21 +181,59 @@ public sealed class CaptureFlag : Component
 		if ( Rpc.Caller is { } caller ) _chosen[caller.Id] = Parse( team ) is FlagSide.VC ? FlagSide.VC : FlagSide.US;
 	}
 
-	/// <summary>Whether someone stands in the area: the middle of their body within the radius, and between just below the foot and the top.</summary>
+	/// <summary>
+	/// Whether someone stands in the area: the middle of their body within the radius, and between just below the foot and the top, or
+	/// within the map's box.
+	/// </summary>
 	public bool Holds( GameObject person )
 	{
 		var center = CombatNpc.Body( person ).Center;
 		var foot = WorldPosition;
+		if ( IsMaps ) return Area.Contains( center - foot );
 		return center.WithZ( 0 ).Distance( foot.WithZ( 0 ) ) <= Radius && center.z >= foot.z - Below && center.z <= foot.z + Height;
+	}
+
+	/// <summary>
+	/// A spot to take it from, as far as can be from the spots that others chose, or null when nobody can stand in the area.
+	/// </summary>
+	/// <param name="project">Finds the nearest place to a spot that someone can walk to.</param>
+	internal Vector3? FindSpot( Func<Vector3, Vector3?> project, IReadOnlyList<Vector3> others )
+	{
+		const int tries = 12;
+		// Half of a soldier's height, for the middle of the body to be in the area.
+		var middle = Vector3.Up * 36;
+		var foot = WorldPosition;
+		(Vector3 Spot, float Room)? best = null;
+		for ( var i = 0; i < tries; i++ )
+		{
+			var aim = IsMaps
+				? foot + Area.Center + new Vector3( Area.Size.x * Game.Random.Float( -0.4f, 0.4f ), Area.Size.y * Game.Random.Float( -0.4f, 0.4f ), Area.Size.z * Game.Random.Float( -0.5f, 0 ) )
+				: foot + Rotation.FromYaw( Game.Random.Float( 360 ) ).Forward * Math.Max( Radius * Game.Random.Float( 0.2f, 0.7f ), 40 );
+			if ( project( aim ) is not { } spot ) continue;
+			var center = spot + middle;
+			if ( IsMaps ? !Area.Contains( center - foot ) : center.WithZ( 0 ).Distance( foot.WithZ( 0 ) ) > Radius * 0.9f || center.z < foot.z - Below || center.z > foot.z + Height ) continue;
+			var room = others.Select( other => other.Distance( spot ) ).DefaultIfEmpty( float.MaxValue ).Min();
+			if ( best is not { } so || room > so.Room ) best = (spot, room);
+		}
+		return best?.Spot;
 	}
 
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost ) return;
+		if ( !InPlay )
+		{
+			(Progress, State, Present, _lastTick) = (0, States.Idle, 0, -1);
+			return;
+		}
 		var counts = new Dictionary<FlagSide, int>();
+		var older = true;
 		foreach ( var person in People( Scene ) )
 			if ( SideOf( person ) is { } side && side != FlagSide.Neutral && Holds( person ) )
+			{
 				counts[side] = counts.GetValueOrDefault( side ) + 1;
+				if ( side != Owner ) older &= person.GetComponent<Soldier>()?.Army?.IsOlder == true;
+			}
 		Present = counts.Values.Sum();
 
 		var defended = Owner != FlagSide.Neutral && counts.ContainsKey( Owner );
@@ -198,7 +265,7 @@ public sealed class CaptureFlag : Component
 		}
 		var share = (people - PeopleNeeded) switch { 0 => 1f, 1 => 0.75f, _ => 0.5f };
 		if ( Capturer != team ) Progress = 0;
-		Capturer = team;
+		(Capturer, IsCapturerOlder) = (team, older);
 
 		var neutralizing = Owner != FlagSide.Neutral && Neutralizes;
 		State = neutralizing ? States.Neutralizing : States.Capturing;
@@ -208,17 +275,18 @@ public sealed class CaptureFlag : Component
 		Progress = 0;
 		var previous = Owner;
 		Owner = neutralizing ? FlagSide.Neutral : team;
-		Announce( neutralizing, Owner, previous, team );
+		IsOlder = !neutralizing && older;
+		Announce( neutralizing, Owner, previous, team, older );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void Announce( bool neutralized, FlagSide owner, FlagSide previous, FlagSide by )
+	void Announce( bool neutralized, FlagSide owner, FlagSide previous, FlagSide by, bool older )
 	{
 		if ( Application.IsDedicatedServer || LocalPlayer( Scene ) is not { } player || player.WorldPosition.Distance( WorldPosition ) > Hearing ) return;
 		var mine = OfPlayer( player );
 		var sound = neutralized ? previous == mine ? "cp_lost" : "cp_neutralized" : "cp_captured";
 		Play( sound );
-		var text = neutralized ? $"Flag {Letter} has been neutralized by the {NameOf( by )}." : $"The {NameOf( owner )} have captured flag {Letter}.";
+		var text = neutralized ? $"Flag {Letter} has been neutralized by the {NameOf( by, older )}." : $"The {NameOf( owner, older )} have captured flag {Letter}.";
 		Hint.Show( Scene, text, ColorOf( neutralized ? by : owner ) );
 	}
 
@@ -232,11 +300,8 @@ public sealed class CaptureFlag : Component
 
 	protected override void OnUpdate()
 	{
-		if ( !Networking.IsHost && PlayerTeam != _sent )
-		{
-			_sent = PlayerTeam;
-			Choose( PlayerTeam );
-		}
+		TellHost();
+		if ( !InPlay ) return;
 		Dress();
 		if ( Application.IsDedicatedServer ) return;
 		var player = LocalPlayer( Scene );
@@ -251,18 +316,46 @@ public sealed class CaptureFlag : Component
 
 	/// <summary>Only the closest flag in range draws, so that two flags side by side don't write over each other.</summary>
 	CaptureFlag Nearest( PlayerController player ) => Scene.GetAllComponents<CaptureFlag>()
-		.Where( flag => flag.WorldPosition.WithZ( 0 ).Distance( player.WorldPosition.WithZ( 0 ) ) <= flag.Radius * HudRange )
+		.Where( flag => flag.InPlay && flag.WorldPosition.WithZ( 0 ).Distance( player.WorldPosition.WithZ( 0 ) ) <= flag.Radius * HudRange )
 		.OrderBy( flag => flag.WorldPosition.Distance( player.WorldPosition ) ).FirstOrDefault();
 
 	void Dress()
 	{
-		if ( !Renderer.IsValid() || Renderer.Model is not { } model ) return;
-		var skin = Owner switch { FlagSide.US => UsSkin, FlagSide.VC => VcSkin, _ => NeutralSkin };
+		if ( !Renderer.IsValid() && MapFlag.IsValid() ) Renderer = MapFlag.GetComponentInChildren<SkinnedModelRenderer>( true );
+		if ( !Renderer.IsValid() || Renderer.Model is not { IsError: false } model ) return;
+		_newer ??= model;
+		var older = Owner == FlagSide.German || IsOlder && Owner is FlagSide.US or FlagSide.VC;
+		if ( older && _older is null ) SeekOlder( _newer.ResourcePath );
+		// Without the older cloth, the newer war's stands in for it.
+		older &= _older is not null;
+		var skin = Owner switch
+		{
+			FlagSide.US => older ? OlderUsSkin : UsSkin,
+			FlagSide.VC => older ? SovietSkin : VcSkin,
+			FlagSide.German when older => GermanSkin,
+			_ => NeutralSkin
+		};
+		if ( older != (model == _older) ) Renderer.Model = model = older ? _older : _newer;
 		if ( skin == _shownSkin && Owner == _shownOwner && model == _shownModel ) return;
 		(_shownSkin, _shownOwner, _shownModel) = (skin, Owner, model);
 		var groups = Enumerable.Range( 0, model.MaterialGroupCount ).Select( model.GetMaterialGroupName ).ToArray();
 		Renderer.MaterialGroup = groups.Contains( $"Skin {skin}" ) ? $"Skin {skin}" : groups.FirstOrDefault();
 		Renderer.Tint = Owner == FlagSide.Zombies ? ZombieTint : Color.White;
+	}
+
+	/// <summary>The skins of the flags' models for the Second World War. Those have one for no one as well, as the newer ones do.</summary>
+	const int OlderUsSkin = 0, GermanSkin = 1, SovietSkin = 3;
+
+	/// <summary>Loads the Second World War's model of this kind of flag. The game has one of its tripod and one of its pole.</summary>
+	async void SeekOlder( string path )
+	{
+		if ( _seeksOlder || path is null ) return;
+		_seeksOlder = true;
+		var kind = path.Contains( "flag_stick", StringComparison.OrdinalIgnoreCase ) ? "stick" : "tripod";
+		path = $"mount://{MountName}/models/entities/flag_{kind}_ww2.mdl.vmdl";
+		if ( Sandbox.Mounting.Directory.Get( MountName )?.GetByPath( path ) is null ) return;
+		var older = await ModelLoader.LoadAsync( path );
+		if ( older is { IsError: false } ) _older = older;
 	}
 
 	void DrawHud( PlayerController player, bool inside )
@@ -274,15 +367,15 @@ public sealed class CaptureFlag : Component
 		var top = new Vector2( screen.x * 0.5f, screen.y * 0.11f );
 		var mine = OfPlayer( player );
 
-		var title = $"FLAG {Letter}  ·  {(Owner == FlagSide.Neutral ? "NEUTRAL" : NameOf( Owner ).ToUpperInvariant())}";
+		var title = $"FLAG {Letter}  ·  {(Owner == FlagSide.Neutral ? "NEUTRAL" : NameOf( Owner, IsOlder ).ToUpperInvariant())}";
 		painter.DrawRect( new Rect( top.x - 190 * scale, top.y - 8 * scale, 380 * scale, (inside ? 86 : 62) * scale ), Color.Black.WithAlpha( 0.55f ) );
 		painter.DrawText( title, 22 * scale, ColorOf( Owner ), new Rect( top.x - 190 * scale, top.y - 4 * scale, 380 * scale, 28 * scale ), TextFlag.Center );
 
 		// The game's own words for what happens in the area.
 		var (note, color) = State switch
 		{
-			States.Capturing => ($"CAPTURING  ({NameOf( Capturer )})", ColorOf( Capturer )),
-			States.Neutralizing => ($"NEUTRALIZING  ({NameOf( Capturer )})", ColorOf( Capturer )),
+			States.Capturing => ($"CAPTURING  ({NameOf( Capturer, IsCapturerOlder )})", ColorOf( Capturer )),
+			States.Neutralizing => ($"NEUTRALIZING  ({NameOf( Capturer, IsCapturerOlder )})", ColorOf( Capturer )),
 			States.Blocked => ("CAPTURE BLOCKED", new Color( 1, 0.8f, 0.2f )),
 			States.TooFew => ("NOT ENOUGH PEOPLE", new Color( 1, 0.8f, 0.2f )),
 			_ when Progress > 0 => ("PROGRESS RUNNING BACK", Color.White.WithAlpha( 0.8f )),
@@ -296,6 +389,30 @@ public sealed class CaptureFlag : Component
 		if ( inside )
 			painter.DrawText( $"You fight for the {NameOf( mine )}  (mcv_team us / vc)", 14 * scale, Color.White.WithAlpha( 0.7f ),
 				new Rect( top.x - 190 * scale, top.y + 56 * scale, 380 * scale, 20 * scale ), TextFlag.Center );
+	}
+
+	/// <summary>
+	/// Lets one of a map's own flags be captured. It hangs beside the flag, which every machine shows by its own setting, as what it
+	/// knows has to reach them all.
+	/// </summary>
+	/// <param name="area">The box to take it from, about the flag.</param>
+	internal static void AddTo( GameObject world, GameObject shown, string mount, MapEntity point, MapEntity zone, BBox area )
+	{
+		var letter = ((char)('A' + Math.Clamp( point.Integer( "point_default_letter" ), 0, 25 ))).ToString();
+		var obj = new GameObject( world, false, $"Control point {letter}" ) { LocalPosition = point.Vector( "origin" ), NetworkMode = NetworkMode.Object };
+		var flag = obj.AddComponent<CaptureFlag>();
+		(flag.IsMaps, flag.Area, flag.MountName, flag.MapFlag, flag.Letter) = (true, area, mount, shown, letter);
+		flag.UsSkin = point.Integer( "point_captured_us_skin", flag.UsSkin );
+		flag.VcSkin = point.Integer( "point_captured_vc_skin", flag.VcSkin );
+		flag.NeutralSkin = point.Integer( "point_neutral_skin", flag.NeutralSkin );
+		// 0 is the US, 1 the Viet Cong and 2 no one, as the skins are.
+		flag.StartingOwner = point.Integer( "point_default_owner", 2 ) switch { 0 => FlagSide.US, 1 => FlagSide.VC, _ => FlagSide.Neutral };
+		flag.CaptureTime = zone.Number( "point_time_for_capture", flag.CaptureTime );
+		flag.NeutralizeTime = zone.Number( "point_time_for_neutralize", flag.NeutralizeTime );
+		flag.PeopleNeeded = Math.Max( zone.Integer( "point_players_needed", 1 ), 1 );
+		// How near the flag its state shows on the screen.
+		flag.Radius = new[] { area.Mins, area.Maxs }.Max( corner => corner.WithZ( 0 ).Length );
+		obj.Enabled = true;
 	}
 
 	/// <summary>A flag to spawn: the game's flag model, with its skins for each side.</summary>

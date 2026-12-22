@@ -103,6 +103,12 @@ internal sealed partial record VehicleDefinition
 		/// <summary>Standing in the hatch that has a machine gun on its ring.</summary>
 		public Seat TopGunner { get; init; }
 		public Gun Top { get; init; }
+		/// <summary>In degrees above level, and to the left of ahead.</summary>
+		public Vector2 TopPitch { get; init; } = new( -5, 60 );
+		public Vector2 TopYaw { get; init; } = new( -180, 180 );
+		/// <summary>For one that isn't about the hatch they stand in: how far behind its grips they stand, and where there is floor for that.</summary>
+		public float TopArmLength { get; init; }
+		public BBox TopFloor { get; init; }
 		/// <summary>The others who are in it and turn with it. They come after whoever is at a gun.</summary>
 		public Seat[] Crew { get; init; } = [];
 	}
@@ -240,9 +246,19 @@ internal sealed partial record VehicleDefinition
 	/// <summary>The vehicle that Sandbox comes with. The game's own sounds have no engine that drives, so this one is heard.</summary>
 	const string Stock = "vehicles/buggy/buggy.prefab";
 
-	internal static bool IsSupported => Game.TypeLibrary.GetType<Component>( Vehicle ) is not null;
+	/// <summary>Whether the game that is running has what they drive with. Only the Sandbox game does.</summary>
+	static bool CanDrive => Game.TypeLibrary.GetType<Component>( Vehicle ) is not null;
 
-	internal EntityDefinition Entity( string mount ) => new( mount, EntityKind.Building, Name, Title, Shape.Whole.Path, null ) { Build = p => { Build( p.Root, mount ); FinishBike( p.Root, mount ); } };
+	internal EntityDefinition Entity( string mount ) => new( mount, EntityKind.Building, Name, Title, Shape.Whole.Path, null ) { Build = p =>
+	{
+		if ( CanDrive )
+		{
+			Build( p.Root, mount );
+			FinishBike( p.Root, mount );
+		}
+		// It's only parked in any other.
+		else p.Root.AddComponent<Prop>().Model = Model.Load( $"mount://{mount}/{Shape.Whole.Path}.vmdl" );
+	} };
 
 	void Build( GameObject root, string mount )
 	{
@@ -271,8 +287,18 @@ internal sealed partial record VehicleDefinition
 		crew.Driver = AddSeat( root, "driver_seat", "Drive", Driver, bounds, on: swinging is null ? null : AddPoint( swinging, "driver_seat", new( -Shape.Motor.Pivot ) ) );
 		crew.Passengers = [.. Turret is null ? [] : AddTurret( root, mount, crew.Driver, bounds ),
 			.. Mounts.Select( ( _, i ) => AddMount( root, mount, i, bounds ) ), .. Passengers.Select( ( seat, i ) => AddSeat( root, $"passenger_seat_{i + 1}", "Ride", seat, bounds ) )];
+		VehicleGunSettings.AddTo( root );
 		crew.Inside = [.. Inside.Select( ( seat, i ) => AddSeat( root, $"inside_seat_{i + 1}", "Ride inside", seat, bounds, true ) )];
 		crew.Hatch = Hatch;
+
+		if ( Shape.Paint is { } coat )
+		{
+			var paint = root.AddComponent<VehiclePaint>();
+			paint.PaintColor = paint.Own = coat.Own;
+			paint.Base = coat.Base;
+			paint.Material = coat.Panels.Length > 0 ? coat.Material + VehiclePaint.PanelSuffix : coat.Material;
+			paint.Repainted = coat.Repainted is null ? null : $"mount://{mount}/materials/models/props_vehicles/{coat.Repainted}.vmt.vmat";
+		}
 
 		root.AddComponent<PropDamage>();
 		var health = root.AddComponent<VehicleHealth>();
@@ -284,6 +310,8 @@ internal sealed partial record VehicleDefinition
 		var vehicle = new Part( root, Vehicle );
 		AddTuning( vehicle );
 		vehicle.Set( "Seat", crew.Driver );
+		// No button for it either, so that nothing comes of it when somebody turns it up in the settings.
+		vehicle.SetButton( "Boost", "" );
 		var hull = Shape.Hull is null ? null : AddHull( root, vehicle, mount );
 		var (motor, hands) = Oars is not null ? (null, AddOars( root, hull, mount )) : Shape.Motor is not null ? AddMotor( root, swinging, hull, mount ) : default;
 		if ( Shape.Tracks is not null ) AddTracks( root, vehicle, mount );
@@ -584,8 +612,12 @@ internal sealed partial record VehicleDefinition
 		var top = root.AddComponent<VehicleTurret>();
 		top.Gunner = AddGunner( root, "top_gunner_seat", Turret.TopGunner, vehicle, top, works.On( TurretShape.TopTurn, "top_gunner_seat", Vector3.Zero ) );
 		(top.Turn, top.Tilt, top.Lid) = (bones[TurretShape.TopTurn], bones[TurretShape.TopGun], bones[TurretShape.Lid]);
-		(top.TurnSpeed, top.TiltSpeed, top.PitchRange) = (90, 60, new( -5, 60 ));
-		AddGun( root, mount, top, Turret.Top, works.On( TurretShape.TopGun, "muzzle_top", shape.Top.Muzzle ), "attack1" );
+		(top.TurnSpeed, top.TiltSpeed, top.PitchRange, top.YawRange, top.Above) = (90, 60, Turret.TopPitch, Turret.TopYaw, shape.Top.Muzzle.z - shape.Top.Trunnion.z);
+		(top.ArmLength, top.Floor) = (Turret.TopArmLength, Turret.TopFloor.Translate( -shape.Ring ));
+		AddHands( top, works, TurretShape.TopGun, shape.Top.LeftHand, shape.Top.RightHand );
+		var roof = AddGun( root, mount, top, Turret.Top, works.On( TurretShape.TopGun, "muzzle_top", shape.Top.Muzzle ), "attack1" );
+		roof.Ejector = works.On( TurretShape.TopGun, "ejector_top", shape.Top.Ejector );
+		roof.Ejector.LocalRotation = Rotation.FromYaw( -90 );
 		return [turret.Gunner, top.Gunner, .. crew];
 	}
 
@@ -601,11 +633,7 @@ internal sealed partial record VehicleDefinition
 		(turret.FrontYaw, turret.FrontPitch, turret.Above) = (drive.FrontYaw, drive.FrontPitch, shape.Muzzle.z - shape.Trunnion.z);
 		(turret.RearYaw, turret.RearPitch, turret.RestYaw) = (drive.RearYaw, drive.RearPitch, shape.Facing);
 		(turret.ArmLength, turret.Floor) = (drive.ArmLength, drive.Floor);
-		// As the hands of the game's own gunners are on the grips of its guns.
-		turret.LeftHand = works.On( MountShape.Tilt, "hand_left", shape.LeftHand );
-		turret.LeftHand.LocalRotation = Rotation.FromYaw( 74 );
-		turret.RightHand = works.On( MountShape.Tilt, "hand_right", shape.RightHand );
-		turret.RightHand.LocalRotation = Rotation.FromYaw( 109 );
+		AddHands( turret, works, MountShape.Tilt, shape.LeftHand, shape.RightHand );
 		if ( drive.Sight is { } sight )
 		{
 			turret.Sight = works.On( MountShape.Tilt, "sight", sight );
@@ -619,6 +647,15 @@ internal sealed partial record VehicleDefinition
 		if ( drive.Beside is { } beside ) AddGun( root, mount, turret, beside, works.On( MountShape.Tilt, "muzzle_beside", shape.BesideMuzzle ), "attack2" );
 		foreach ( var shield in shape.Shields ) AddTarget( root, shield, works.Bones[MountShape.Turn], shape.Axis );
 		return turret.Gunner;
+	}
+
+	/// <summary>As the hands of the game's own gunners are on the grips of its guns.</summary>
+	static void AddHands( VehicleTurret turret, Works works, string bone, Vector3 left, Vector3 right )
+	{
+		turret.LeftHand = works.On( bone, "hand_left", left );
+		turret.LeftHand.LocalRotation = Rotation.FromYaw( 74 );
+		turret.RightHand = works.On( bone, "hand_right", right );
+		turret.RightHand.LocalRotation = Rotation.FromYaw( 109 );
 	}
 
 	/// <summary>Something that moves by itself, with a model of its own.</summary>
@@ -690,8 +727,8 @@ internal sealed partial record VehicleDefinition
 			.Set( "Engine.AxleRatio", AxleRatio * Shape.WheelRadius / TyreRadius )
 			.Set( "Engine.ShiftUpRpm", ShiftRpm ).Set( "Engine.ShiftDownRpm", ShiftRpm * 0.45f )
 			.Set( "Engine.MaxSpeed", TopSpeed ).Set( "Engine.MaxReverseSpeed", ReverseSpeed )
-			// No turbo.
-			.Set( "Engine.BoostMaxSpeed", TopSpeed ).Set( "Engine.BoostForce", 0.5f ).Set( "Engine.BoostDuration", 0f ).Set( "Engine.BoostDelay", 0f )
+			// No turbo. The settings show these two whatever there is.
+			.Set( "Engine.BoostMaxSpeed", 0f ).Set( "Engine.BoostForce", 0f ).Set( "Engine.BoostDuration", 0f ).Set( "Engine.BoostDelay", 0f )
 			// Fast, the tyres slide long before the wheels are turned all the way.
 			.Set( "Steering.DegreesSlow", SteeringAngle ).Set( "Steering.DegreesFast", 8f ).Set( "Steering.DegreesBoost", 8f )
 			.Set( "Steering.SpeedSlow", 10f ).Set( "Steering.SpeedFast", 35f )

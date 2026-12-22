@@ -2,7 +2,10 @@ using System;
 
 namespace Source1.Mcv;
 
-/// <summary>Anything thrown: attack1 overarm, attack2 underarm, and attack2 while crouched along the ground.</summary>
+/// <summary>
+/// Anything thrown: attack1 overarm, attack2 underarm, and attack2 while crouched along the ground. A charge has no underarm throw, and
+/// attack2 sticks it on something solid within reach instead.
+/// </summary>
 public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 {
 	public enum Payloads { Frag, Smoke, Gas, Molotov, Charge }
@@ -14,6 +17,12 @@ public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 	readonly WorldDress _dress = new();
 	readonly Pace _pace = new();
 	ScriptWeapon Script => Setup.Data as ScriptWeapon;
+
+	// How far an arm reaches to press a charge on something, from the eyes.
+	const float Reach = 84;
+	// How far into the clip of setting one down it's in place. The last one takes the weapon with it, and what's left of the clip.
+	const float Pressed = 0.9f;
+	SceneTraceResult? _against;
 
 	public GrenadeWeapon() => Kind = Projectile.Kinds.Grenade;
 
@@ -50,6 +59,7 @@ public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 	}
 
 	int SmokeIndex => SmokeChoice >= 0 ? SmokeChoice % Smokes.Count : Math.Max( Smokes.FindIndex( smoke => smoke.Skin == Script?.Skin ), 0 );
+	internal bool HasSmokes => Smokes.Count > 1;
 	Smoke? ChosenSmoke => Smokes.Count > 1 ? Smokes[SmokeIndex] : null;
 
 	int ISkinChoice.ChosenSkin => ChosenSmoke?.Skin ?? Script?.Skin ?? 0;
@@ -94,7 +104,8 @@ public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 	{
 		base.OnEquipped();
 		Foley.Heard( this, "player_deploy" );
-		if ( IsPlayers && Smokes.Count > 1 && _explained.Add( Script?.SkinNames?[0] ?? "smoke" ) ) Hint.Show( Scene, $"Press {Key( "reload" )} to change the smoke" );
+		if ( IsPlayers && Payload == Payloads.Charge && _explained.Add( "charge" ) ) Hint.Explain( this, $"Press {Key( "attack2" )} close to a surface to stick it there" );
+		if ( IsPlayers && Smokes.Count > 1 && _explained.Add( Script?.SkinNames?[0] ?? "smoke" ) ) Hint.Explain( this, $"Press {Key( "reload" )} to change the smoke" );
 	}
 
 	protected override void OnHolstered()
@@ -125,8 +136,41 @@ public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 		else base.OnRedraw();
 	}
 
+	string PlantClip => Payload == Payloads.Charge && Setup.ViewModel is { } model ? WeaponViewModel.Clip( ModelSequences.Of( model ), "ACT_VM_PLANT" ) : null;
+
+	internal override IEnumerable<(string Name, bool Loop)> AdditionalViewSequences => PlantClip is { } clip ? [(clip, false)] : [];
+
+	public override bool CanSecondaryAttack() => Payload == Payloads.Charge ? CanPrimaryAttack() : base.CanSecondaryAttack();
+
+	public override void SecondaryAttack()
+	{
+		if ( Payload != Payloads.Charge )
+		{
+			base.SecondaryAttack();
+			return;
+		}
+		if ( Within( AimRay.Position, AimRay.Forward ) is null )
+		{
+			if ( IsPlayers ) Hint.Show( Scene, "Get closer to a surface to stick it there" );
+			SetNextSecondaryFire( 0.5f );
+			return;
+		}
+		if ( PlantClip is not { } clip ) return;
+		var duration = WeaponClips.Duration( Setup.ViewModel, clip );
+		Release( clip, duration * Pressed, duration );
+	}
+
+	/// <summary>What a charge can be pressed on: walls, floors, props and vehicles, but nobody.</summary>
+	SceneTraceResult? Within( Vector3 eye, Vector3 forward )
+	{
+		if ( !Owner.IsValid() ) return null;
+		var hit = Scene.Trace.Ray( eye, eye + forward * Reach ).IgnoreGameObjectHierarchy( Owner.GameObject.Root ).WithoutTags( "projectile", "trigger" ).Run();
+		return hit.Hit && !hit.StartedSolid && !hit.HasTag( "source1_sky" ) && !Npcs.IsCharacter( hit.GameObject ) ? hit : null;
+	}
+
 	protected override (Vector3 Origin, Vector3 Velocity) LaunchTransform( Vector3 eye, Vector3 forward, Vector3 inherited, ThrowStyle style )
 	{
+		_against = Payload == Payloads.Charge && style != ThrowStyle.Overhand ? Within( eye, forward ) : null;
 		if ( Holder is Soldier { ThrowTarget: { } spot } soldier )
 		{
 			var from = ThrowOrigin( eye, (spot - eye).Normal, 8 );
@@ -168,7 +212,9 @@ public sealed class GrenadeWeapon : ProjectileWeapon, ISkinChoice
 				bottle.AddComponent<WeaponWeight>().Real = script.Mass;
 				return bottle;
 			case Payloads.Charge:
-				return Throw<Charge>();
+				var charge = Throw<Charge>();
+				if ( _against is { } surface ) charge.Stick( surface, AimRay.Forward );
+				return charge;
 			default:
 				var frag = Throw<Frag>( "vietnam_weaponeffect_handgrenade" );
 				frag.IgniteRadius = script.IgniteReach;
@@ -205,13 +251,14 @@ public sealed class Frag : Thrown
 
 	protected override void Expire()
 	{
-		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null, 20 );
+		ExplosiveRound.Shake( WorldPosition, Radius * 2, 128, IgniteRadius > 0 ? 0.3f : 0.6f );
+		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null );
 		if ( IgniteRadius > 0 ) Explode( particle: "vietnam_explosion_m34grenade", rotation: Blasts.Facing( Scene, "m34grenade", WorldPosition ), sound: "M34GrenadeExplosionEffect.Sound" );
 		else Explode( particle: Blasts.Particle( Scene, MountName, "handgrenade", WorldPosition ), sound: "BaseGrenade.Explode" );
 	}
 }
 
-/// <summary>C4 and dynamite: thrown or dropped, then nine seconds to leave.</summary>
+/// <summary>C4 and dynamite: thrown, dropped or stuck on something, then nine seconds to leave.</summary>
 [Hide]
 public sealed class Charge : Thrown
 {
@@ -219,13 +266,89 @@ public sealed class Charge : Thrown
 	SoundHandle _fuse;
 	bool Electric => ModelPath?.Contains( "c4", StringComparison.OrdinalIgnoreCase ) == true;
 
+	// The blast looks for who it reaches from a little off the surface, not from inside it.
+	const float Clear = 2;
+	[Sync( SyncFlags.FromHost )] bool Stuck { get; set; }
+	[Sync( SyncFlags.FromHost )] GameObject Support { get; set; }
+	[Sync( SyncFlags.FromHost )] Transform Place { get; set; }
+	bool _supported;
+	bool _held;
+
+	/// <summary>Presses it flat on a surface, lying level on a wall and across the view on a floor. It goes where that goes.</summary>
+	internal void Stick( SceneTraceResult surface, Vector3 view )
+	{
+		var across = surface.Normal.Cross( MathF.Abs( surface.Normal.z ) > 0.7f ? view : Vector3.Up ).Normal;
+		WorldTransform = new Transform( surface.EndPosition + surface.Normal * Clear, Rotation.LookAt( surface.Normal, across ), WorldScale );
+		Transform.ClearInterpolation();
+		_supported = surface.GameObject.IsValid();
+		if ( _supported )
+		{
+			Support = surface.GameObject;
+			Place = Support.WorldTransform.ToLocal( WorldTransform );
+		}
+		Stuck = true;
+		Hold();
+		Placed();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Placed()
+	{
+		if ( !Application.IsDedicatedServer && Sounds.Sound( Electric ? "Weapon_C4_Demolition.Plant" : "Weapon_Dynamite_Demolition.Plant", MountName ) is { } sound ) Sound.Play( sound, WorldPosition );
+	}
+
+	void Hold()
+	{
+		if ( _held == Stuck ) return;
+		_held = Stuck;
+		if ( GetComponent<Rigidbody>() is { } body && body.IsValid() ) body.MotionEnabled = !Stuck;
+		if ( GetComponent<BoxCollider>() is { } box && box.IsValid() ) box.IsTrigger = Stuck;
+	}
+
+	protected override bool Simulate()
+	{
+		if ( !Stuck ) return true;
+		// It drops when what it was on is gone.
+		if ( _supported && !Support.IsValid() ) Stuck = false;
+		else if ( _supported ) WorldTransform = Support.WorldTransform.ToWorld( Place );
+		Hold();
+		return true;
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		Hold();
+		if ( !Stuck || !Visual.IsValid() || !Renderer.IsValid() || Renderer.Model is not { IsError: false } model ) return;
+		// Drawn where its place is now. Its own transform is a physics step behind a vehicle that's moving.
+		if ( Support.IsValid() ) Visual.WorldTransform = Support.WorldTransform.ToWorld( Place ).ToWorld( Flat( model ) );
+		else Visual.LocalTransform = Flat( model );
+	}
+
+	/// <summary>The model laid on its broadest side, its light or fuse away from the surface, with that surface behind it.</summary>
+	static Transform Flat( Model model )
+	{
+		var size = model.Bounds.Size;
+		Vector3[] axes = [Vector3.Forward, Vector3.Left, Vector3.Up];
+		float Length( Vector3 axis ) => MathF.Abs( size.Dot( axis ) );
+		var thin = axes.MinBy( Length );
+		var turned = Rotation.LookAt( thin * (Fitting( model ).Dot( thin ) < model.Bounds.Center.Dot( thin ) ? -1 : 1), axes.MaxBy( Length ) ).Inverse;
+		return new Transform( Vector3.Forward * (Length( thin ) / 2 - Clear) - turned * model.Bounds.Center, turned );
+	}
+
+	static Vector3 Fitting( Model model ) => model.Attachments.All.FirstOrDefault()?.WorldTransform.Position ?? model.Bounds.Center;
+
 	protected override void AttachTrail( Vector3 tail )
 	{
 		MountedEffects.Attach( Electric ? "vietnam_weaponeffect_c4_blinklight" : "vietnam_weaponeffect_dynamite_fuse", Visual, MountName, new Transform( tail ) );
 		if ( Sounds.Sound( Electric ? "Weapon_C4.TickingLoop" : "Weapon_C4.FuseBurningLoop", MountName ) is { } sound ) _fuse = GameObject.PlaySound( sound );
 	}
 
-	protected override void Expire() => Explode( particle: Blasts.Particle( Scene, MountName, "artillery", WorldPosition ), sound: "BaseExplosionEffect.Sound" );
+	protected override void Expire()
+	{
+		ExplosiveRound.Shake( WorldPosition, Radius * 2, 128, 0.3f );
+		Explode( particle: Blasts.Particle( Scene, MountName, "artillery", WorldPosition ), sound: "BaseExplosionEffect.Sound" );
+	}
 
 	protected override void OnDisabled()
 	{
@@ -239,6 +362,8 @@ public sealed class Charge : Thrown
 public sealed class Canister : Thrown, ISmokeCloud
 {
 	const float Burn = 20;
+	// How far its cloud hides people, as the game has it for smoke and gas alike.
+	const float Screen = 166;
 	[Sync( SyncFlags.FromHost )] public bool Toxic { get; set; }
 	[Sync( SyncFlags.FromHost )] public Color Color { get; set; } = Color.White;
 	[Sync( SyncFlags.FromHost )] bool Lit { get; set; }
@@ -257,6 +382,7 @@ public sealed class Canister : Thrown, ISmokeCloud
 		{
 			Lit = true;
 			_lit = 0;
+			AddComponent<SmokeScreen>().Radius = Screen;
 			return;
 		}
 		if ( _lit > Burn )

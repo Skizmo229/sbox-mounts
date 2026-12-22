@@ -2,7 +2,7 @@ using System;
 
 namespace Source1;
 
-internal sealed class SourceTexture : IDisposable
+internal sealed partial class SourceTexture : IDisposable
 {
 	private readonly VtfFile metadata;
 	private readonly SourceGameMount.SourceFile file;
@@ -140,6 +140,7 @@ internal sealed class SourceTexture : IDisposable
 			disposed = true;
 			decodedFrames.Clear();
 			frameTextures.Clear();
+			coloredShapes.Clear();
 			linearSprite = null;
 		}
 	}

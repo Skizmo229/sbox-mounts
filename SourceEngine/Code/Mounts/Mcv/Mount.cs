@@ -1,6 +1,7 @@
 using System;
+using Source1.Valve;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 internal sealed class MilitaryConflictMapFormat : LaterMapFormat
 {
@@ -24,6 +25,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override BspFormat CreateMapFormat() => new MilitaryConflictMapFormat();
 	internal override string ResolveShader( string shader ) => shader == "character" ? "vertexlitgeneric" : base.ResolveShader( shader );
 	internal override bool HasVtxTopology => true;
+	/// <summary>From the hip. The sights narrow it to 54 (<see cref="Firearm"/>).</summary>
+	internal override float ViewModelFov => 64;
 
 	/// <summary>Objectives draw their own models, which nothing else in the map places.</summary>
 	internal override bool IsObjectiveFlag( string className ) => className is "vietnam_conquest_point" or "vietnam_ctf_point";
@@ -32,6 +35,17 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HasTonemapCurves => true;
 	internal override bool HasMapParticles => true;
 	internal override bool HasParticlePrecipitation => true;
+	/// <summary>Depot's falling embers: without this, the flames of embers not there yet burn as one ball of fire that follows the view.</summary>
+	internal override bool EndsParentlessParticles => true;
+	/// <summary>The smoke of Depot's fires, of helicopters' dust and of burning people: without this it glows orange in places, as its sheet has fire on it too.</summary>
+	internal override bool HasTwoPartSprites => true;
+	/// <summary>Three of each, picked from at random. The game gives a bullet a size of 8 to 12, and those from 8 up are the large ones.</summary>
+	internal override string WaterParticle( WaterImpact.Sizes size ) => size switch
+	{
+		WaterImpact.Sizes.Ripple => "vientam_water_wake_surface_small_",
+		WaterImpact.Sizes.Small => "impact_water_small_",
+		_ => "impact_water_large_"
+	} + Game.Random.Int( 1, 3 );
 	/// <summary>The rain's streaks. The heat haze of explosions, fire and muzzle smoke, in other PCFs, isn't drawn yet.</summary>
 	internal override bool RefractsParticles( string pcf ) => pcf.Equals( "particles/vietnam_precipitation_effects.pcf", StringComparison.OrdinalIgnoreCase );
 	internal override bool HasTreeSway => true;
@@ -77,6 +91,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 			&& !path.Equals( view + "fist.mdl", StringComparison.OrdinalIgnoreCase ) ) )
 			context.Add( ResourceType.Model, $"{weapons}view_models/view_{path[weapons.Length..]}", new ViewModelPropLoader( path ) );
 		MountStandingGuns( context );
+		MountSoldierPictures( context );
 	}
 
 	internal override IEnumerable<string> PlayerStartClasses => ["info_player_usa", "info_player_vc"];
@@ -107,6 +122,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// <summary>The RPG-7's rocket ships with textures but no material. It is the RPG-2's with those textures.</summary>
 	internal override Material LoadExternalMaterial( string name )
 	{
+		if ( MaterialName( name ) == "buffalo" ) return BuffaloHide();
 		if ( MaterialName( name ) is not ("rpg7_missile" or "rpg7rocket") ) return null;
 		lock ( _rocketLock )
 		{

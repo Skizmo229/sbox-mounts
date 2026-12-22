@@ -31,10 +31,11 @@ public sealed class ScriptWeapon : SourceModelWeaponData
 		return MathX.Lerp( hip, aimed, aim ) * ModeSpreads.GetValueOrDefault( mode, 1 );
 	}
 
-	/// <summary>Degrees the view climbs and drifts right with each shot, from the hip and aimed.</summary>
+	/// <summary>Degrees the view climbs and drifts to either side with each shot, from the hip and aimed.</summary>
 	public Vector2 Slide { get; set; }
 	public Vector2 AimedSlide { get; set; }
-	/// <summary>Seconds over which one becomes the other as the sights go up or down.</summary>
+	/// <summary>What the aimed one has become once an automatic was held for <see cref="SlideTime"/> seconds. From the hip it stays the same.</summary>
+	public Vector2 HeldSlide { get; set; }
 	public float SlideTime { get; set; }
 	/// <summary>The range each shot's jolt to the view is picked from, in degrees before the gun's own kick scales it.</summary>
 	public Angles KickMin { get; set; }
@@ -155,6 +156,8 @@ public sealed class ScriptWeapon : SourceModelWeaponData
 
 		var slide = Block( "ViewSlideRecoil" );
 		var aimedSlide = Block( "ViewSlideRecoilIronsight" );
+		var slideUp = new Vector2( aimedSlide.Float( "Up" ), aimedSlide.Float( "Right" ) );
+		var slideTime = script.Float( "ViewSlideRecoilTransitionTimeSeconds" );
 		var hip = Block( "CustomOffset" );
 		var shell = script.Integer( "EjectBrassType", -1 );
 		static Color? Shade( string text ) => text?.Split( ' ', StringSplitOptions.RemoveEmptyEntries ).Select( x => int.TryParse( x, out var value ) ? value : 0 ).ToArray() is [var r, var g, var b]
@@ -176,8 +179,10 @@ public sealed class ScriptWeapon : SourceModelWeaponData
 			CrouchMoveSpread = Scale( "CrouchMoveSpreadMultiplier" ),
 			JumpSpread = Scale( "JumpSpreadMultiplier" ),
 			Slide = new( slide.Float( "Up" ), slide.Float( "Right" ) ),
-			AimedSlide = new( aimedSlide.Float( "Up" ), aimedSlide.Float( "Right" ) ),
-			SlideTime = script.Float( "ViewSlideRecoilTransitionTimeSeconds" ),
+			AimedSlide = slideUp,
+			// The game goes only as far towards the script's maximum as that time is of a second, and one left out counts as 0.
+			HeldSlide = Vector2.Lerp( slideUp, new( aimedSlide.Float( "Up_max" ), aimedSlide.Float( "Right_max" ) ), slideTime ),
+			SlideTime = slideTime,
 			KickMin = kickMin,
 			KickMax = kick,
 			Shake = (script.Float( "ShakeScale" ), script.Float( "ShakeFreq" ), script.Float( "ShakeDuration" )),

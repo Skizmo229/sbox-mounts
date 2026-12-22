@@ -9,8 +9,9 @@ namespace Source1.Mcv;
 public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 {
 	const float DefaultFov = 90;
-	// How long raising the sights takes at a script speed of 1. Not in the scripts, which only scale it.
-	const float AimTime = 0.3f;
+	const float SprintFov = 0.025f;
+	// How fast the sights start up and down, in whole ways a second, at a script speed of 1. They slow down on the way: up takes 0.5 s, down 0.33 s.
+	const float RaiseSpeed = 4, LowerSpeed = 6;
 	// The viewmodels' aimed walk is authored up to 130 units a second, of 276 at the hip.
 	const float AimedMoveScale = 130 / 276f;
 
@@ -20,18 +21,19 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 
 	readonly WorldDress _dress = new();
 	readonly Scope _scope = new();
+	readonly StrafeLean _lean = new();
 	float _raise;
-	bool _aiming;
-	Angles _slide;
+	bool _aiming, _sprintedOut;
 
-	/// <summary>How far the sights are up, eased.</summary>
-	internal float Aim => _raise * _raise * (3 - 2 * _raise);
+	/// <summary>How far the sights are up.</summary>
+	internal float Aim => _raise;
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
 		ApplyGrenadeMode();
 		_dress.Update( this );
+		_firstDraw.Update( this );
 		UpdateShotEffects();
 		if ( !LocalPlayer || !IsActive || Script is not { } script )
 		{
@@ -42,22 +44,23 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 		UpdateHandling( script );
 		// Use and attack2 together are the special attack instead, unless the sights are up already.
 		var other = _contextHeld || !_aiming && Input.Down( "use" ) && HasSpecialKey( script );
-		var wants = CanAim && Input.Down( "attack2" ) && !other && !Occupied && !_walled && !IsDeploying && !IsReloading;
+		// Breaking into a sprint takes the sights down. They come back when the sprint ends, or when they're asked for again.
+		if ( _aiming && SprintsNow && Input.AnalogMove.x > 0 && Input.Pressed( Owner.AltMoveButton ) ) _sprintedOut = true;
+		else if ( !Sprinting || !Input.Down( "attack2" ) ) _sprintedOut = false;
+		var wants = CanAim && Input.Down( "attack2" ) && !_sprintedOut && !other && !Occupied && !_walled && !IsDeploying && !IsReloading;
 		if ( wants != _aiming )
 		{
 			_aiming = wants;
 			if ( Sounds.Sound( $"Weapon_Foley_Ironsights.{(wants ? "In" : "Out")}", MountContent.OfWeapon( this ) ) is { } foley ) GameObject.PlaySound( foley );
 		}
-		_raise = Math.Clamp( _raise + (wants ? Time.Delta : -Time.Delta) * Firing.AimSpeed / AimTime, 0, 1 );
+		// Their speed goes by the root of the way left, so that root runs down evenly, at half the speed.
+		var left = Math.Max( MathF.Sqrt( wants ? 1 - _raise : _raise ) - Time.Delta * Firing.AimSpeed * (SprintsNow ? 0.95f : 1) * (wants ? RaiseSpeed : LowerSpeed) / 2, 0 );
+		_raise = wants ? 1 - left * left : left * left;
 		MuzzleFlashParticle = Aim > 0.5f ? script.AimedFlash ?? script.Flash : script.Flash;
 		if ( WeaponModel is WeaponViewModel view ) view.Aim = Aim;
 		_scope.Update( this, script );
 		UpdateKick( Firing );
-
-		// The kick slides the view rather than snapping it.
-		var step = _slide * (1 - MathF.Exp( -30 * Time.Delta ));
-		_slide -= step;
-		Owner.EyeAngles += step;
+		_lean.Update( Owner, script.Mass, _aiming );
 	}
 
 	protected override void OnHolstered()
@@ -85,11 +88,11 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 	protected virtual void LowerSights()
 	{
 		_raise = 0;
-		_aiming = false;
-		_slide = default;
+		_aiming = _sprintedOut = false;
+		_lean.Stop();
 		if ( WeaponModel is WeaponViewModel view ) view.Aim = 0;
 		_scope.Close();
-		_slideAim = _pushed = _crosshair = 0;
+		_slideLeft = _held = _heldSlide = _sprint = _pushed = _crosshair = 0;
 		StopHandling();
 	}
 
@@ -98,6 +101,7 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 	protected override void ApplyZoom( CameraComponent camera, ref CameraView view )
 	{
 		if ( Aim > 0 ) view.FieldOfView = ZoomedFov( view.FieldOfView, AimedFov );
+		view.FieldOfView *= 1 + SprintFov * _sprint;
 	}
 
 	void PlayerController.IEvents.OnEyeAngles( ref Angles input )
@@ -125,11 +129,18 @@ public partial class Firearm : Csgo.Firearm, PlayerController.IEvents
 	}
 
 	// The walk is in the viewmodel's own clips.
-	internal override ViewModelMotion.Settings MotionSettings => base.MotionSettings with { BobCycle = 0 };
-	internal override float ViewModelSway => 1 - Aim;
+	internal override ViewModelMotion.Settings MotionSettings => base.MotionSettings with { BobCycle = 0, TurnSway = 1.6f };
+	internal override float ViewModelSway => MathX.Lerp( 1, 0.4f, Aim );
+	// Its own view is 64 degrees wide from the hip and 54 with the sights up.
+	internal override float ViewModelFovOffset => 10 * Aim;
 
-	internal override global::Transform ViewModelOffset( ViewModel model ) => Firing is not { } script ? global::Transform.Zero
-		: new( Vector3.Lerp( script.HipOffset, script.AimedOffset, Aim ) + Sway( script ), Rotation.Slerp( script.HipAngles.ToRotation(), script.AimedAngles.ToRotation(), Aim ) );
+	internal override global::Transform ViewModelOffset( ViewModel model )
+	{
+		if ( Firing is not { } script ) return global::Transform.Zero;
+		var lean = _lean.Offset( Owner );
+		return new( Vector3.Lerp( script.HipOffset, script.AimedOffset, Aim ) + Sway( script ) + lean.Position,
+			lean.Rotation * Rotation.Slerp( script.HipAngles.ToRotation(), script.AimedAngles.ToRotation(), Aim ) );
+	}
 
 	// Aiming holds attack2, which would otherwise keep the last clip up.
 	internal override bool ShouldPlayIdle => !UsesPrimaryClip || IncrementalReloading || !(Input.Down( "attack1" ) || Input.Down( "reload" ));

@@ -107,6 +107,15 @@ public sealed class VehicleBike : Component
 	/// <summary>Whether its rider turns the pedals, and how many times the cranks go round for each time that the rear wheel does.</summary>
 	[Property] public bool IsPedalled { get; set; }
 	[Property] public float CrankRatio { get; set; } = 1;
+	/// <summary>
+	/// What its rider's legs add to an engine, in watts, for a moped. Its pedals and its engine turn the same wheel, so both can at once, and a rider
+	/// helps a small engine along that way as it pulls away and uphill.
+	/// </summary>
+	[Property] public float PedalPower { get; set; }
+	/// <summary>In inches, for how fast the pedals go round.</summary>
+	[Property] public float WheelRadius { get; set; } = 15;
+	/// <summary>Whether its rider helps the engine along just now.</summary>
+	[Sync( SyncFlags.FromHost )] public bool IsPedalling { get; private set; }
 	/// <summary>How far the cranks are turned from where the model has them, in degrees forward, with nobody pedalling.</summary>
 	[Property] public float CrankTurn { get; set; }
 	[Property] public Vector3 Crank { get; set; }
@@ -133,6 +142,9 @@ public sealed class VehicleBike : Component
 	const float MostRoll = 55, Lying = 70;
 	/// <summary>In seconds: how long it lies before somebody can lift it up again.</summary>
 	const float DownTime = 1.5f;
+	/// <summary>In newtons at the wheel: a rider who stands on the pedals. In turns a minute: where their legs begin to be too slow for the pedals, and where they are.</summary>
+	const float HardestPedalling = 110, EasyCadence = 80, MostCadence = 110;
+	const float InchesPerMeter = 39.37f;
 	/// <summary>Slower than this, in miles per hour, the rider has a foot down.</summary>
 	const float Standing = 2;
 
@@ -189,6 +201,7 @@ public sealed class VehicleBike : Component
 			KnockDown( WorldPosition - (jolt.Length > Throw ? jolt : WorldRotation.Right * Roll) );
 			return;
 		}
+		IsPedalling = aboard && !IsDown && PedalPower > 0 && Read<bool>( "ThrottleDown" ) && !Read<bool>( "Reversing" ) && Pedal( body );
 		if ( aboard && !IsDown ) Hold( body );
 		else if ( !aboard ) Fall( body );
 	}
@@ -204,6 +217,22 @@ public sealed class VehicleBike : Component
 		var rate = fix * UprightRate;
 		if ( MathF.Abs( Roll ) > MostRoll / 2 ) rate = rate.Clamp( -LiftRate, LiftRate );
 		body.AngularVelocity = spin + forward * (rate - spin.Dot( forward ));
+	}
+
+	/// <summary>
+	/// Pushes it along as hard as its rider can at the speed that it goes, and says whether they can. The pedals of a moped are geared to pull away, so
+	/// above some 15 miles an hour nobody's legs keep up with them.
+	/// </summary>
+	bool Pedal( Rigidbody body )
+	{
+		var speed = MathF.Max( body.Velocity.Dot( WorldRotation.Forward ) / InchesPerMeter, 0 );
+		var cadence = speed * InchesPerMeter / (WheelRadius * MathF.Tau) * 60 * CrankRatio;
+		if ( cadence >= MostCadence ) return false;
+		var hub = WorldTransform.PointToWorld( new Vector3( -Wheelbase / 2, 0, WheelRadius ) );
+		if ( !Scene.Trace.Ray( hub, hub - WorldRotation.Up * (WheelRadius + 5) ).IgnoreGameObjectHierarchy( GameObject ).Run().Hit ) return false;
+		var force = MathF.Min( HardestPedalling, PedalPower / MathF.Max( speed, 0.1f ) ) * cadence.Remap( EasyCadence, MostCadence, 1, 0 );
+		body.ApplyForce( WorldRotation.Forward * (force * InchesPerMeter) );
+		return true;
 	}
 
 	/// <summary>
@@ -351,7 +380,7 @@ public sealed class VehicleBike : Component
 	/// <summary>The cranks go round with the rear wheel while the rider pedals, and stand still while it rolls on. The pedals stay level.</summary>
 	void PoseCranks( Model model, float dt )
 	{
-		if ( IsPedalled && Read<bool>( "ThrottleDown" ) && !Read<bool>( "Reversing" ) )
+		if ( IsPedalling || IsPedalled && Read<bool>( "ThrottleDown" ) && !Read<bool>( "Reversing" ) )
 			_crank = (_crank + Read<Vector4>( "WheelAngularVelocity" ).z.RadianToDegree() * CrankRatio * dt) % 360;
 		if ( Bone( model, BikeShape.CrankBone ) is not { IsValid: true } crank ) return;
 		var turn = Rotation.FromAxis( Vector3.Left, CrankTurn + _crank );

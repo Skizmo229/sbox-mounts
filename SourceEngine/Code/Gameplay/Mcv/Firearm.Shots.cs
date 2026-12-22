@@ -34,7 +34,9 @@ public partial class Firearm
 			.WithoutTags( _unseen.Tags ).WithCollisionRules( "bullet" ).Radius( radius ).UseHitboxes();
 	}
 
-	/// <summary>One bullet, through up to four things. Returns the first it hit; the marks it leaves after that go in <paramref name="beyond"/>.</summary>
+	/// <summary>
+	/// One bullet, through up to four things, or off one of them. Returns the first it hit; the marks it leaves after that go in <paramref name="beyond"/>.
+	/// </summary>
 	SceneTraceResult Shoot( ScriptWeapon script, Ray ray, List<ShotEffect> beyond )
 	{
 		SceneTraceResult first = default;
@@ -52,9 +54,20 @@ public partial class Firearm
 			if ( !hit.Hit ) return first;
 
 			travelled += hit.Distance;
-			var left = damage * MathF.Pow( script.RangeModifier ?? 1, travelled / 500 );
-			ShootBullet( hit, left * BodyShare( script, hit ), Ballistics.Force );
-			if ( wall == MaxWalls || !Exit( script, hit, ray.Forward, out var exit, out var divisor ) || left / divisor < 1 ) return first;
+			// The whole way so far counts again at each thing it hits, as in the game.
+			damage *= MathF.Pow( script.RangeModifier ?? 1, travelled / 500 );
+			if ( damage > RicochetDamage && Ricochet( hit, ray.Forward, out var away, out var sound ) )
+			{
+				// All it had left goes to whatever is in its new way, none to what turned it. It ends there.
+				Ricocheted( hit.HitPosition, sound );
+				var last = BulletTrace( new Ray( hit.HitPosition + hit.Normal * 0.1f, away ), Ballistics.Range - travelled, 0 ).Run();
+				if ( !last.Hit ) return first;
+				beyond.Add( Mark( last ) );
+				ShootBullet( last, damage * BodyShare( script, last ), Ballistics.Force );
+				return first;
+			}
+			ShootBullet( hit, damage * BodyShare( script, hit ), Ballistics.Force );
+			if ( wall == MaxWalls || !Exit( script, hit, ray.Forward, out var exit, out var divisor ) || damage / divisor < 1 ) return first;
 
 			if ( Npcs.IsCharacter( hit.GameObject ) ) body = hit.GameObject.Root;
 			damage /= divisor;
@@ -62,6 +75,44 @@ public partial class Firearm
 			travelled += exit.HitPosition.Distance( hit.HitPosition );
 			ray = new Ray( exit.HitPosition + ray.Forward * 0.1f, ray.Forward );
 		}
+	}
+
+	// Below this much damage a bullet no longer glances off anything.
+	const float RicochetDamage = 30;
+	// How far off a mirror's way it may go, along each axis.
+	const float RicochetScatter = 0.04362f;
+
+	/// <summary>
+	/// Whether a bullet glances off what it hit: only at a slight angle, at the most 8.6 degrees for metal, and even then not often.
+	/// </summary>
+	bool Ricochet( in SceneTraceResult hit, Vector3 forward, out Vector3 away, out string sound )
+	{
+		away = default;
+		sound = null;
+		if ( hit.Distance <= 0 || hit.HasTag( "source1_sky" ) || Npcs.IsCharacter( hit.GameObject ) ) return false;
+		var into = -forward.Dot( hit.Normal );
+		// Nothing deflects a bullet that comes in steeper than this.
+		if ( into is < 0 or >= 0.15f ) return false;
+		var (chance, steepest, kind) = SourceWaterMap.IsUnderwater( Scene, hit.HitPosition ) ? (5, 0.12f, "Water")
+			: ContentMount?.SurfaceGameMaterial( ImpactSurface( hit ) ) switch
+			{
+				'M' => (25, 0.15f, "Metal"),
+				'C' => (10, 0.12f, "Concrete"),
+				'D' => (5, 0.08f, "Dirt"),
+				'J' => (2, 0.05f, "Grass"),
+				_ => (0, 0f, null)
+			};
+		if ( into >= steepest || Game.Random.Int( 0, 100 ) >= chance ) return false;
+		float Off() => Game.Random.Float( -RicochetScatter, RicochetScatter );
+		away = (forward + hit.Normal * (2 * into) + new Vector3( Off(), Off(), Off() )).Normal;
+		sound = $"Bullet.Ricochet{kind}";
+		return true;
+	}
+
+	[Rpc.Broadcast( NetFlags.OwnerOnly )]
+	void Ricocheted( Vector3 position, string sound )
+	{
+		if ( !Application.IsDedicatedServer && Sounds.Sound( sound, MountContent.OfWeapon( this ) ) is { } heard ) Sound.Play( heard, position );
 	}
 
 	static ShotEffect Mark( in SceneTraceResult hit ) => new( hit.HitPosition, true, hit.Normal, hit.GameObject, ImpactSurface( hit ), hit.StartPosition, NoEvents: true );
@@ -113,8 +164,12 @@ public partial class Firearm
 		foreach ( var mark in marks ) OnShootImpact( mark );
 	}
 
-	// The sliding recoil takes the script's own time to go from the hip's to the sights', whatever the sights take.
-	float _slideAim;
+	// Each shot slides the view evenly over this long. The next takes over from what is left of it.
+	const float SlideLength = 0.075f;
+	Angles _slide;
+	float _slideLeft;
+	// How long an automatic has been fired without a break, and the same up to SlideTime, which runs back down afterwards.
+	float _held, _heldSlide;
 
 	protected override bool KickView( Angles? punch = null )
 	{
@@ -122,13 +177,25 @@ public partial class Firearm
 		{
 			if ( !BipodDown )
 			{
-				var slide = Vector2.Lerp( script.Slide, script.AimedSlide, _slideAim );
-				_slide += new Angles( -slide.x, -slide.y, 0 );
+				var slide = !_aiming ? script.Slide : Vector2.Lerp( script.AimedSlide, script.HeldSlide, script.SlideTime > 0 ? _heldSlide / script.SlideTime : 0 );
+				if ( Owner.IsDucking ) slide *= 0.5f;
+				_slide = new Angles( -slide.x, slide.y * Game.Random.Float( 0.8f, 1.1f ) * (Game.Random.Int( 1 ) == 0 ? 1 : -1), 0 );
+				_slideLeft = SlideLength;
 			}
+			if ( script.Shake.Scale > 0 ) (ShakeAmplitude, ShakeFrequency, ShakeDuration) = ShotShake( script );
 			_crosshair = Math.Min( _crosshair + script.CrosshairGrowth, 15 );
 			punch ??= Jolt( script );
 		}
 		return base.KickView( punch );
+	}
+
+	/// <summary>The sights shake as hard but slower and shorter than the hip, crouching steadies it, and firing on wears it down to a quarter.</summary>
+	(float, float, float) ShotShake( ScriptWeapon script )
+	{
+		var (scale, frequency, duration) = script.Shake;
+		if ( _aiming ) (frequency, duration) = (frequency * 0.8f, duration * 0.7f);
+		else scale *= 0.7f;
+		return (scale * MathX.Lerp( 1, 0.25f, Math.Min( _held, 1 ) ) * (Owner.IsDucking ? 0.75f : 1), frequency, duration);
 	}
 
 	/// <summary>A random jolt to the view, which the game turns down for the sideways part and more so for the tilt.</summary>
@@ -140,25 +207,42 @@ public partial class Firearm
 
 	// Pushed back by firing on, in units.
 	float _pushed;
-	float _bob;
+	float _bob, _bobSpeed;
 	float _crosshair;
+
+	// How far the view has widened for a sprint.
+	float _sprint;
 
 	void UpdateKick( ScriptWeapon script )
 	{
-		_slideAim = script.SlideTime > 0 ? MathX.Approach( _slideAim, _aiming ? 1 : 0, Time.Delta / script.SlideTime ) : Aim;
+		if ( _slideLeft > 0 )
+		{
+			var step = Math.Min( _slideLeft, Time.Delta );
+			_slideLeft -= step;
+			Owner.EyeAngles += _slide * (step / SlideLength);
+		}
+		var held = PrimaryAutomatic && PrimaryDelay < 1 && Clip1 > 0 && Input.Down( "attack1" ) && TimeSinceShoot < PrimaryDelay + 0.05f;
+		_held = held ? _held + Time.Delta : 0;
+		_heldSlide = Math.Clamp( _heldSlide + (held ? Time.Delta : -Time.Delta), 0, script.SlideTime );
+		_sprint = Math.Clamp( _sprint + Time.Delta * (SprintsNow ? 4 * (1 - _sprint) : -3 * _sprint), 0, 1 );
 		var firing = TimeSinceShoot < PrimaryDelay + 0.05f;
 		_pushed = firing ? Math.Min( _pushed + Time.Delta * MathX.Lerp( 0.85f, 0.5f, Aim ), script.PushBack ) : _pushed * MathF.Pow( 0.85f, Time.Delta * 60 );
 		_crosshair *= MathF.Exp( -5 * Time.Delta );
-		_bob += Time.Delta;
+		// A stride goes by the ground covered.
+		_bobSpeed = _bobSpeed.Approach( Math.Min( Owner.Velocity.WithZ( 0 ).Length, 320 ), Time.Delta * 640 );
+		_bob += Time.Delta * _bobSpeed / 320;
 	}
 
 	/// <summary>Where firing on and walking with the sights up move the gun.</summary>
 	Vector3 Sway( ScriptWeapon script )
 	{
-		const float cycle = 0.8f;
-		var stride = HasOwner && Owner.IsOnGround ? Owner.Velocity.WithZ( 0 ).Length * 0.0016f * script.AimedBob * Aim : 0;
+		const float cycle = 0.8f * 2 / 7;
+		// A heavier gun swings further, and off the ground it hardly does.
+		var stride = HasOwner ? _bobSpeed * (Owner.IsOnGround ? 0.00625f : 0.00125f) * Math.Max( script.Mass, 2 ) / 8 * script.AimedBob * Aim : 0;
 		var step = _bob / cycle * MathF.Tau;
-		return new( -_pushed, MathF.Sin( step * 0.5f ) * stride, MathF.Sin( step ) * stride * 0.6f );
+		// It goes up and down with each step, and hardly sideways.
+		var side = Math.Clamp( (0.3f + 0.7f * MathF.Sin( step * 0.5f )) * stride * 0.4f, -8, 8 ) * 0.075f;
+		return new( -_pushed, -side, Math.Clamp( (0.3f + 0.7f * MathF.Sin( step )) * stride * 0.25f, -7, 4 ) * 1.15f );
 	}
 
 	float _heat;
@@ -284,8 +368,13 @@ public partial class Firearm
 		if ( tracer is not null ) MountedEffects.Spawn( tracer, new Transform( start, Rotation.LookAt( end - start ) ), MountContent.OfWeapon( this ), end );
 	}
 
+	readonly FirstDraw _firstDraw = new();
+	internal bool DrawsFirst => _firstDraw.Plays;
+	internal override string SelectDrawClip() => _firstDraw.Clip( this );
+
 	protected override void OnEquipped()
 	{
+		_firstDraw.Begin( this );
 		base.OnEquipped();
 		Foley.Heard( this, "player_deploy" );
 		Foley.Heard( this, "player_grenade_on" );

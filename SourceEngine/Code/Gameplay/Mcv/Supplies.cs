@@ -74,7 +74,7 @@ public sealed class Supplies : Tool
 		_spent = false;
 		if ( _explained || !HasOwner || Owner.IsProxy ) return;
 		_explained = true;
-		Hint.Show( Scene, !Drops ? "Attack: give morphine to whoever is in front of you. Aim: heal yourself."
+		Hint.Explain( this, !Drops ? "Attack: give morphine to whoever is in front of you. Aim: heal yourself."
 			: Heals ? "Attack: throw a medical box for others. Aim: heal yourself." : "Attack: throw an ammunition box for others. Aim: refill your own guns." );
 	}
 

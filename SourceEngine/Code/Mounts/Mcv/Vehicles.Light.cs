@@ -1,7 +1,7 @@
 using Source1.Mcv;
 using Seat = Source1.Mcv.VehicleDefinition.Seat;
 
-namespace Source1.Valve;
+namespace Source1.Mcv;
 
 /// <summary>
 /// The jeeps and cars besides the M38. Their real figures are from reprints of handbooks and from road tests. Those say nothing about drag and
@@ -123,6 +123,8 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/car_type_6.mdl",
 			Pieces = Parts( "car_type_6", ["", "_rubber"], 6, "_glass" ),
+			// The taxi's blue is in its texture. The game has it in white too, which takes on any colour.
+			Paint = new( "4cv_color_01" ) { Repainted = "4cv_color_02", Own = new Color32( 30, 75, 105 ) },
 			Yaw = 90,
 			Offset = new( 0, 0, 0.5f ),
 			Mass = 560,
@@ -171,6 +173,7 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/car_type_7.mdl",
 			Pieces = Parts( "car_type_7", ["", "_rubber"], 3, "_glass" ),
+			Paint = new( "1965_color_01" ),
 			Yaw = 90,
 			Offset = new( 0, 0, 41.3f ),
 			Mass = 1185,
@@ -215,6 +218,7 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			Path = $"{VehicleModels}/drivable/car_type_9.mdl",
 			Pieces = Parts( "car_type_9", ["", "_wheel"], 6, "_glass" ),
+			Paint = new( "datsan_color_01" ),
 			Yaw = 90,
 			Offset = new( 0, 0, 0.4f ),
 			Mass = 978,

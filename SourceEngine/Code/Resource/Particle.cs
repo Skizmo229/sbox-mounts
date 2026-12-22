@@ -187,11 +187,13 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		ParticleFloat trailLength;
 		int sequenceMin;
 		int sequenceMax;
+		(int First, int Last) secondSequences;
 		float alphaMin = 1;
 		float alphaMax = 1;
 		float emissionStart;
 		float emissionDuration;
 		bool emissionForever;
+		bool startsAtParent;
 
 		SortedSet<string> Unsupported => loader.unsupported;
 
@@ -460,6 +462,9 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					sequenceMin = (int)op.Number( "sequence_min" );
 					sequenceMax = (int)op.Number( "sequence_max" );
 					break;
+				case "sequence two random" when loader.Host.HasTwoPartSprites:
+					secondSequences = ((int)op.Number( "sequence_min" ), (int)op.Number( "sequence_max" ));
+					break;
 				case "lifetime from sequence":
 					sequenceLifetime = op;
 					break;
@@ -509,6 +514,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					parent.RandomParent = op.Boolean( "Random Parent Particle Distribution" );
 					parent.Increment = (int)op.Number( "Particle Increment Amount", 1 );
 					parent.VelocityScale = op.Number( "Inherited Velocity Scale" );
+					if ( loader.Host?.EndsParentlessParticles == true ) parent.Lifetimes = Lifetimes;
+					startsAtParent = true;
 					break;
 				case "position along path random":
 				case "position along path sequential":
@@ -917,6 +924,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 						break;
 					}
 					if ( !ControlPointZero( op, "control_point_number" ) ) break;
+					// At a parent's particle it starts further than this from the control point, which never holds it.
+					if ( startsAtParent && loader.Host?.EndsParentlessParticles == true && op.Number( "distance fade range" ) > 0 ) break;
 					var fadeStart = op.Number( "start_fadeout_min", 1 );
 					var fadeEnd = op.Number( "end_fadeout_max", 1 );
 					// Respawn's distance fade range lets go as the particle gets that far from the control point; at its launch
@@ -1479,6 +1488,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			var trail = name == "render_sprite_trail";
 			var rateAsFps = op.Boolean( "use animation rate as FPS" );
+			Texture coloredShapes = null;
 			if ( sourceTexture.Sheet is { } sheet )
 			{
 				sequenceMin = Math.Clamp( sequenceMin, 0, sheet.Sequences.Length - 1 );
@@ -1487,6 +1497,15 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				effect.SnapToFrame = source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase ) && !parameters.Boolean( "$blendframes", true );
 				effect.SequenceTime = 0;
 				effect.SequenceId = new ParticleFloat( sequenceMin, sequenceMax + 0.999f );
+				// Alpha from the first sequence, color from the second. Read from one, smoke takes on the fire pictures that share its sheet.
+				if ( loader.Host.HasTwoPartSprites && name == "render_animated_sprites" && source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase )
+					&& parameters.Boolean( "$dualsequence" ) && parameters.Integer( "$sequence_blend_mode", 0 ) == 1 )
+				{
+					var firstColor = Math.Clamp( secondSequences.First, 0, sheet.Sequences.Length - 1 );
+					(coloredShapes, var pairs) = sourceTexture.GetColoredShapes( $"source1/{loader.Host.Ident}/{material}", (sequenceMin, sequenceMax),
+						(firstColor, Math.Clamp( secondSequences.Last, firstColor, sheet.Sequences.Length - 1 )) );
+					effect.SequenceId = new ParticleFloat( 0, pairs - 0.001f );
+				}
 				effect.SequenceFitToLifetime = op.Boolean( "animation_fit_lifetime" );
 				var span = sheet.Sequences[sequenceMin].FrameSpan;
 				var rate = op.Number( "animation rate", trail ? 0.1f : 1 );
@@ -1524,7 +1543,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				return;
 			}
 
-			var renderer = refracts ? AddRefractRenderer( parameters, refractNormal ) : AddRenderer( source, parameters, sourceTexture );
+			var renderer = refracts ? AddRefractRenderer( parameters, refractNormal ) : AddRenderer( source, parameters, coloredShapes ?? sourceTexture.GetFrame( 0 ) );
 			if ( refracts ) effect.Tint = effect.Tint.WithAlpha( 0 );
 			else if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
 				effect.Tint = effect.Tint.WithAlpha( Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ) );
@@ -1611,10 +1630,10 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			return renderer;
 		}
 
-		ParticleSpriteRenderer AddRenderer( VmtFile source, VmtParameters parameters, SourceTexture texture )
+		ParticleSpriteRenderer AddRenderer( VmtFile source, VmtParameters parameters, Texture texture )
 		{
 			var renderer = root.AddComponent<ParticleSpriteRenderer>();
-			renderer.Sprite = Sprite.FromTexture( texture.GetFrame( 0 ) );
+			renderer.Sprite = Sprite.FromTexture( texture );
 			renderer.Sprite.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
 			renderer.Additive = parameters.Boolean( "$additive" ) || parameters.Integer( "$spriterendermode", 0 ) == 5;
 			renderer.Lighting = source.ShaderName.Equals( "VertexLitGeneric", StringComparison.OrdinalIgnoreCase );

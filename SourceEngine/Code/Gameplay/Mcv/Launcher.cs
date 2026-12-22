@@ -90,6 +90,8 @@ public sealed class ExplosiveRound : Projectile
 	internal string Family { get; set; } = "underbarrelgrenade";
 	internal string BlastSound { get; set; }
 	internal float IgniteRadius { get; set; }
+	/// <summary>How far it shakes the view, in times its radius, how many times a second and for how many seconds.</summary>
+	internal (float Reach, float Frequency, float Duration) Tremor { get; set; } = (2, 128, 0.6f);
 	// The face it hit. The game turns some blasts to face out of it.
 	Vector3? _surface;
 	/// <summary>How fast it falls. A recoilless rifle's shell flies straight.</summary>
@@ -120,9 +122,15 @@ public sealed class ExplosiveRound : Projectile
 
 	protected override void Expire() => Detonate();
 
+	/// <summary>Shakes the view of everyone near a blast, on the ground or off it. Every blast in the game shakes as hard as a view can.</summary>
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	internal static void Shake( Vector3 position, float reach, float frequency, float duration ) =>
+		ExplosionEffect.Shake( position, 16, reach, duration, true, frequency );
+
 	void Detonate()
 	{
-		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null, 20 );
+		Shake( WorldPosition, Radius * Tremor.Reach, Tremor.Frequency, Tremor.Duration );
+		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null );
 		Explode( particle: Blasts.Particle( Scene, MountName, Family, WorldPosition ), rotation: Blasts.Facing( Scene, Family, WorldPosition, _surface ), sound: BlastSound ?? "BaseExplosionEffect.Sound" );
 	}
 }
@@ -191,7 +199,7 @@ public sealed class Flare : Projectile
 		}
 		if ( DamageVictim( tr, ["burn"] ) )
 		{
-			Burning.Ignite( (tr.GameObject?.GetComponentInParent<IDamageable>() as Component)?.GameObject, Attacker, Weapon.IsValid() ? Weapon.GameObject : null, 8 );
+			Burning.Ignite( (tr.GameObject?.GetComponentInParent<IDamageable>() as Component)?.GameObject, Attacker, Weapon.IsValid() ? Weapon.GameObject : null );
 			Velocity = Vector3.Zero;
 		}
 		else if ( Sounds.Sound( "Flare.Touch", MountName ) is { } touch ) Sound.Play( touch, WorldPosition );

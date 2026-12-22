@@ -400,7 +400,12 @@ static partial class WeaponEffects
 		return sparks;
 	}
 
-	internal static void WaterSplash( Vector3 position, string mount, bool slime )
+	/// <summary>Plays the mount's own effect for water, if it has one.</summary>
+	internal static bool WaterParticle( Vector3 position, string mount, WaterImpact.Sizes size ) =>
+		Sandbox.Mounting.Directory.Get( mount ) is SourceGameMount source && source.WaterParticle( size ) is { } particle
+			&& MountedEffects.Spawn( particle, new Transform( position ), mount ).IsValid();
+
+	internal static void WaterSplash( Vector3 position, string mount, bool slime, WaterImpact.Sizes size = WaterImpact.Sizes.Large )
 	{
 		if ( Sounds.Sound( "Physics.WaterSplash", mount ) is { } sound ) Sound.Play( sound, position );
 		if ( slime )
@@ -408,6 +413,7 @@ static partial class WeaponEffects
 			MountedEffects.Spawn( "slime_splash_03", new Transform( position, Rotation.LookAt( Vector3.Up ) ), mount );
 			return;
 		}
+		if ( WaterParticle( position, mount, size ) ) return;
 		FlatQuad.WaterRipple( position, Vector3.Up, mount );
 		SplashDrops( position, mount, explosion: false );
 		SplashPlume( position, mount, 1 );

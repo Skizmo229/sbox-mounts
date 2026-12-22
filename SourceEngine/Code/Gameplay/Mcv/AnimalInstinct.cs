@@ -16,8 +16,8 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 {
 	enum Mood { Calm, Shy, Panic, Charge }
 
-	// How often it looks about, finds a new way, and listens for new guns; how long a charge goes on and how often it rams.
-	const float LookInterval = 0.4f, PathInterval = 0.5f, ListenInterval = 1, ChargeTime = 8, RamInterval = 1.5f;
+	// How often it looks about and finds a new way; how long a charge goes on and how often it rams.
+	const float LookInterval = 0.4f, PathInterval = 0.5f, ChargeTime = 8, RamInterval = 1.5f;
 	// A shot whose bullet lands this near frightens it from however far off it was fired.
 	const float ImpactRange = 300;
 
@@ -25,8 +25,8 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 	Vector3 _home, _danger;
 	GameObject _foe;
 	TimeUntil _calm, _nextWander, _nextCall, _nextLook;
-	TimeSince _path = 10, _rammed = 10, _charging, _listened = 10;
-	readonly Dictionary<Weapon, Action<BaseCombatWeapon.ShotEffect>> _ears = [];
+	TimeSince _path = 10, _rammed = 10, _charging;
+	AnimalEars _ears;
 
 	Animal Animal => Npc as Animal;
 
@@ -46,7 +46,9 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 	public override bool Think( GameObject target )
 	{
 		if ( Animal is not { } animal || animal.Health <= 0 ) return true;
-		Listen();
+		_ears ??= new( this, ImpactRange, Heard );
+		_ears.Range = animal.HearingRange;
+		_ears.Listen();
 		if ( Npc.IsAirborne || Npc.Movement is not { } mover ) return true;
 
 		if ( _mood == Mood.Charge && (!_foe.IsValid() || Npcs.HealthOf( _foe ) is not { Health: > 0 } || _charging > ChargeTime) ) Settle();
@@ -105,7 +107,7 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		_nextLook = LookInterval;
 		var near = Scene.FindInPhysics( new Sphere( WorldPosition, Animal.ShyDistance ) )
 			.Select( thing => thing.GetComponentInParent<PlayerController>()?.GameObject ?? thing.GetComponentInParent<BaseNpc>()?.GameObject )
-			.Where( who => who.IsValid() && who != GameObject && who != Npc.Leader && who.GetComponent<Animal>() is null && Npcs.HealthOf( who ) is { Health: > 0 } )
+			.Where( who => who.IsValid() && who != GameObject && who != Npc.Leader && who.GetComponent<Animal>() is null && who.GetComponent<Fish>() is null && Npcs.HealthOf( who ) is { Health: > 0 } )
 			.OrderBy( who => who.WorldPosition.DistanceSquared( WorldPosition ) ).FirstOrDefault();
 		if ( !near.IsValid() ) return false;
 		_danger = near.WorldPosition;
@@ -194,34 +196,10 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		Frighten( attacker.IsValid() && attacker != GameObject ? attacker.WorldPosition : damage.DamageInfo.Origin );
 	}
 
-	/// <summary>Picks up the guns in the scene as they come, so that it hears them fire.</summary>
-	void Listen()
+	void Heard( Vector3 from )
 	{
-		if ( _listened < ListenInterval ) return;
-		_listened = 0;
-		foreach ( var gone in _ears.Keys.Where( weapon => !weapon.IsValid() ).ToArray() ) _ears.Remove( gone );
-		foreach ( var weapon in Scene.GetAllComponents<Weapon>() )
-		{
-			if ( _ears.ContainsKey( weapon ) ) continue;
-			Action<BaseCombatWeapon.ShotEffect> heard = shot => Heard( weapon, shot );
-			weapon.ShotFired += heard;
-			_ears[weapon] = heard;
-		}
+		if ( Animal is { Health: > 0 } ) Frighten( from );
 	}
 
-	void Heard( Weapon weapon, BaseCombatWeapon.ShotEffect shot )
-	{
-		if ( !Networking.IsHost || !this.IsValid() || Animal is not { Health: > 0 } || !weapon.IsValid() ) return;
-		var from = shot.Origin ?? weapon.WorldPosition;
-		// A blade's stroke ends where it starts, and is heard only close by.
-		var range = shot.Hit && from.Distance( shot.HitPosition ) < 120 ? 300 : Animal.HearingRange;
-		if ( from.Distance( WorldPosition ) <= range || shot.Hit && shot.HitPosition.Distance( WorldPosition ) <= ImpactRange ) Frighten( from );
-	}
-
-	protected override void OnDestroy()
-	{
-		foreach ( var (weapon, heard) in _ears )
-			if ( weapon.IsValid() ) weapon.ShotFired -= heard;
-		_ears.Clear();
-	}
+	protected override void OnDestroy() => _ears?.Close();
 }

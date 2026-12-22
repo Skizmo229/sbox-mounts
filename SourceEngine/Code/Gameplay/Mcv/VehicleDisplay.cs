@@ -185,8 +185,7 @@ public sealed class VehicleDisplay : Component
 		_seat = Write( line, "heading", "" );
 		_seatNumber = Write( line, "amount", "" );
 		var row = Add( seats, "seats" );
-		// There are keys for ten of them.
-		_seats = [.. Crew.Seats.Select( ( seat, i ) => Write( row, "seat", i < 10 ? $"{(i + 1) % 10}" : "" ) )];
+		_seats = [.. Crew.Seats.Select( ( _, i ) => Write( row, "seat", $"{i + 1}" ) )];
 
 		_health = Add( column, "box health" );
 		line = Add( _health, "line" );

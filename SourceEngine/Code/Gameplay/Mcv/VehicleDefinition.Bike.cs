@@ -14,6 +14,8 @@ internal sealed partial record VehicleDefinition
 		/// <summary>Whether its rider pedals it along, and how many times the cranks go round for each time that the rear wheel does.</summary>
 		public bool IsPedalled { get; init; }
 		public float CrankRatio { get; init; } = 1;
+		/// <summary>What its rider adds to its engine with its pedals, in watts, up to the speed that their legs keep up with.</summary>
+		public float PedalPower { get; init; }
 		/// <summary>For one without pedals, where the rider's left foot is. The right one mirrors it.</summary>
 		public Vector3? Foot { get; init; }
 		/// <summary>Where the rider's left foot goes on the ground when it stands, as high as their ankle.</summary>
@@ -58,6 +60,9 @@ internal sealed partial record VehicleDefinition
 		Set( vehicle, "Steering.DegreesBoost", tight );
 		Set( vehicle, "Steering.SpeedSlow", BikeSlow );
 		Set( vehicle, "Steering.SpeedFast", MathF.Max( fast, BikeSlow + 1 ) );
+		// Its rider keeps the throttle open in a turn. The Sandbox game's cars close it, which took a small engine's speed away in every bend.
+		Set( vehicle, "Steering.TurnThrottleReduceSlow", 0f );
+		Set( vehicle, "Steering.TurnThrottleReduceFast", 0f );
 		Set( vehicle, "SteeringWheelAxis", head );
 		Set( vehicle, "SteeringWheelAngle", SteeringAngle / MathF.Max( head.z, 0.5f ) );
 		// The rider sits up and doesn't sway: the whole bike leans.
@@ -88,6 +93,7 @@ internal sealed partial record VehicleDefinition
 		// What the Sandbox game's vehicle has for its body, without its wheels.
 		(bike.Mass, bike.MassCenter) = (Shape.Mass - 4 * WheelMass, MassCenter);
 		(bike.IsPedalled, bike.CrankRatio, bike.CrankTurn) = (drive.IsPedalled, drive.CrankRatio, frame.CrankTurn);
+		(bike.PedalPower, bike.WheelRadius) = (drive.PedalPower, Shape.WheelRadius);
 		if ( frame.Crank is { } crank && frame.Pedals.Length == 2 )
 		{
 			bike.Crank = crank;

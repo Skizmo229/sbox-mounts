@@ -51,6 +51,14 @@ internal sealed partial class MdlFile
 		}
 	}
 
+	/// <summary>Whether a model's $contents are any that stop people or bullets, without reading the rest of it.</summary>
+	internal static bool StopsAnything( Stream stream )
+	{
+		// MASK_PLAYERSOLID and MASK_SHOT together.
+		const int mask = 0x1 | 0x2 | 0x8 | 0x4000 | 0x10000 | 0x2000000 | 0x4000000 | 0x40000000;
+		return PeekVersion( stream ) == 53 || (LumpReader<Header>.ReadSingleFromStream( stream ).Contents & mask) != 0;
+	}
+
 	public MdlFile( Stream stream )
 	{
 		if ( !stream.CanSeek )

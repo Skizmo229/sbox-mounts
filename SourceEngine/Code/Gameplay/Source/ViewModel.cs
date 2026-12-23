@@ -230,6 +230,9 @@ public partial class ViewModel : BaseWeaponModel
 		go.Enabled = true;
 	}
 
+	/// <summary>The body that the arms belong to.</summary>
+	private protected virtual SkinnedModelRenderer Wearer => _weapon.Holder?.Renderer;
+
 	protected override void OnUpdate()
 	{
 		if ( !Renderer.IsValid() || !Renderer.SceneModel.IsValid() ) return;
@@ -244,7 +247,7 @@ public partial class ViewModel : BaseWeaponModel
 		var replacing = ReplaceHands && HandsModel.Length > 0;
 		if ( replacing && hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( data?.SeparateHandsModel ) ) ) return;
 		var retiring = !replacing && hands.IsValid();
-		UpdateSeparateHands( replacing && hands?.HasReplacement == true ? null : data?.HandsFor( _weapon.Holder?.Renderer?.Model ), !retiring );
+		UpdateSeparateHands( replacing && hands?.HasReplacement == true ? null : data?.HandsFor( Wearer?.Model ), !retiring );
 		if ( retiring && (!_separateHands.IsValid() || _separateHands.Renderer.SceneModel.IsValid() && _separateHands.Renderer.Enabled) )
 		{
 			// Keep animating the current pair until the survivor mesh can take its place.

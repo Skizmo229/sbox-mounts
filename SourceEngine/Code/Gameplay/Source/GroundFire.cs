@@ -20,7 +20,7 @@ public abstract class GroundFire : Component
 	TimeUntil _nextSpread, _nextBurn;
 	SoundHandle _loop;
 
-	internal static void Ignite<T>( Vector3 position, GameObject attacker, string mount ) where T : GroundFire, new()
+	internal static T Ignite<T>( Vector3 position, GameObject attacker, string mount ) where T : GroundFire, new()
 	{
 		var go = new GameObject( false, "Molotov fire" );
 		go.WorldPosition = position;
@@ -29,6 +29,7 @@ public abstract class GroundFire : Component
 		fire.MountName = mount;
 		go.Enabled = true;
 		go.NetworkSpawn( true, null );
+		return fire;
 	}
 
 	protected override void OnStart()

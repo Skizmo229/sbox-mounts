@@ -58,6 +58,13 @@ public abstract partial class SourceGameMount : BaseGameMount
 	internal virtual bool EndsParentlessParticles => false;
 	/// <summary>Whether particle sprites that take their shape from one picture and their color from another are drawn so. Otherwise both come from the shape's.</summary>
 	internal virtual bool HasTwoPartSprites => false;
+	/// <summary>
+	/// Whether glowing particle sprites are sorted together with smoke, sprite by sprite. Otherwise all glowing sprites on the map are drawn
+	/// before or after all the smoke on it, whichever has its middle farther away, and a blast's smoke can hide the fire in front of it.
+	/// </summary>
+	internal virtual bool SortsGlowingSprites => false;
+	/// <summary>Whether particle sprites keep to their material's limits on screen: fading out as they fill it ("$startfadesize"), and no smaller or larger than set ("$minsize").</summary>
+	internal virtual bool LimitsSpriteSize => false;
 	/// <summary>The particle system of a splash, or of a ripple when something enters too softly for one. Null leaves the white ones of Half-Life 2.</summary>
 	internal virtual string WaterParticle( WaterImpact.Sizes size ) => null;
 	/// <summary>Whether its view models' clips have more than one additive layer that holds the hands with IK. The hold then goes to the clip under them, once.</summary>

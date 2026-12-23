@@ -107,6 +107,8 @@ public sealed class Burning : Component
 		burn._weapon = weapon;
 	}
 
+	protected override void OnStart() => KillIcon.Ready( KillIcon.Flame );
+
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost || Expires <= 0 || _next > 0 ) return;
@@ -117,7 +119,7 @@ public sealed class Burning : Component
 		}
 		// Counted from when it was due, so that the frame rate doesn't change what it does.
 		_next = _next + Interval;
-		var hit = new DamageInfo( Damage, _attacker.IsValid() ? _attacker : null, _weapon.IsValid() ? _weapon : null ) { Position = WorldPosition };
+		var hit = new DamageInfo( Damage, _attacker.IsValid() ? _attacker : null, _weapon.IsValid() ? _weapon : KillIcon.Named( Scene, KillIcon.Flame ) ) { Position = WorldPosition };
 		hit.Tags.Add( "burn" );
 		health.OnDamage( hit );
 	}
@@ -217,9 +219,10 @@ public sealed class PhosphorusBit : Projectile
 		{
 			if ( found.GetComponentInParent<IDamageable>() is not Component victim || !touched.Add( victim.GameObject ) ) continue;
 			var attacker = Attacker.IsValid() ? Attacker : null;
-			Burning.Ignite( victim.GameObject, attacker, null, Alight );
+			var strike = KillIcon.Named( Scene, KillIcon.Phosphorus );
+			Burning.Ignite( victim.GameObject, attacker, strike, Alight );
 			if ( !Npcs.IsCharacter( victim.GameObject ) ) continue;
-			var hit = new DamageInfo( Touch, attacker, null ) { Position = WorldPosition };
+			var hit = new DamageInfo( Touch, attacker, strike ) { Position = WorldPosition };
 			hit.Tags.Add( "burn" );
 			((IDamageable)victim).OnDamage( hit );
 		}

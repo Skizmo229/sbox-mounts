@@ -19,24 +19,8 @@ public sealed partial class Soldier : CombatNpc
 	/// <summary>Their army's name in its loadout file.</summary>
 	string Section => Army?.Section;
 
-	// What was chosen, by the names the game's files give it, for every machine to put on its own copy.
-	[Sync( SyncFlags.FromHost )] public string Uniform { get; private set; }
-	[Sync( SyncFlags.FromHost )] public string Hat { get; private set; }
-	[Sync( SyncFlags.FromHost )] public string Hair { get; private set; }
-	[Sync( SyncFlags.FromHost )] public int HairColor { get; private set; }
-	[Sync( SyncFlags.FromHost )] public int Equipment { get; private set; }
-	/// <summary>Which glasses, or -1 for none.</summary>
-	[Sync( SyncFlags.FromHost )] public int Glasses { get; private set; } = -1;
-	[Sync( SyncFlags.FromHost )] public int Jacket { get; private set; }
-	[Sync( SyncFlags.FromHost )] public int Trousers { get; private set; }
-	[Sync( SyncFlags.FromHost )] public int Gloves { get; private set; }
-	[Sync( SyncFlags.FromHost )] public string Paint { get; private set; }
-	[Sync( SyncFlags.FromHost )] public bool Masked { get; private set; }
-
-	// The game's own chances, from the defaults of its vietnam_loadout_random_* settings.
-	const float GlovesChance = 0.33f, HairChance = 0.33f, JacketChance = 0.5f, TrousersChance = 0.33f;
-	// And those that MCV's developers asked for.
-	const float BeardChance = 0.25f, GlassesChance = 0.15f, MaskChance = 0.1f, PaintChance = 0.1f, VestChance = 0.2f;
+	/// <summary>What they have on, as an <see cref="Outfit"/>, for every machine to put on its own copy.</summary>
+	[Sync( SyncFlags.FromHost )] public string Clothes { get; private set; }
 
 	// How far off they throw, launch, and reach for a sidearm rather than reload, and how far from a blast their own side must be.
 	const float ThrowMin = 320, ThrowMax = 1100, LaunchMin = 500, LaunchMax = 3000, FlameMax = 400, SidearmRange = 600, BlastRoom = 350;
@@ -57,9 +41,8 @@ public sealed partial class Soldier : CombatNpc
 	/// <summary>Who they are going for with a blade.</summary>
 	internal GameObject Foe { get; private set; }
 
-	Model _dressed, _ragdolled;
-	readonly List<GameObject> _worn = [];
-	readonly List<(SkinnedModelRenderer Renderer, int Skin, int Part)> _fitting = [];
+	Model _ragdolled;
+	readonly SoldierDress _dress = new();
 	TimeUntil _nextFlinch;
 
 	Loadouts Loadouts => (Renderer?.GetComponent<MountedModel>( true )?.SourceMount as MilitaryConflictVietnam)?.LoadoutsOf( Army );
@@ -67,14 +50,14 @@ public sealed partial class Soldier : CombatNpc
 	protected override void OnStart()
 	{
 		// SpawnChoice goes first, so the soldier already has a face and a weapon.
-		var equips = Networking.IsHost && Uniform is null;
+		var equips = Networking.IsHost && Clothes is null;
 		if ( equips && string.IsNullOrEmpty( Role ) )
 		{
 			Role = Loadouts?.RoleWith( Section, NameOf( Weapon ) ) ?? Loadouts.Roles[0];
 			Medic = Role == "medic";
 		}
 		var slots = equips && Loadouts is { } loadouts ? loadouts.Choose( Section, Role ) : default;
-		if ( equips ) ChooseOutfit( slots.Equipment );
+		var outfit = equips ? ChooseOutfit( slots.Equipment ) : null;
 		base.OnStart();
 		if ( Animation.IsValid() ) Animation.Triggered += OnTriggered;
 		if ( !equips || !Inventory.IsValid() || Weapon is not Weapon main ) return;
@@ -87,7 +70,7 @@ public sealed partial class Soldier : CombatNpc
 		_grenadeNames = [.. _grenades.Select( NameOf )];
 		_box = _special as Supplies;
 		_blade = Give( Loadouts?.ChooseMelee( Section, NameOf( _main ) ) ) as Melee;
-		var mask = Masked ? Give( Loadouts?.GasMask( Section, Role ) ) as GasMask : null;
+		var mask = outfit?.Masked == true ? Give( Loadouts?.GasMask( Section, Role ) ) as GasMask : null;
 		Carried = [.. new[] { _main, _sidearm, _special, _blade, mask }.Concat( _grenades ).Where( item => item.IsValid() ).Select( NameOf )];
 		Take( _main );
 		if ( mask.IsValid() ) mask.Worn = true;
@@ -225,34 +208,18 @@ public sealed partial class Soldier : CombatNpc
 
 	/// <summary>Whether nobody friendly is near an enemy, nor in the way.</summary>
 	bool IsClear( GameObject enemy ) => !Scene.GetAllComponents<BaseNpc>().Select( npc => npc.GameObject ).Concat( Scene.GetAllComponents<PlayerController>().Select( player => player.GameObject ) )
-		.Any( friend => friend != GameObject && friend != enemy && IsFriend( friend )
+		.Any( friend => friend != GameObject && friend != enemy && (IsFriend( friend ) || friend.GetComponent<Soldier>().IsValid() && GetDisposition( friend ) == Disposition.Neutral)
 			&& new Line( EyePosition, enemy.WorldPosition ).Distance( friend.WorldPosition + Vector3.Up * 40 ) is var aside
 			&& (aside < 40 || friend.WorldPosition.Distance( enemy.WorldPosition ) < BlastRoom) );
 
-	void ChooseOutfit( string equipment )
+	Outfit ChooseOutfit( string equipment )
 	{
-		if ( Loadouts is not { } loadouts || Renderer.GetComponent<MountedModel>( true ) is not { } body ) return;
+		if ( Loadouts is not { } loadouts || Renderer.GetComponent<MountedModel>( true ) is not { } body ) return null;
 		var model = body.SpawnModel ?? body.ModelPath;
-		var character = Soldiers.CharacterOf( model );
 		Voice = Army?.Voice ?? Soldiers.VoiceOf( model );
-
-		var uniforms = loadouts.Uniforms( Section, Role, character );
-		Uniform = uniforms.Length > 0 ? Game.Random.FromArray( uniforms ) : "";
-		Hat = loadouts.ChooseHat( Section, Role, character, Uniform );
-		// A gas mask would show through hair and anything softer than a helmet.
-		Masked = loadouts.GasMask( Section, Role ) is not null && Game.Random.Float() < MaskChance;
-		if ( Masked && !Soldiers.IsHelmet( Hat ) ) Hat = null;
-		Hair = loadouts.ChooseHair( Section, character, Game.Random.Float() < BeardChance, Hat is null && !Masked && Game.Random.Float() < HairChance );
-		if ( Hair is not null ) HairColor = Game.Random.Int( 0, loadouts.HairColors( Section, Hair ) - 1 );
-		if ( Game.Random.Float() < GlassesChance ) Glasses = Game.Random.Int( 0, 1 );
-		if ( Game.Random.Float() < PaintChance ) Paint = loadouts.ChoosePaint( Section );
-		// Zero is the usual one. Any other roll picks from the rest, however many the soldier's model turns out to have.
-		Jacket = Other( JacketChance );
-		Trousers = Other( TrousersChance );
-		Gloves = Other( GlovesChance );
-		Equipment = loadouts.Equipment( Section, Role, [NameOf( Weapon ), equipment], Game.Random.Float() < VestChance );
-
-		static int Other( float chance ) => Game.Random.Float() < chance ? Game.Random.Int( 1, 1000 ) : 0;
+		var outfit = Outfit.Choose( loadouts, Section, Role, model, [NameOf( Weapon ), equipment], masks: true );
+		Clothes = Json.Serialize( outfit );
+		return outfit;
 	}
 
 	protected override void OnUpdate()
@@ -273,67 +240,8 @@ public sealed partial class Soldier : CombatNpc
 				_ragdolled = model;
 				if ( ragdoll.Model != model ) ragdoll.Model = model;
 			}
-			if ( Uniform is not null && model != _dressed ) Dress( model );
 		}
-		for ( var i = _fitting.Count - 1; i >= 0; i-- )
-		{
-			var (worn, skin, part) = _fitting[i];
-			if ( worn.IsValid() && worn.Model is not { IsError: false } ) continue;
-			_fitting.RemoveAt( i );
-			if ( !worn.IsValid() ) continue;
-			Soldiers.SetSkin( worn, skin );
-			if ( worn.Model.Parts.All.FirstOrDefault() is { } choices && part < choices.Choices.Count ) worn.SetBodyGroup( choices.Name, part );
-		}
-	}
-
-	void Dress( Model model )
-	{
-		if ( Loadouts is not { } loadouts ) return;
-		_dressed = model;
-		// The body can change after it was first dressed, when the face that was chosen takes longer to load.
-		foreach ( var item in _worn ) item.Destroy();
-		_worn.Clear();
-		_fitting.Clear();
-		Soldiers.SetSkin( Renderer, loadouts.UniformSkin( Section, Uniform ) );
-		Choose( "equipment", Equipment );
-		Other( "cloth_top", Jacket );
-		Other( "cloth_bottom", Trousers );
-		Other( "gloves", Gloves );
-		if ( !string.IsNullOrEmpty( Hat ) ) Wear( loadouts.Hat( Section, Hat ), Math.Max( loadouts.HatSkin( Section, Hat, Uniform ), 0 ), 0 );
-		if ( !string.IsNullOrEmpty( Hair ) && loadouts.Hair( Section, Hair ) is { } hair ) Wear( hair.Model, HairColor, hair.Part );
-		if ( Glasses >= 0 ) Wear( loadouts.Glasses( Section ), Glasses, 0 );
-		if ( Masked ) Wear( $"models/player/hats/gasmask_{Section.ToLowerInvariant()}.mdl", 0, 0 );
-		if ( !string.IsNullOrEmpty( Paint ) && Renderer.GetComponent<MountedModel>( true )?.SourceMount is MilitaryConflictVietnam mount )
-			for ( var i = 0; i < Renderer.Materials.Count; i++ )
-				Renderer.Materials.SetOverride( i, mount.PaintedHead( Renderer.Materials.GetOriginal( i ), Section, Paint ) );
-
-		// The first choice of a part is the usual one, and the roll picks from the rest.
-		void Other( string part, int roll )
-		{
-			if ( roll > 0 && SoldierParts.Find( model, part )?.Choices.Count is > 1 and var count ) Choose( part, 1 + roll % (count - 1) );
-		}
-		void Choose( string part, int choice )
-		{
-			if ( SoldierParts.Find( model, part ) is { } choices && choice < choices.Choices.Count ) Renderer.SetBodyGroup( choices.Index, choice );
-		}
-	}
-
-	/// <summary>Puts a model on the soldier's own bones. It stays on the body when they fall.</summary>
-	void Wear( string path, int skin, int part )
-	{
-		if ( string.IsNullOrEmpty( path ) ) return;
-		var item = new GameObject( Renderer.GameObject, false, System.IO.Path.GetFileNameWithoutExtension( path ) ) { NetworkMode = NetworkMode.Never };
-		item.Flags |= GameObjectFlags.NotSaved;
-		var renderer = item.AddComponent<SkinnedModelRenderer>();
-		renderer.UseAnimGraph = false;
-		renderer.BoneMergeTarget = Renderer;
-		var mounted = item.AddComponent<MountedModel>();
-		mounted.MountName = MountContent.Of( GameObject );
-		mounted.ModelPath = path;
-		mounted.Renderer = renderer;
-		item.Enabled = true;
-		_worn.Add( item );
-		_fitting.Add( (renderer, skin, part) );
+		_dress.Update( Renderer, Army, Clothes );
 	}
 
 	/// <summary>What a swing of a blade triggers, on every machine.</summary>

@@ -12,6 +12,8 @@ public sealed partial class MilitaryConflictVietnam
 	sealed record TripodGun( string Path, string[] Bones, Vector3 Point )
 	{
 		public string Without { get; init; }
+		/// <summary>The bones that the rounds of its belt hang from, starting at the gun, for one whose clip moves them.</summary>
+		public string[] Belt { get; init; }
 		/// <summary>The bone of the fork that its pins are in, which only turns.</summary>
 		public string Fork { get; init; }
 		public required Vector3 Muzzle { get; init; }
@@ -39,18 +41,18 @@ public sealed partial class MilitaryConflictVietnam
 		public VehicleShape.Piece Turning( float facing = 0, Vector3 axis = default ) => Piece( [Gun.Fork], facing, axis );
 
 		VehicleShape.Piece Piece( string[] bones, float facing, Vector3 axis ) =>
-			new( Gun.Path, 90 + facing, false, axis + Rotation.FromYaw( facing ) * (At( Vector3.Zero ) - axis), Scale: Vector3.One * Scale, Bones: bones ) { Without = Gun.Without };
+			new( Gun.Path, 90 + facing, false, axis + Rotation.FromYaw( facing ) * (At( Vector3.Zero ) - axis), Scale: Vector3.One * Scale, Bones: bones ) { Without = Gun.Without, Belt = bones == Gun.Bones ? Gun.Belt : null };
 	}
 
 	/// <summary>With the belt that comes out of its box.</summary>
 	static readonly TripodGun Browning50 = new( "models/weapons/w_m2browning.mdl", ["Barrel", "Bullet", "Bullet0", "Bullet1", "Bullet2", "Bullet3", "Bullet4", "Bullet5"], new( -0.83f, 0.93f, 13.33f ) )
 	{
-		Fork = "BarrelRotate", Muzzle = new( -0.83f, -43.3f, 17.77f ), LeftHand = new( 1.2f, 20.3f, 17.8f ), RightHand = new( -2.8f, 20.3f, 17.8f ), Ejector = new( -2.5f, 4, 15 )
+		Belt = ["Bullet5", "Bullet4", "Bullet3", "Bullet2", "Bullet1", "Bullet0", "Bullet"], Fork = "BarrelRotate", Muzzle = new( -0.83f, -43.3f, 17.77f ), LeftHand = new( 1.2f, 20.3f, 17.8f ), RightHand = new( -2.8f, 20.3f, 17.8f ), Ejector = new( -2.5f, 4, 15 )
 	};
 
 	static readonly TripodGun Dshk = new( "models/weapons/w_dshk.mdl", ["Barrel", "Bullet1", "Bullet2", "Bullet3", "Bullet4", "Bullet5"], new( -0.83f, 24.3f, 18.79f ) )
 	{
-		Without = "dshk_tripod", Muzzle = new( -0.83f, -40.1f, 18.79f ), LeftHand = new( 0.95f, 22.2f, 18.2f ), RightHand = new( -2.65f, 22.2f, 18.2f ), Ejector = new( -3, 8, 17 )
+		Belt = ["Bullet5", "Bullet4", "Bullet3", "Bullet2", "Bullet1"], Without = "dshk_tripod", Muzzle = new( -0.83f, -40.1f, 18.79f ), LeftHand = new( 0.95f, 22.2f, 18.2f ), RightHand = new( -2.65f, 22.2f, 18.2f ), Ejector = new( -3, 8, 17 )
 	};
 
 	/// <summary>Its hands are on the wheel that points it up and down and on the bracket of its sight.</summary>

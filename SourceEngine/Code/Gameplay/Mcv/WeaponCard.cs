@@ -18,12 +18,16 @@ public sealed class WeaponCard : Component
 	const string Style = """
 		.cards { position: absolute; left: 2vw; bottom: calc( 2vw + 112px ); flex-direction: column; width: 390px; }
 		.weapon { flex-direction: column; padding: 14px 20px 16px 20px; font-family: Poppins; color: white; background-color: rgba( 0, 0, 0, 0.6 ); border-radius: 10px; }
+		""";
+
+	/// <summary>What <see cref="Describe"/> writes looks like this.</summary>
+	internal const string FactsStyle = """
 		.icon { width: 100%; height: 88px; margin-bottom: 10px; background-size: contain; background-position: center; background-repeat: no-repeat; }
 		.name { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
 		.line { flex-direction: row; }
 		.fact { font-size: 15px; width: 145px; flex-shrink: 0; opacity: 0.7; line-height: 20px; }
 		.value { font-size: 15px; font-weight: 600; flex-grow: 1; flex-shrink: 1; line-height: 20px; }
-		""";
+		""" + ShotTargets.Style;
 
 	Weapon _weapon;
 	BaseInventoryComponent _inventory;
@@ -43,12 +47,19 @@ public sealed class WeaponCard : Component
 		// Below the game's own menus.
 		screen.ZIndex = 10;
 		var overlay = screen.AddOverlay();
-		overlay.StyleSheet.Parse( Style + ShotTargets.Style + WeaponKeys.Style );
+		overlay.StyleSheet.Parse( Style + FactsStyle + WeaponKeys.Style );
 
 		var card = go.AddComponent<WeaponCard>();
 		(card._weapon, card._inventory, card._cards) = (weapon, weapon.Inventory, Add( overlay, "cards" ));
 		card._cards.Style.Opacity = 0;
-		var stats = Add( card._cards, "weapon" );
+		Describe( Add( card._cards, "weapon" ), icon, name, facts, gun );
+		card.ShowKeys();
+		return card;
+	}
+
+	/// <summary>Writes a weapon's name with its picture over it, what there is to say about it, and for a gun how many shots it takes.</summary>
+	internal static void Describe( Panel stats, Texture icon, string name, Dictionary<string, string> facts, ScriptWeapon gun )
+	{
 		if ( icon.IsValid() ) Add( stats, "icon" ).Style.BackgroundImage = icon;
 		Write( stats, "name", name );
 		foreach ( var (fact, value) in facts )
@@ -58,8 +69,6 @@ public sealed class WeaponCard : Component
 			Write( line, "value", value );
 		}
 		if ( gun is not null ) ShotTargets.Add( stats, gun );
-		card.ShowKeys();
-		return card;
 	}
 
 	/// <summary>Some are only known once the weapon's models have loaded, and some change with how it's set.</summary>
@@ -97,7 +106,7 @@ public sealed class WeaponCard : Component
 		// The key that closes a menu isn't done with the weapon in hand.
 		_isUp = !Mouse.Active;
 		ShowKeys();
-		_cards.Style.Opacity = IsHudHidden ? 0 : MathF.Min( _age, Duration - _age ).LerpInverse( 0, Fade );
+		_cards.Style.Opacity = IsHudHidden || StandMenu.IsOpen ? 0 : MathF.Min( _age, Duration - _age ).LerpInverse( 0, Fade );
 	}
 
 	/// <summary>Whether the player does anything but move about and look around: shooting, aiming, reloading, using, dropping, changing weapons.</summary>

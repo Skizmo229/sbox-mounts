@@ -93,9 +93,12 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 	protected override void OnStart()
 	{
 		base.OnStart();
+		var picture = $"prop_mountedgun_{Gun?.ToLowerInvariant()}";
+		KillIcon.Ready( picture );
 		if ( !Networking.IsHost ) return;
 		Ammo = Capacity;
 		Health = MaxHealth;
+		KillIcon.Give( GameObject, picture );
 	}
 
 	public override bool CanEnter( PlayerController player ) => !Broken && base.CanEnter( player );
@@ -268,24 +271,26 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 	void DrawReadout()
 	{
 		if ( !Scene.Camera.IsValid() ) return;
-		var painter = Scene.Camera.Hud;
+		using var painter = Scene.Camera.BeginHud();
 		var screen = Scene.Camera.ScreenRect.Size;
 		var scale = screen.y / 1080;
 		var centre = new Vector2( screen.x * 0.5f, screen.y * 0.82f );
 
 		// A small cross where the gun points, as its view has no weapon's crosshair.
 		var middle = screen * 0.5f;
-		painter.DrawRect( new Rect( middle.x - 7 * scale, middle.y - scale, 14 * scale, 2 * scale ), Color.White.WithAlpha( 0.8f ) );
-		painter.DrawRect( new Rect( middle.x - scale, middle.y - 7 * scale, 2 * scale, 14 * scale ), Color.White.WithAlpha( 0.8f ) );
+		painter.Fill = Color.White.WithAlpha( 0.8f );
+		painter.Rect( new Rect( middle.x - 7 * scale, middle.y - scale, 14 * scale, 2 * scale ) );
+		painter.Rect( new Rect( middle.x - scale, middle.y - 7 * scale, 2 * scale, 14 * scale ) );
 
 		var note = Ammo <= 0 ? "out of ammunition" : Overheated ? "overheated" : $"{Ammo} / {Capacity}";
-		painter.DrawText( $"{Title}   {note}", 24 * scale, Ammo > 0 && !Overheated ? Color.White : new Color( 1, 0.3f, 0.2f ),
-			new Rect( centre.x - 300 * scale, centre.y - 34 * scale, 600 * scale, 30 * scale ), TextFlag.Center );
+		painter.TextStyle = new TextStyle { Color = Ammo > 0 && !Overheated ? Color.White : new Color( 1, 0.3f, 0.2f ), FontSize = 24 * scale, Alignment = TextFlag.Center };
+		painter.Text( $"{Title}   {note}", new Rect( centre.x - 300 * scale, centre.y - 34 * scale, 600 * scale, 30 * scale ) );
 		if ( HeatPerShot <= 0 ) return;
 		var bar = new Rect( centre.x - 110 * scale, centre.y, 220 * scale, 6 * scale );
-		painter.DrawRect( bar, Color.Black.WithAlpha( 0.5f ) );
-		painter.DrawRect( new Rect( bar.Left, bar.Top, bar.Width * Heat.Clamp( 0, 1 ), bar.Height ),
-			Overheated ? new Color( 1, 0.25f, 0.15f ) : Color.Lerp( Color.White, new Color( 1, 0.55f, 0.1f ), Heat ) );
+		painter.Fill = Color.Black.WithAlpha( 0.5f );
+		painter.Rect( bar );
+		painter.Fill = Overheated ? new Color( 1, 0.25f, 0.15f ) : Color.Lerp( Color.White, new Color( 1, 0.55f, 0.1f ), Heat );
+		painter.Rect( new Rect( bar.Left, bar.Top, bar.Width * Heat.Clamp( 0, 1 ), bar.Height ) );
 	}
 
 	void OnHeatChanged( float previous, float heat )
@@ -358,6 +363,7 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 		{
 			var round = Projectile.Spawn<ExplosiveRound>( player.GameObject, MountName, muzzle, direction * RoundSpeed, Damage, BlastRadius, RoundModel, RoundTrail );
 			round.Family = BlastFamily;
+			KillIcon.Pass( GameObject, round.GameObject );
 			round.Fall = RoundFall;
 			round.LaunchIgnoreRoot = GameObject;
 			ShowShot( muzzle + direction * 64, false, Vector3.Zero, null, null );
@@ -388,9 +394,12 @@ public sealed class MountedGun : BaseChair, Component.IDamageable
 		MountedEffects.Spawn( "vietnam_turrets_tracer_dshk_primary", new Transform( muzzle ), MountName, end );
 	}
 
-	public void OnDamage( in DamageInfo damage )
+	public override void OnDamage( in DamageInfo damage )
 	{
-		if ( !Networking.IsHost || Broken || damage.Damage <= 0 ) return;
+		if ( !Networking.IsHost ) return;
+		// A blast reaches whoever is at it only through here.
+		base.OnDamage( damage );
+		if ( Broken || damage.Damage <= 0 ) return;
 		Health -= damage.Damage;
 		if ( Health > 0 ) return;
 		Broken = true;

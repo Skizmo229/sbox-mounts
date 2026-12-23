@@ -56,7 +56,7 @@ internal sealed partial class SourceMaterialBuilder
 		var envMask = !worldBlend && !skin && !normalEnvMask && !baseEnvMask ? Load( "$envmapmask", "$envmapmaskframe" ) : null;
 		var environmentPath = worldBlend ? null : parameters.String( "$envmap" );
 		var environment = !string.IsNullOrWhiteSpace( environmentPath );
-		if ( !skin && !fourWay && normal != null && !normalEnvMask && (baseEnvMask || envMask != null) && !Host.HasBumpedEnvMask )
+		if ( !skin && !fourWay && normal != null && !normalEnvMask && (baseEnvMask || envMask != null) )
 		{
 			Log.Trace( $"{name}: a generic bumped surface needs $normalmapalphaenvmapmask; disabling conflicting environment reflection." );
 			environment = false;
@@ -102,9 +102,9 @@ internal sealed partial class SourceMaterialBuilder
 
 		// An available cloak pass leaves the base material opaque until the cloak is active.
 		var cloak = shader == "vertexlitgeneric" && parameters.Boolean( "$cloakpassenabled" ) && parameters.Float( "$cloakfactor" ) > 0;
-		// MCV's tree sway moves the vertices of leaves, rice and flags in world space
+		// Military Conflict: Vietnam's tree sway moves the vertices of leaves, rice and flags in world space
 		var treeSway = Host.HasTreeSway && !cloak && shader == "vertexlitgeneric" && parameters.Boolean( "$treeswayenabled" );
-		var surfaceShader = cloak ? "vertexlitgeneric_cloak" : treeSway ? "vertexlitgeneric_treesway" : transition ? "worldvertextransition"
+		var surfaceShader = cloak ? "vertexlitgeneric_cloak" : treeSway ? "mcv/vertexlitgeneric_treesway" : transition ? "worldvertextransition"
 			: shaderName == "monitorscreen" ? shaderName : shader;
 		var material = CreateShaderMaterial( $"shaders/source1/{surfaceShader}.shader", resourceName );
 		if ( treeSway )

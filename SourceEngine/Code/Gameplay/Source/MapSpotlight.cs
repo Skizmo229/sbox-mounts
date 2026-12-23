@@ -8,8 +8,8 @@ namespace Source1;
 /// </summary>
 public sealed class MapSpotlight : Component, IMapInput
 {
-	// Source gives every one of these beams a brightness (64 of 255 in SDK 2013, the entity's renderamt in MCV), its halo the beam's own color
-	// (MCV's DrawBeamWithHalo scales the halo from the brightness-scaled color, not the lamp's full one), a halo scale of 60
+	// Source gives every one of these beams a brightness (64 of 255 in SDK 2013, the entity's renderamt in Military Conflict: Vietnam), its halo
+	// the beam's own color (after that brightness, not the lamp's full one), a halo scale of 60
 	// and a visibility proxy that its own estimate always takes to the largest size, 8
 	const float HaloScale = 60;
 	const float HaloProxySize = 8;
@@ -20,7 +20,7 @@ public sealed class MapSpotlight : Component, IMapInput
 	[Property] public Color Tint { get; set; } = Color.White;
 	[Property] public bool StartOn { get; set; }
 	[Property] public bool IgnoreSolid { get; set; }
-	/// <summary>How bright the beam is against its colour: MCV takes the entity's renderamt, Source SDK 2013 always 64.</summary>
+	/// <summary>How bright the beam is against its colour: Military Conflict: Vietnam takes the entity's renderamt, Source SDK 2013 always 64.</summary>
 	[Property] public float Brightness { get; set; } = 64 / 255f;
 
 	LineRenderer line;

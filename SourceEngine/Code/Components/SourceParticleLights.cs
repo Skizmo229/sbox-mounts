@@ -4,7 +4,7 @@ namespace Source1;
 
 /// <summary>
 /// CS:GO's branch's "Render lights": a dynamic light at each particle, its color picked per channel between two colors, as bright as
-/// 2 to the exponent, its radius between two sizes. Each light outlives its particle by its lifetime. Read from MCV's client.dll.
+/// 2 to the exponent, its radius between two sizes. Each light outlives its particle by its lifetime.
 /// </summary>
 [Title( "Source Particle Lights" )]
 [Category( "Source 1" )]

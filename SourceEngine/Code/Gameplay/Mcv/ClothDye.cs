@@ -3,11 +3,22 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Dyes the clothes of MCV's horde zombies. Their body materials keep a mask of the cloth in the texture's alpha
-/// ($blendtintbybasealpha), and the tint goes only where that mask is, so skin and blood keep their colours.
+/// Dyes the clothes of MCV's horde zombies, and the civilian uniform of its soldiers. Their materials keep a mask of the cloth in the
+/// texture's alpha ($blendtintbybasealpha), and the tint goes only where that mask is, so skin and blood keep their colours.
 /// </summary>
-static class ZombieClothes
+static class ClothDye
 {
+	/// <summary>
+	/// The colours of the civilian uniform, after the plain cloth. In the game a player mixes their own from red, green and blue, none of
+	/// which goes below 0.37.
+	/// </summary>
+	internal static readonly (string Name, Color32 Color)[] Civilian =
+	[
+		("Plain", new( 255, 255, 255 )), ("Khaki", new( 196, 178, 130 )), ("Tan", new( 186, 150, 104 )), ("Brown", new( 146, 108, 95 )), ("Rust", new( 178, 104, 95 )),
+		("Red", new( 190, 95, 95 )), ("Mustard", new( 200, 170, 95 )), ("Olive", new( 124, 130, 95 )), ("Green", new( 100, 140, 100 )), ("Teal", new( 95, 140, 140 )),
+		("Light Blue", new( 120, 156, 196 )), ("Blue", new( 95, 110, 170 )), ("Purple", new( 134, 100, 150 )), ("Gray", new( 150, 150, 146 )), ("Dark Gray", new( 96, 96, 100 ))
+	];
+
 	/// <summary>Colours that peasants' and soldiers' clothes come in: faded khaki, olive, blues, browns, greys and white.</summary>
 	static readonly Color32[] Dyes =
 	[

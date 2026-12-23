@@ -176,28 +176,28 @@ public sealed class Strike : Component
 
 	// The creeping barrage. Every default is the game's own mortar strike: its first shell lands 6 s after the call, the radio call is heard
 	// after 1 s, and shell n lands n steps further along the caller's line of sight, scattered by up to 0.7 of a step either way.
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 1, 30 ), Step( 1 )]
 	[ConVar( "mcv_barrage_shells", Setting, Help = "Shells in a creeping barrage." )]
 	public static int BarrageShells { get; set; } = 7;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 2000 ), Step( 1 )]
 	[ConVar( "mcv_barrage_step", Setting, Help = "Units each creeping barrage shell lands beyond the one before, along the caller's line of sight." )]
 	public static float BarrageStep { get; set; } = 384;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 1000 ), Step( 0.1f )]
 	[ConVar( "mcv_barrage_spread", Setting, Help = "Units a creeping barrage shell may land to either side of, and before or past, its step." )]
 	public static float BarrageSpread { get; set; } = 268.8f;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 30 ), Step( 0.1f )]
 	[ConVar( "mcv_barrage_delay", Setting, Help = "Seconds from the call to the creeping barrage's first shell." )]
 	public static float BarrageDelay { get; set; } = 6;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 5 ), Step( 0.05f )]
 	[ConVar( "mcv_barrage_gap_min", Setting, Help = "Fewest seconds between creeping barrage shells." )]
 	public static float BarrageGapMin { get; set; } = 0.4f;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 5 ), Step( 0.05f )]
 	[ConVar( "mcv_barrage_gap_max", Setting, Help = "Most seconds between creeping barrage shells." )]
 	public static float BarrageGapMax { get; set; } = 0.6f;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 1000 ), Step( 1 )]
 	[ConVar( "mcv_barrage_damage", Setting, Help = "Damage at the centre of a creeping barrage shell's blast." )]
 	public static float BarrageDamage { get; set; } = 125;
-	[Group( "Military Conflict: Vietnam" )]
+	[Group( "Military Conflict: Vietnam" ), Range( 0, 2000 ), Step( 1 )]
 	[ConVar( "mcv_barrage_radius", Setting, Help = "Radius in units of a creeping barrage shell's blast." )]
 	public static float BarrageRadius { get; set; } = 384;
 
@@ -264,6 +264,7 @@ public sealed class Strike : Component
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	static void Announce( Vector3 target, string sound, string mount )
 	{
+		KillIcon.Ready( KillIcon.Artillery, KillIcon.Barrage, KillIcon.Napalm, KillIcon.Phosphorus );
 		if ( !Application.IsDedicatedServer && Sounds.Sound( sound, mount ) is { } incoming ) Sound.Play( incoming, target + Vector3.Up * 200 );
 	}
 
@@ -306,13 +307,15 @@ public sealed class Strike : Component
 		var start = OpenSky( Scene, above, 3000 );
 		var round = Projectile.Spawn<ExplosiveRound>( _attacker, _mount, start, Vector3.Down * 3000, plan.Damage, plan.Radius, "models/weapons/shells/gren.mdl" );
 		round.Family = plan.Family;
+		var picture = _kind switch { Kinds.Napalm => KillIcon.Napalm, Kinds.Phosphorus => KillIcon.Phosphorus, Kinds.Barrage => KillIcon.Barrage, _ => KillIcon.Artillery };
+		KillIcon.Give( round.GameObject, picture );
 		round.BlastSound = plan.Blast;
 		round.IgniteRadius = plan.Burns ? plan.Radius : 0;
 		round.Tremor = (_kind switch { Kinds.Napalm => 4, Kinds.Phosphorus => 3, Kinds.Barrage => 1.7f, _ => 2 }, 32, 0.7f);
 		if ( _kind is not (Kinds.Napalm or Kinds.Phosphorus) ) return;
 		var ground = Scene.Trace.Ray( start, above + Vector3.Down * 2000 ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" ).Run();
 		if ( !ground.Hit ) return;
-		if ( _kind == Kinds.Napalm ) GroundFire.Ignite<NapalmFire>( ground.EndPosition + Vector3.Up, _attacker, _mount );
+		if ( _kind == Kinds.Napalm ) KillIcon.Give( GroundFire.Ignite<NapalmFire>( ground.EndPosition + Vector3.Up, _attacker, _mount ).GameObject, picture );
 		// The pieces go when the shell lands: it falls the rest of the way at its own speed.
 		else (_pieces, _sincePieces) = ((ground.Distance / 3000, ground.EndPosition, ground.Normal), 0);
 	}

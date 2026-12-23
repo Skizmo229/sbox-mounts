@@ -47,8 +47,12 @@ internal static class Soldiers
 	/// <summary>The prefix of a soldier's voice lines.</summary>
 	internal static string VoiceOf( string model ) => CharacterOf( model ) switch
 	{
-		"american02" => "American_Black", "american03" => "American_Vietnamese", "american04" => "American_Australian",
-		"vietnamese01" => "Vietnamese_Southern", "vietnamese02" => "Vietnamese_Northern", "vietnamese03" => "Vietnamese_Female",
+		"american02" => "American_Black",
+		"american03" => "American_Vietnamese",
+		"american04" => "American_Australian",
+		"vietnamese01" => "Vietnamese_Southern",
+		"vietnamese02" => "Vietnamese_Northern",
+		"vietnamese03" => "Vietnamese_Female",
 		_ => "American_White"
 	};
 

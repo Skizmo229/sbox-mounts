@@ -30,19 +30,29 @@ partial class Soldier
 	bool TakesSides => Army is not null && Faction is Factions.Ally or Factions.Enemy;
 
 	/// <summary>
-	/// Soldiers fight those of the other sides and leave their own alone, where factions would have the Germans get along with the Viet
-	/// Cong. What someone did to them has a priority, and goes before that.
+	/// Soldiers fight those of the other sides, unless the two are at peace, and leave their own alone. Factions alone would have the
+	/// Germans get along with the Viet Cong. What someone did to them has a priority, and goes before that. Anyone else who is out to
+	/// get them they fight on sight, where their faction would wait for the first hit: the Viet Cong's takes no notice of monsters.
 	/// </summary>
 	public override Relationship GetRelationship( GameObject target )
 	{
 		var relation = base.GetRelationship( target );
-		if ( relation.Priority > 0 || !TakesSides || !target.IsValid() || target == GameObject || target.GetComponent<Soldier>() is not { TakesSides: true } other ) return relation;
-		if ( other.Team != Team ) return new( Disposition.Hostile );
+		if ( relation.Priority > 0 || !TakesSides || !target.IsValid() || target == GameObject ) return relation;
+		// A player in uniform is a soldier of that army to them.
+		if ( PlayerSoldier.Of( target )?.Army is { } army )
+			return new( army.Flag == Team ? Disposition.Friendly : CaptureFlag.AtPeace( army.Flag, Team ) ? Disposition.Neutral : Disposition.Hostile );
+		if ( target.GetComponent<Soldier>() is not { TakesSides: true } other )
+			return relation.Disposition != Disposition.Hostile && IsAfterUs( target ) ? new( Disposition.Hostile ) : relation;
+		if ( !CaptureFlag.AtPeace( other.Team, Team ) ) return new( Disposition.Hostile );
 		return relation.Disposition == Disposition.Hostile ? new( Disposition.Neutral ) : relation;
 	}
 
-	/// <summary>Whether a flag needs them: it isn't their side's, or someone is taking it away.</summary>
-	bool Wants( CaptureFlag flag ) => flag.IsValid() && flag.InPlay && (flag.Owner != Team || flag.State is CaptureFlag.States.Neutralizing or CaptureFlag.States.Capturing);
+	/// <summary>An animal that was hit counts whoever did it as an enemy too, but most only run away.</summary>
+	bool IsAfterUs( GameObject target ) => target.GetComponentInParent<BaseNpc>() is { } npc && npc is not Soldier and not Animal { Charges: false }
+		&& npc.GetDisposition( GameObject ) == Disposition.Hostile;
+
+	/// <summary>Whether a flag needs them: no one's or an enemy's, or one of their side's that someone is taking away.</summary>
+	bool Wants( CaptureFlag flag ) => flag.IsValid() && flag.InPlay && (!CaptureFlag.AtPeace( flag.Owner, Team ) || flag.Owner == Team && flag.State is CaptureFlag.States.Neutralizing or CaptureFlag.States.Capturing);
 
 	internal bool StillCaptures => CapturesFlags && Health > 0 && Wants( Goal ) && !Leader.IsValid() && !Patient.IsValid() && !Senses.FindBestTarget().IsValid();
 
@@ -78,6 +88,35 @@ partial class Soldier
 		var needed = FindFlag();
 		Goal = null;
 		if ( needed ) EndCurrentSchedule();
+	}
+
+	TimeSince _squeezed = 100;
+
+	/// <summary>
+	/// Puts someone who is caught between things that the nav mesh sees a way through a few steps on along it, to where they can stand
+	/// and can see from here. Not again right away: there may be no way at all.
+	/// </summary>
+	internal bool Squeeze( Vector3 spot )
+	{
+		const float step = 16, least = 48, most = 192, again = 10, rise = 18;
+		if ( _squeezed < again ) return false;
+		var body = BBox.FromHeightAndRadius( 70, 15 );
+		var (at, gone) = (WorldPosition, 0f);
+		foreach ( var corner in Scene.NavMesh.CalculatePath( new() { Start = at, Target = spot } ).Points )
+			while ( at.Distance( corner.Position ) > step )
+			{
+				at += (corner.Position - at).Normal * step;
+				gone += step;
+				if ( gone > most ) return false;
+				if ( gone < least ) continue;
+				var floor = Scene.Trace.Box( body, at + Vector3.Up * rise, at + Vector3.Down * rise ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile", "ragdoll" ).Run();
+				if ( floor.StartedSolid || !floor.Hit || Scene.Trace.Ray( EyePosition, floor.EndPosition + Vector3.Up * 60 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile", "ragdoll" ).Run().Hit ) continue;
+				_squeezed = 0;
+				WorldPosition = floor.EndPosition;
+				GetComponent<NavMeshAgent>()?.SetAgentPosition( floor.EndPosition );
+				return true;
+			}
+		return false;
 	}
 
 	/// <summary>Lets go of a flag. One they found no way to is left alone for a while.</summary>
@@ -117,12 +156,18 @@ public sealed class CaptureSchedule : BaseSchedule
 public sealed class RunToFlagTask : MoveToTask
 {
 	readonly CaptureSchedule _schedule;
+	readonly Vector3 _spot;
+	Vector3 _last;
+	TimeSince _moved;
 
-	public RunToFlagTask( CaptureSchedule schedule, Vector3 spot ) : base( spot, 24 ) => _schedule = schedule;
+	public RunToFlagTask( CaptureSchedule schedule, Vector3 spot ) : base( spot, 24 ) => (_schedule, _spot) = (schedule, spot);
 
 	protected override TaskResult OnUpdate()
 	{
 		var result = base.OnUpdate();
+		if ( Npc.WorldPosition.Distance( _last ) > 24 ) (_last, _moved) = (Npc.WorldPosition, 0);
+		// They start out for it again from there.
+		if ( result == TaskResult.Failed && _moved > 0.8f && Npc is Soldier soldier && soldier.Squeeze( _spot ) ) return result;
 		if ( result == TaskResult.Failed || result == TaskResult.Success && (Npc as Soldier)?.Goal is { } flag && !flag.Holds( Npc.GameObject ) ) _schedule.NoWay = true;
 		return result;
 	}

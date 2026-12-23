@@ -28,6 +28,8 @@ partial class MapLoader
 			if ( !float.IsFinite( prop.MassScale ) )
 				throw new InvalidDataException( $"{owner.FullPath}: prop '{prop.Name}' has invalid mass scale." );
 			var path = prop.Model.Replace( '\\', '/' ).TrimStart( '/' );
+			if ( prop.Solid != 0 && prop.Physics == PropPhysics.Static && owner.Host.HasPassableProps && IsPassable( path ) )
+				prop = prop with { Solid = 0 };
 			Model model = null;
 			if ( prop.StaticPropIndex >= 0 )
 			{

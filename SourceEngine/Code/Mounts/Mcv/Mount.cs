@@ -39,6 +39,10 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool EndsParentlessParticles => true;
 	/// <summary>The smoke of Depot's fires, of helicopters' dust and of burning people: without this it glows orange in places, as its sheet has fire on it too.</summary>
 	internal override bool HasTwoPartSprites => true;
+	/// <summary>The fireballs of rockets and shells.</summary>
+	internal override bool SortsGlowingSprites => true;
+	/// <summary>Smoke, fire and splashes right in front of the eye, and the glow of flares far away.</summary>
+	internal override bool LimitsSpriteSize => true;
 	/// <summary>Three of each, picked from at random. The game gives a bullet a size of 8 to 12, and those from 8 up are the large ones.</summary>
 	internal override string WaterParticle( WaterImpact.Sizes size ) => size switch
 	{
@@ -92,6 +96,9 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 			context.Add( ResourceType.Model, $"{weapons}view_models/view_{path[weapons.Length..]}", new ViewModelPropLoader( path ) );
 		MountStandingGuns( context );
 		MountSoldierPictures( context );
+		foreach ( var kind in LoadoutCrate.Kind.All.Where( _ => GetContentPath( LoadoutCrateLoader.Crate ) is not null ) )
+			context.Add( ResourceType.Model, kind.Model, new LoadoutCrateLoader( kind ) { Flags = ResourceFlags.DeveloperOnly } );
+		context.Add( ResourceType.Text, Spawnlist.Folder, new SpawnlistFolder { Flags = ResourceFlags.DeveloperOnly } );
 	}
 
 	internal override IEnumerable<string> PlayerStartClasses => ["info_player_usa", "info_player_vc"];

@@ -35,7 +35,7 @@ internal sealed partial class SourceModelBuilder
 		return boneNames;
 	}
 
-	private static Transform[] GetBoneTransforms( MdlFile mdl, Transform[] referencePose )
+	internal static Transform[] GetBoneTransforms( MdlFile mdl, Transform[] referencePose )
 	{
 		if ( referencePose is not null && referencePose.Length != mdl.Bones.Length )
 			throw new ArgumentException( "Reference pose must match the MDL skeleton.", nameof( referencePose ) );

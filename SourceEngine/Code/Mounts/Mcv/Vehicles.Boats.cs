@@ -21,7 +21,7 @@ public sealed partial class MilitaryConflictVietnam
 		Shape = new()
 		{
 			Path = $"{VehicleModels}/drivable/us_patrol_boat_river.mdl",
-			Pieces = [new( $"{VehicleModels}/us_patrol_boat_river.mdl" ) { Without = OldBrowning }],
+			Pieces = [new( PatrolBoat ) { Without = OldBrowning }],
 			Yaw = 180,
 			// Its keel is on the ground.
 			Offset = new( 0, 0, 28.65f ),
@@ -90,6 +90,8 @@ public sealed partial class MilitaryConflictVietnam
 		MassCenter = new( -28, 0, 48.65f ),
 		Horsepower = 432,
 		MaxRpm = 2800,
+		Cylinders = 6,
+		IsTwoStroke = true,
 		ShiftRpm = 2800,
 		IsDiesel = true,
 		Jets = new() { Engines = 2, Flow = 1.262f, PumpShare = 0.79f, Deflection = 32, Draft = 2 },
@@ -143,7 +145,7 @@ public sealed partial class MilitaryConflictVietnam
 		OtherHeadlight = new( 177, -28, 96 ),
 		Exhaust = new( new( -191, 46, 40 ), new( -1, 0, 0.1f ) )
 	};
-
+
 	/// <summary>
 	/// A small coastal freighter, 167 feet long and 48 wide, with its bridge at the bow and its two diesels under the funnels at the stern, as on the
 	/// lakes. The game only has it far off, and nothing says what it was made after. What it weighs with its hold empty and ballast in (1000 tonnes, which
@@ -205,6 +207,8 @@ public sealed partial class MilitaryConflictVietnam
 		MassCenter = new( -87.5f, 0, 110 ),
 		Horsepower = 1200,
 		MaxRpm = 1500,
+		Cylinders = 6,
+		IdleRpm = 400,
 		ShiftRpm = 1500,
 		IsDiesel = true,
 		// Propellers move much more water than jets, a little faster. Its rudders turn only part of that, and by less than they are turned.
@@ -238,8 +242,9 @@ public sealed partial class MilitaryConflictVietnam
 	/// The light boat that carried a SEAL team, the LSSC. Its weight (5 tons), draft of a foot and a half, two Ford 427 gasoline engines of 350 horsepower
 	/// with a Jacuzzi water jet each, its crew of three with six SEALs, and two M60s and a .50 are from Wikipedia and warboats.org. Its speed is given as
 	/// over 30 knots. Its jets are of the same make as the PBR's, and are taken to move as much water and make as much of the power, which would take it
-	/// faster, so it is held to that. The speed its engines make their power at and where its guns were are estimates: the game's model has none, so these
-	/// are the jeep's .50 on its post and the game's M60. The game's is 33 feet long, where the real one has 24, but it is much as long at the waterline, and floats as deep with the real weight.
+	/// faster, so it is held to that. The speed its engines make their power at is an estimate. The game's model has no guns, but it has sockets for them:
+	/// the M60s are in the front two, and the .50 is the patrol boat's on its stand. The game's is 33 feet long, where the real one has 24, but it is much
+	/// as long at the waterline, and floats as deep with the real weight.
 	/// </summary>
 	static VehicleDefinition Lssc => new()
 	{
@@ -277,10 +282,11 @@ public sealed partial class MilitaryConflictVietnam
 			},
 			Mounts =
 			[
-				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_left.mdl", new( 59, 50.2f, 92 ), 90 ),
-				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_right.mdl", new( 59, -50.2f, 92 ), -90 ),
-				// On the deck between the engine hatches.
-				JeepBrowning( $"{VehicleModels}/drivable/light_seal_support_craft_m2.mdl", new( -165, 0, 70.9f ), 180 )
+				// The boat has a socket for a gun at each front corner of its cockpit.
+				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_left.mdl", new( 56.95f, 48.26f, 82 ), 90 ),
+				SideM60( $"{VehicleModels}/drivable/light_seal_support_craft_m60_right.mdl", new( 56.95f, -48.26f, 82 ), -90 ),
+				// With its feet on the engine hatches.
+				SternBrowning( $"{VehicleModels}/drivable/light_seal_support_craft_m2.mdl", new( -2.2f, 0, 34.4f ) )
 			],
 			SteeringWheel = new( 44.85f, 0.15f, 67.55f ),
 			SteeringColumn = new( 0.85f, 0, -0.53f ),
@@ -289,6 +295,7 @@ public sealed partial class MilitaryConflictVietnam
 		MassCenter = new( -108, 0, 30 ),
 		Horsepower = 700,
 		MaxRpm = 4800,
+		Cylinders = 8,
 		ShiftRpm = 4800,
 		Jets = new() { Engines = 2, Flow = 1.262f, PumpShare = 0.79f, Deflection = 32, Draft = 1.5f },
 		TopSpeed = 35,
@@ -313,9 +320,9 @@ public sealed partial class MilitaryConflictVietnam
 				Name = "Left M60",
 				Pitch = new( -15, 45 ),
 				Yaw = new( -5, 120 ),
-				Gunner = Standing( 33.7f, 50.2f, 26.9f ) with { Exit = new( -32, 14, 27.9f ) },
+				Gunner = Standing( 31.7f, 48.3f, 26.9f ) with { Exit = new( -32, 14, 27.9f ) },
 				ArmLength = 12,
-				Floor = new( new Vector3( 28, 17, 26.4f ), new Vector3( 48, 50, 27.4f ) ),
+				Floor = new( new Vector3( 26, 17, 26.4f ), new Vector3( 46, 48, 27.4f ) ),
 				Main = M60( 1000 )
 			},
 			new()
@@ -323,9 +330,9 @@ public sealed partial class MilitaryConflictVietnam
 				Name = "Right M60",
 				Pitch = new( -15, 45 ),
 				Yaw = new( -120, 5 ),
-				Gunner = Standing( 33.7f, -50.2f, 26.9f ) with { Exit = new( -32, -14, 27.9f ) },
+				Gunner = Standing( 31.7f, -48.3f, 26.9f ) with { Exit = new( -32, -14, 27.9f ) },
 				ArmLength = 12,
-				Floor = new( new Vector3( 28, -50, 26.4f ), new Vector3( 48, -17, 27.4f ) ),
+				Floor = new( new Vector3( 26, -48, 26.4f ), new Vector3( 46, -17, 27.4f ) ),
 				Main = M60( 1000 )
 			},
 			// Nearer the bow than that, it would fire into the cockpit and the radar.
@@ -334,9 +341,9 @@ public sealed partial class MilitaryConflictVietnam
 				Name = "Stern gun",
 				Pitch = new( -20, 60 ),
 				Yaw = new( 40, 320 ),
-				Gunner = Standing( -201.2f, 0, 72.3f ) with { Exit = new( -130, 30, 75.2f ) },
+				Gunner = Standing( -193.8f, 0.35f, 74.8f ) with { Exit = new( -130, 30, 75.2f ) },
 				ArmLength = 15,
-				Floor = new( new Vector3( -222, -60, 71.8f ), new Vector3( -104, 60, 72.8f ) ),
+				Floor = new( new Vector3( -191, -48, 74.3f ), new Vector3( -126, 48, 75.3f ) ),
 				Main = Browning( 1000 )
 			}
 		],
@@ -490,6 +497,8 @@ public sealed partial class MilitaryConflictVietnam
 		MassCenter = new( -12, 0, 25 ),
 		Horsepower = 7,
 		MaxRpm = 3600,
+		Cylinders = 1,
+		IdleRpm = 1000,
 		ShiftRpm = 3600,
 		Oars = null,
 		// It has no gear for going astern. Swung across, the propeller still pulls it back a little.
@@ -506,6 +515,8 @@ public sealed partial class MilitaryConflictVietnam
 		// The port on the front of the engine's cylinder, which stands out to the left of the post.
 		Exhaust = new( new( -182.15f, 16.43f, 47.41f + SampanKeel ), new( 0.283f, 0.779f, -0.56f ) )
 	};
+
+	const string PatrolBoat = $"{VehicleModels}/us_patrol_boat_river.mdl";
 
 	/// <summary>The patrol boat's guns, made as big as the ones that it had, which its mounts are made for.</summary>
 	static PlacedGun PatrolTubLeft => Browning50.On( 166, 13.4f, 87.9f, 1.15f );
@@ -532,15 +543,20 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleShape.Piece Kit( string path, Vector3 point, float scale, Angles turn, Vector3 at, string bone = null ) => Kit( path, point, Vector3.One * scale, turn, at, bone );
 
 	/// <summary>
-	/// An M60 on a socket at the edge of an open boat, in the fork of a .50 and still on its legs, pointing out to that side until somebody takes it. It goes
-	/// up and down about the front of its receiver, 9 inches above the socket. Its gunner has a hand on its grip and one on top of its stock.
+	/// An M60 in a socket at the edge of an open boat, on a post with a cradle on top, pointing out to that side until somebody takes it. It goes up and
+	/// down about the front of its receiver. The game has no such mount, so its parts are those of the swivel under the patrol boat's stern gun, made
+	/// smaller. Its gunner has a hand on its grip and one on top of its stock.
 	/// </summary>
-	static MountShape SideM60( string path, Vector3 trunnion, float facing )
+	static MountShape SideM60( string path, Vector3 socket, float facing )
 	{
+		var trunnion = socket + Vector3.Up * 9.8f;
 		// The game's model of it points along -y.
 		var pivot = new Vector3( 0, -5, 0 );
 		Vector3 InModel( Vector3 point ) => trunnion + Rotation.FromYaw( facing + 90 ) * (point - pivot);
 		Vector3 Ahead( Vector3 point ) => trunnion + Rotation.FromYaw( 90 ) * (point - pivot);
+		// That point of the patrol boat's file goes there, and what is that near to it is used.
+		VehicleShape.Piece Part( Vector3 point, Vector3 scale, Vector3 at, BBox near ) =>
+			new( PatrolBoat, facing, false, at - Rotation.FromYaw( facing ) * (point * scale), Scale: scale ) { Without = OldBrowning, Only = [near + at] };
 		return new()
 		{
 			Path = path,
@@ -550,7 +566,11 @@ public sealed partial class MilitaryConflictVietnam
 			Trunnion = trunnion,
 			Muzzle = Ahead( new( 0, -27.6f, 1 ) ),
 			Tilting = [BBox.FromPoints( new BBox( new Vector3( -6, -28.5f, -11 ), new Vector3( 7, 17.5f, 5 ) ).Corners.Select( InModel ) )],
-			AddedTurning = [Browning50.On( trunnion.x, trunnion.y, trunnion.z - 8.8f ).Turning( facing, trunnion )],
+			AddedTurning =
+			[
+				Part( new( 162.8f, 0, 57.05f ), new( 0.55f, 0.55f, 1.15f ), socket, new( new Vector3( -1.5f, -1.5f, -0.3f ), new Vector3( 1.5f, 1.5f, 7.8f ) ) ),
+				Part( new( 162.6f, 0, 65.35f ), new( 0.5f, 0.42f, 0.5f ), trunnion - Vector3.Up * 1.45f, new( new Vector3( -2.6f, -2.6f, -1.1f ), new Vector3( 2.6f, 2.6f, 1.9f ) ) )
+			],
 			LeftHand = Ahead( new( -0.6f, 9, 1.6f ) ),
 			RightHand = Ahead( new( 0, 3.5f, -3.5f ) ),
 			Ejector = Ahead( new( -1.5f, 0, 0 ) )
@@ -558,34 +578,26 @@ public sealed partial class MilitaryConflictVietnam
 	}
 
 	/// <summary>
-	/// The jeep's .50 on its post, with the foot of that there on another vehicle, and pointing that way until somebody takes it. Its own numbers say where
-	/// everything is on the jeep, whose floor the post stands on.
+	/// The patrol boat's stern gun with its three legs and its two plates, as far from there on another boat, and pointing back as it does on its own.
 	/// </summary>
-	static MountShape JeepBrowning( string path, Vector3 foot, float facing )
+	static MountShape SternBrowning( string path, Vector3 move )
 	{
-		const float Bed = 29.3f;
-		var (jeep, gun) = (M38Browning.Shape, M38Browning.Shape.Mounts[0]);
-		var move = foot - gun.Axis.WithZ( Bed );
-		Vector3 Ahead( Vector3 point ) => point + move;
-		Vector3 InModel( Vector3 point ) => foot + Rotation.FromYaw( facing ) * (point + move - foot);
-		BBox Box( BBox box ) => BBox.FromPoints( box.Corners.Select( InModel ) );
-		VehicleShape.Piece Moved( VehicleShape.Piece piece ) => piece with { Yaw = piece.Yaw + facing, At = InModel( piece.At ?? jeep.Offset ) };
+		var (boat, gun) = (Pbr.Shape, Pbr.Shape.Mounts[1]);
+		BBox[] Moved( BBox[] boxes ) => [.. boxes.Select( box => box + move )];
 		return gun with
 		{
 			Path = path,
-			Piece = gun.Piece is { } piece ? Moved( piece with { Yaw = jeep.Yaw + piece.Yaw } ) : null,
-			Added = [.. gun.Added.Select( Moved )],
-			AddedTurning = [.. gun.AddedTurning.Select( Moved )],
-			Facing = facing,
-			Axis = Ahead( gun.Axis ),
-			Trunnion = Ahead( gun.Trunnion ),
-			Muzzle = Ahead( gun.Muzzle ),
-			Tilting = [.. gun.Tilting.Select( Box )],
-			Turning = [.. gun.Turning.Select( Box )],
-			Strut = Box( gun.Strut ),
-			LeftHand = Ahead( gun.LeftHand ),
-			RightHand = Ahead( gun.RightHand ),
-			Ejector = Ahead( gun.Ejector )
+			Piece = new( PatrolBoat, boat.Yaw, At: boat.Offset + move ) { Without = OldBrowning, Only = Moved( [new( new Vector3( -179.5f, -21, 38.5f ), new Vector3( -143.5f, 21, 112.5f ) )] ) },
+			Added = [.. gun.Added.Select( piece => piece with { At = piece.At + move } )],
+			Axis = gun.Axis + move,
+			Trunnion = gun.Trunnion + move,
+			Muzzle = gun.Muzzle + move,
+			Tilting = Moved( gun.Tilting ),
+			Turning = Moved( gun.Turning ),
+			Shields = Moved( gun.Shields ),
+			LeftHand = gun.LeftHand + move,
+			RightHand = gun.RightHand + move,
+			Ejector = gun.Ejector + move
 		};
 	}
 

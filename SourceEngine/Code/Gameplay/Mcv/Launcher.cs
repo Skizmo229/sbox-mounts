@@ -106,6 +106,12 @@ public sealed class ExplosiveRound : Projectile
 	protected override float MaxSpeedPerAxis => TopSpeed;
 	protected override float TraceRadius => 2;
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		KillIcon.Give( GameObject, Weapon );
+	}
+
 	protected override void Hit( SceneTraceResult tr )
 	{
 		if ( tr.HasTag( "source1_sky" ) )
@@ -147,6 +153,12 @@ public sealed class Bolt : Projectile
 	protected override float Lifetime => 20;
 	protected override bool Simulate() => !_stuck || Age > Lifetime;
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		KillIcon.Give( GameObject, Weapon );
+	}
+
 	protected override void Hit( SceneTraceResult tr )
 	{
 		if ( Script is not null ) Damage *= Firearm.BodyShare( Script, tr );
@@ -171,6 +183,12 @@ public sealed class Flare : Projectile
 	protected override float Lifetime => 20;
 	GameObject _ground;
 	SoundHandle _burn;
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		KillIcon.Give( GameObject, Weapon );
+	}
 
 	protected override void OnStart()
 	{

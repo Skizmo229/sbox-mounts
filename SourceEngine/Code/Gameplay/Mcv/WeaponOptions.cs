@@ -66,6 +66,8 @@ public sealed class WeaponOptions : Component
 		if ( !_hasOwnIcon )
 		{
 			(_ownIcon, _hasOwnIcon) = (weapon.DisplayIcon, true);
+			// Someone who joins later is sent the weapon with the game's icon on it already.
+			if ( (_ownIcon is null || WeaponFacts.IsIcon( _ownIcon.ResourcePath )) && GameObject.PrefabInstanceSource is { Length: > 0 } prefab ) _ownIcon = Texture.Load( $"thumb:{prefab}" );
 		}
 		var script = WeaponCards.Script( weapon );
 		var game = script is null ? null : Facts?.BarIcon( script );
@@ -142,7 +144,7 @@ public sealed class WeaponOptions : Component
 	BBox LocalBounds()
 	{
 		var renderer = Weapon?.DroppedGameObject?.GetComponent<SkinnedModelRenderer>( true );
-		return renderer?.Model is { IsError: false } model ? model.Bounds : new BBox( -4, 4 );
+		return renderer?.Model is { IsError: false } model ? model.Bounds : BBox.FromPositionAndSize( 0, 8 );
 	}
 
 	BBox? Bounds() => Weapon?.DroppedGameObject?.GetComponent<SkinnedModelRenderer>( true ) is { Model: { IsError: false } } renderer ? renderer.Bounds : null;
@@ -265,14 +267,19 @@ public sealed class KillNoticeIcons : GameObjectSystem<KillNoticeIcons>
 
 	void Swap()
 	{
-		if ( _byPicture.Count == 0 || Application.IsDedicatedServer ) return;
+		if ( Application.IsDedicatedServer ) return;
 		foreach ( var feed in Scene.GetAll<PanelComponent>() )
 		{
 			if ( feed.GetType().Name != "Feed" || feed.Panel is not { } root ) continue;
 			foreach ( var panel in root.Descendants )
 			{
 				if ( !panel.HasClass( "icon" ) || panel.HasClass( Done ) || panel.Style.BackgroundImage is not { } picture ) continue;
-				if ( !_byPicture.TryGetValue( picture, out var icon ) && (string.IsNullOrEmpty( picture.ResourcePath ) || !_byPath.TryGetValue( picture.ResourcePath, out icon )) ) continue;
+				if ( !_byPicture.TryGetValue( picture, out var icon ) && (string.IsNullOrEmpty( picture.ResourcePath ) || !_byPath.TryGetValue( picture.ResourcePath, out icon )) )
+				{
+					// What isn't a weapon has the game's picture from the start.
+					if ( !WeaponFacts.IsPicture( picture.ResourcePath ) ) continue;
+					icon = picture;
+				}
 				if ( picture != icon ) panel.Style.SetBackgroundImage( icon );
 				panel.Style.AspectRatio = (float)icon.Width / icon.Height;
 				// The feed mirrors every weapon icon (its own point the other way); the game's icons are shown as drawn (the user's choice).

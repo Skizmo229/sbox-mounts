@@ -19,7 +19,7 @@ public abstract class Weapon : BaseCombatWeapon
 	/// <summary>The authored wrist position in the held model when the model has no wrist bone of its own.</summary>
 	internal virtual ValueTask<Vector3?> GetGripPosition( Model worldModel ) => default;
 
-	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * Mcv.WeaponWeight.ShareOf( target );
+	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * DamageForce.ShareOf( target );
 
 	WeaponSetup _setup;
 	protected SourceGameMount ContentMount => Sandbox.Mounting.Directory.Get( MountContent.OfWeapon( this ) ) as SourceGameMount;

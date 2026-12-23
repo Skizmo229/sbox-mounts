@@ -35,9 +35,11 @@ public abstract class FireGrenadeProjectile : Css.Grenade
 
 	void Ignite( Vector3 origin )
 	{
-		if ( !SourceWaterMap.IsUnderwater( Scene, origin ) ) GroundFire.Ignite<Inferno>( origin, Attacker, MountName );
+		if ( !SourceWaterMap.IsUnderwater( Scene, origin ) ) OnLit( GroundFire.Ignite<Inferno>( origin, Attacker, MountName ) );
 		GameObject.Destroy();
 	}
+
+	protected virtual void OnLit( GroundFire fire ) { }
 }
 
 [WeaponProjectile( Projectile.Kinds.CsgoMolotov )]

@@ -71,9 +71,9 @@ namespace Source1
 		internal static Model BuildSoldier( MilitaryConflictVietnam mount, SoldierPicture who, string name )
 		{
 			var section = who.Army.Section;
-			var loadouts = mount.LoadoutsOf( who.Army );
+			var loadouts = mount.UsualLoadoutsOf( who.Army );
 			var body = mount.ReadSourceModel( who.Face, animated: true );
-			var weapon = mount.FindWeaponScript( null, null, null, $"weapon_{who.Weapon}" );
+			var weapon = mount.FindWeaponScript( null, null, null, $"weapon_{who.Weapon}" ) as ScriptWeapon;
 			MdlFile.ImportedAnimation Clip( string hold ) => hold is null ? null
 				: body.Animations?.Clips.FirstOrDefault( clip => clip.Name.Equals( $"{hold}_aim_idle", StringComparison.OrdinalIgnoreCase ) );
 			// Behind the model's own bones, a frame has those that its feet are placed with.
@@ -90,9 +90,8 @@ namespace Source1
 			Add( who.Face, body, bones, who.Uniform is null ? 0 : loadouts?.UniformSkin( section, who.Uniform ) ?? 0,
 				part => part.Equals( "equipment", StringComparison.OrdinalIgnoreCase ) ? equipment : 0 );
 			if ( who.Hat is not null && loadouts?.Hat( section, who.Hat ) is { } hat && loadouts.HatSkin( section, who.Hat, who.Uniform ) is >= 0 and var skin ) Wear( hat, skin, _ => 0 );
-			if ( weapon?.WorldModel is { } held ) Wear( held, 0, part => weapon.BodyGroups.GetValueOrDefault( part ) );
+			if ( weapon?.WorldModel is { } held ) Wear( held, weapon.Skin, part => weapon.Parts.GetValueOrDefault( part ) );
 
-			// The engine takes a model to be no bigger than the space between its bones, and leaves out all of it when that isn't in view.
 			var space = BBox.FromPoints( bounds );
 			// They stand on their own feet, whatever the soles do.
 			space.Mins.z = 0;
@@ -102,15 +101,7 @@ namespace Source1
 				space.Mins.y -= room;
 				space.Maxs.y += room;
 			}
-			builder.AddBones( [new( "root", null, Vector3.Zero, Rotation.Identity ),
-				.. space.Corners.Select( ( corner, i ) => new ModelBuilder.Bone( $"corner_{i + 1}", "root", corner, Rotation.Identity ) )] );
-			foreach ( var mesh in meshes )
-			{
-				mesh.Bounds = space;
-				builder.AddMesh( mesh );
-			}
-			builder.WithViewBounds( space );
-			return builder.Create();
+			return Create( builder, meshes, space );
 
 			void Wear( string path, int skin, Func<string, int> choice )
 			{
@@ -121,6 +112,21 @@ namespace Source1
 
 			void Add( string path, SourceModel source, Transform[] at, int skin, Func<string, int> choice ) =>
 				meshes.AddRange( new SourceModelBuilder( mount, path ).ReadPosed( source, at, skin, choice, bounds ) );
+		}
+
+		/// <summary>A model of these, which don't move.</summary>
+		private static Model Create( ModelBuilder builder, List<Mesh> meshes, BBox space )
+		{
+			// The engine takes a model to be no bigger than the space between its bones, and leaves out all of it when that isn't in view.
+			builder.AddBones( [new( "root", null, Vector3.Zero, Rotation.Identity ),
+				.. space.Corners.Select( ( corner, i ) => new ModelBuilder.Bone( $"corner_{i + 1}", "root", corner, Rotation.Identity ) )] );
+			foreach ( var mesh in meshes )
+			{
+				mesh.Bounds = space;
+				builder.AddMesh( mesh );
+			}
+			builder.WithViewBounds( space );
+			return builder.Create();
 		}
 
 		/// <summary>Where a worn model's bones go: with those of the wearer that have the same name, or as they are to the bone they hang from.</summary>

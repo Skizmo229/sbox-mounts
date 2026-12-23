@@ -7,6 +7,7 @@ namespace Source1.Mcv;
 public sealed partial class MilitaryConflictVietnam
 {
 	internal override bool HasLooseDebris => true;
+	internal override bool HasPassableProps => true;
 	internal override bool HasFadedContent => true;
 	internal override bool SeesThroughClips => true;
 	// A squad's blades need the pose of a soldier who may be among them, and still be loading.
@@ -29,16 +30,50 @@ public sealed partial class MilitaryConflictVietnam
 	internal Loadouts Loadouts => _loadouts ??= ReadResource( "resource/vietnam_loadout.txt" ) is { } loadout
 		? new( loadout, ReadResource( "resource/vietnam_loadout_outfits.txt" ) ) : null;
 
-	readonly Dictionary<string, Loadouts> _older = [];
+	readonly Dictionary<string, Loadouts> _older = [], _changed = [];
 
-	/// <summary>What an army's soldiers carry and wear, or null when the game lacks the file.</summary>
+	/// <summary>What an army's soldiers carry and wear, by the server's settings. Null when the game lacks the file.</summary>
 	internal Loadouts LoadoutsOf( Army army )
+	{
+		if ( UsualLoadoutsOf( army ) is not { } usual ) return null;
+		var isOlder = army?.IsOlder == true;
+		var change = isOlder ? SoldierArms.AllWartimeWeapons ? army.Id : null : SoldierArms.VietnamFile;
+		if ( change is null ) return usual;
+		if ( _changed.TryGetValue( change, out var loadouts ) ) return loadouts;
+
+		if ( isOlder ) loadouts = Arsenal.Of( army, _weapons, WeaponFacts ) is { } arsenal ? usual.With( arsenal ) : usual;
+		// The game's special loadout has two accents after one of its values, which nothing can be read past.
+		else loadouts = ReadResource( change, "`" ) is { } arms ? usual.With( arms ) : usual;
+		return _changed[change] = loadouts;
+	}
+
+	/// <summary>The same without the settings.</summary>
+	internal Loadouts UsualLoadoutsOf( Army army )
 	{
 		if ( army is null || !army.IsOlder ) return Loadouts;
 		if ( _older.TryGetValue( army.Id, out var loadouts ) ) return loadouts;
 		var file = army.File is { } path ? ReadResource( path )
 			: ScriptManifest.Parse( Army.Soviets, army.Id, message => Log.Trace( message ) ).FirstOrDefault( node => node.IsBlock );
 		return file is null ? null : _older[army.Id] = new( file, null );
+	}
+
+	readonly Dictionary<string, Dictionary<string, int>> _soldierParts = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>How many choices a part of a soldier's body has, by its name in the game's files. This takes none of the body's meshes.</summary>
+	internal int PartChoices( string soldier, string part )
+	{
+		if ( !_soldierParts.TryGetValue( soldier, out var parts ) )
+		{
+			if ( !TryOpenContentFile( soldier, out var stream ) ) return 0;
+			using ( stream )
+			{
+				var mdl = new MdlFile( stream );
+				parts = Enumerable.Range( 0, mdl.BodyPartCount ).DistinctBy( mdl.GetBodyPartName, StringComparer.OrdinalIgnoreCase )
+					.ToDictionary( mdl.GetBodyPartName, i => mdl.GetBodyPart( i ).NumModels, StringComparer.OrdinalIgnoreCase );
+			}
+			_soldierParts[soldier] = parts;
+		}
+		return parts.GetValueOrDefault( part );
 	}
 
 	readonly Dictionary<(Material, string), Material> _painted = [];
@@ -58,11 +93,13 @@ public sealed partial class MilitaryConflictVietnam
 		return _painted[key] = CreateMaterialVariant( head, $"{System.IO.Path.ChangeExtension( head.Name, null )}_{key.Item2}.vmat", bindings );
 	}
 
-	internal VmtNode ReadResource( string path )
+	/// <param name="stray">What to leave out wherever it is.</param>
+	internal VmtNode ReadResource( string path, string stray = null )
 	{
 		if ( !TryOpenContentFile( path, out var stream ) ) return null;
 		using var reader = new System.IO.StreamReader( stream );
-		return ScriptManifest.Parse( reader.ReadToEnd(), path, message => Log.Trace( message ) ).FirstOrDefault( node => node.IsBlock );
+		var text = reader.ReadToEnd();
+		return ScriptManifest.Parse( stray is null ? text : text.Replace( stray, "" ), path, message => Log.Trace( message ) ).FirstOrDefault( node => node.IsBlock );
 	}
 
 	/// <summary>The game's guns kill in two or three hits. As with Counter-Strike's bots, soldiers hit for less, so a firefight lasts.</summary>
@@ -74,29 +111,35 @@ public sealed partial class MilitaryConflictVietnam
 
 	protected internal override string[] VoicePatterns( string prefix, VoiceLine line ) => prefix == Army.Speechless
 		? line switch { VoiceLine.Pain => ["German_Soldier.Pain_Generic"], VoiceLine.Death => ["German_Soldier.Death_Generic"], _ => [] } : line switch
-	{
-		VoiceLine.Alert or VoiceLine.AlertNpc => ["{0}.EnemySpotted"],
-		VoiceLine.Pain => ["{0}.Pain_Generic"],
-		VoiceLine.Death => ["{0}.Death_Generic"],
-		VoiceLine.Kill => ["{0}.EnemyDown"],
-		VoiceLine.Reload => ["{0}.Reloading"],
-		VoiceLine.Cover => ["{0}.ImHit", "{0}.NeedBackup"],
-		VoiceLine.Grenade => ["{0}.ThrowingGrenade"],
-		VoiceLine.Idle => ["{0}.SectorClear", "{0}.WatchYourStep"],
-		VoiceLine.Follow or VoiceLine.Unfollow => ["{0}.ResponseYes"],
-		_ => []
-	};
+		{
+			VoiceLine.Alert or VoiceLine.AlertNpc => ["{0}.EnemySpotted"],
+			VoiceLine.Pain => ["{0}.Pain_Generic"],
+			VoiceLine.Death => ["{0}.Death_Generic"],
+			VoiceLine.Kill => ["{0}.EnemyDown"],
+			VoiceLine.Reload => ["{0}.Reloading"],
+			VoiceLine.Cover => ["{0}.ImHit", "{0}.NeedBackup"],
+			VoiceLine.Grenade => ["{0}.ThrowingGrenade"],
+			VoiceLine.Idle => ["{0}.SectorClear", "{0}.WatchYourStep"],
+			VoiceLine.Follow or VoiceLine.Unfollow => ["{0}.ResponseYes"],
+			_ => []
+		};
+
+	ScriptWeapon[] _weapons = [];
+	/// <summary>The main weapons that soldiers can fight with, by their script names.</summary>
+	internal IReadOnlySet<string> SoldierGuns { get; private set; } = new HashSet<string>();
 
 	/// <summary>
 	/// A soldier of each side for every class, with the main weapons the game gives that class. The armies of the Second World War
 	/// have one soldier each, who takes the class of the weapon that they get.
 	/// </summary>
-	IEnumerable<EntityDefinition> SoldierDefinitions( IReadOnlyCollection<string> guns )
+	IEnumerable<EntityDefinition> SoldierDefinitions( ScriptWeapon[] scripts )
 	{
+		_weapons = scripts;
+		SoldierGuns = scripts.Where( data => IsGun( data ) || data.WeaponType?.ToLowerInvariant() == "crossbow" ).Select( data => data.ClassName ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		foreach ( var army in Army.All )
 		{
-			if ( LoadoutsOf( army ) is not { } loadouts ) continue;
-			string[] Weapons( string role ) => [.. loadouts.Weapons( army.Section, role, "primary" ).Select( name => name["weapon_".Length..].ToLowerInvariant() ).Where( guns.Contains )];
+			if ( UsualLoadoutsOf( army ) is not { } loadouts ) continue;
+			string[] Weapons( string role ) => [.. loadouts.Weapons( army.Section, role, "primary" ).Where( SoldierGuns.Contains ).Select( name => name["weapon_".Length..].ToLowerInvariant() )];
 			if ( army.IsOlder )
 			{
 				var weapons = Loadouts.Roles.SelectMany( Weapons ).Distinct().ToArray();
@@ -119,6 +162,7 @@ public sealed partial class MilitaryConflictVietnam
 			Build = p =>
 			{
 				p.Root.AddComponent<SoldierAnimator>();
+				p.Root.AddComponent<SoldierArms>();
 				// Goes before the soldier, who starts with the weapon it chooses.
 				var choice = p.Root.AddComponent<SpawnChoice>();
 				choice.ModelChoices = [.. army.Faces];

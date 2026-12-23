@@ -36,14 +36,15 @@ public sealed class GasMaskView : GameObjectSystem<GasMaskView>
 	void Dress()
 	{
 		foreach ( var (player, worn) in _worn.ToArray() )
-			if ( !player.IsValid() || !worn.Shown.IsValid() || !worn.Mask.IsValid() || GasMask.WornBy( player.GameObject ) != worn.Mask )
+			if ( !player.IsValid() || !worn.Shown.IsValid() || !worn.Mask.IsValid() || GasMask.WornBy( player.GameObject ) != worn.Mask || PlayerSoldier.Of( player.GameObject ) is not null )
 			{
 				if ( worn.Shown.IsValid() ) worn.Shown.Destroy();
 				_worn.Remove( player );
 			}
 		foreach ( var player in Scene.GetAll<PlayerController>() )
 		{
-			if ( _worn.ContainsKey( player ) || GasMask.WornBy( player.GameObject ) is not { WornModel: { } path } mask ) continue;
+			// A soldier has one that is made for them.
+			if ( _worn.ContainsKey( player ) || PlayerSoldier.Of( player.GameObject ) is not null || GasMask.WornBy( player.GameObject ) is not { WornModel: { } path } mask ) continue;
 			if ( !player.Renderer.IsValid() || player.Renderer.Model?.Attachments.Get( "eyes" ) is not { Bone: { } head } eyes
 				|| player.Renderer.GetBoneObject( head.Name ) is not { } parent ) continue;
 			var shown = new GameObject( parent, false, "gas mask" ) { NetworkMode = NetworkMode.Never };

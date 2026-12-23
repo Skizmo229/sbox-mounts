@@ -38,7 +38,7 @@ internal static class SoldierParts
 		["cloth_bottom"] = new( "Pants", ["Long", "Short"] ),
 		["gloves"] = new( "Handwear", Handwear ),
 		["scarf"] = new( "Scarf", ["None", "Scarf"] ),
-		["hair"] = new( "Hair", ["Braids", "Short"] ),
+		["hair"] = new( "Hair", ["Black braids", "Grey braids"] ),
 		["haircut"] = new( "Hair and beard" ),
 		["accessory"] = new( "Accessory" )
 	};
@@ -79,7 +79,17 @@ internal static class SoldierParts
 	internal static string Choice( string modelPath, string part, int choice, int count ) =>
 		Of( modelPath, part )?.Choices is { } names && names.Length >= count && (uint)choice < (uint)names.Length ? names[choice] : null;
 
+	/// <summary>
+	/// The vest that a soldier's equipment comes with in every other choice, or null for one whose equipment isn't known. The choices
+	/// go in pairs: each kit without it, and then with it.
+	/// </summary>
+	internal static string VestOf( string modelPath )
+	{
+		var kits = Of( modelPath, "equipment" )?.Choices;
+		return kits == UsEquipment ? UsVest : kits == VcEquipment ? VcVest : null;
+	}
+
 	/// <summary>A part of a soldier's model by its name in the game's files, whether the model was imported with readable names or not.</summary>
-	internal static Model.BodyPart Find( Model model, string part ) =>
-		model?.Parts.Get( part ) ?? (Title( model.Name, part ) is { } title ? model.Parts.Get( title ) : null);
+	internal static Model.BodyPart Find( Model model, string part ) => part is null ? null
+		: model?.Parts.Get( part ) ?? (Title( model.Name, part ) is { } title ? model.Parts.Get( title ) : null);
 }

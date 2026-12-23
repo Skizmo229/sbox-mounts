@@ -105,6 +105,35 @@ public static class MilitaryConflictVietnamAnimals
 
 public sealed partial class MilitaryConflictVietnam
 {
+	/// <summary>
+	/// Puts the fish of a map's func_fish_pool in its water. Only the hospital has one. It names four kinds of fish, a size and a colour each, for
+	/// three fish. The game draws one for every fish, then forgets about it and makes them all the first kind. Here they are as the map asks.
+	/// </summary>
+	Component StockPool( MapEntity pool, GameObject world )
+	{
+		var prefab = GameObject.GetPrefab( $"mount://{Ident}/entities/npcs/animal_fish.prefab" );
+		var kinds = new[] { "", "2", "3", "4" }.Select( n => (Model: pool.Get( $"model{n}" ), Coat: pool.Integer( $"skin{n}" )) ).Where( kind => !string.IsNullOrEmpty( kind.Model ) ).ToArray();
+		if ( !prefab.IsValid() || kinds.Length == 0 ) return null;
+		Fish last = null;
+		var count = pool.Integer( "fish_count" );
+		for ( var i = 0; i < count; i++ )
+		{
+			var obj = prefab.Clone( new CloneConfig { Parent = world, StartEnabled = false } );
+			obj.Name = pool.Get( "targetname", "func_fish_pool" );
+			// They all start in the middle, and look every way.
+			var facing = Rotation.FromYaw( pool.Angles.yaw + 360f * i / count );
+			obj.LocalTransform = new( pool.Vector( "origin" ) + facing.Forward * 10, facing );
+			last = obj.GetComponent<Fish>( true );
+			last.Bodies = [kinds[i % kinds.Length].Model];
+			last.Coat = kinds[i % kinds.Length].Coat;
+			last.Roam = pool.Number( "max_range", last.Roam );
+			obj.Parent = world.Scene;
+			obj.NetworkMode = NetworkMode.Object;
+			obj.Enabled = true;
+		}
+		return last;
+	}
+
 	Material _buffalo;
 	readonly object _buffaloLock = new();
 

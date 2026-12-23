@@ -17,12 +17,29 @@ internal sealed record VehicleShape
 		/// <summary>The material of what is left out of it, and where the rest of that is on the vehicle: what lies wholly in one of these.</summary>
 		public string Without { get; init; }
 		public BBox[] Omitted { get; init; }
+		/// <summary>For a part of a bigger model, where that is on the vehicle: only what lies wholly in one of these is used.</summary>
+		public BBox[] Only { get; init; }
+		/// <summary>For a gun with a belt that its own firing clip moves: which of its bones the rounds hang from, starting at the gun.</summary>
+		public string[] Belt { get; init; }
+
+		/// <summary>From its file to where it is when it points ahead, for one that the vehicle's model has turned that far to the left about a point.</summary>
+		public Transform Ahead( float facing, Vector3 axis )
+		{
+			var back = Rotation.FromYaw( -facing );
+			return new( axis + back * ((At ?? Vector3.Zero) - axis), back * (Turn?.ToRotation() ?? Rotation.FromYaw( Yaw )), Scale ?? Vector3.One );
+		}
 	}
 
 	/// <summary>Something that is left of it when it blows up, and where that was. Charred ones are a part as it always was, blackened.</summary>
 	public readonly record struct Fragment( string Path, Vector3 Position = default, bool Charred = false );
 
 	public readonly record struct Bone( string Name, string Parent, Transform Rest );
+
+	internal static string BeltBone( int gun, int link ) => $"belt_{gun + 1}_{link + 1}";
+
+	/// <summary>A bone for every link of the belts of guns, all at the point that those go up and down about.</summary>
+	internal static IEnumerable<Bone> BeltBones( Piece[] guns, string parent, Vector3 trunnion ) =>
+		guns.SelectMany( ( gun, i ) => (gun.Belt ?? []).Select( ( _, link ) => new Bone( BeltBone( i, link ), parent, new( trunnion ) ) ) );
 
 	/// <summary>The space that something round turns in.</summary>
 	public readonly record struct Round( string Bone, Vector3 Center, Vector3 Axis, float Radius, float HalfWidth )
@@ -354,7 +371,7 @@ internal sealed record TurretShape
 	[
 		new( VehicleShape.Body, null, Transform.Zero ), new( Turn, VehicleShape.Body, new( Ring ) ), new( Gun, Turn, new( Trunnion ) ), new( Barrel, Gun, new( Trunnion ) ),
 		.. Barrels.Length < 2 ? new VehicleShape.Bone[0] : [new( OtherBarrel, Gun, new( Trunnion ) )],
-		.. Top is null ? new VehicleShape.Bone[0] : [new( TopTurn, Turn, new( Top.Hatch ) ), new( TopGun, TopTurn, new( Top.Trunnion ) ), new( Lid, TopTurn, new( Top.Hinge ) )]
+		.. Top is null ? new VehicleShape.Bone[0] : [new( TopTurn, Turn, new( Top.Hatch ) ), new( TopGun, TopTurn, new( Top.Trunnion ) ), new( Lid, TopTurn, new( Top.Hinge ) ), .. VehicleShape.BeltBones( Top.Added, TopGun, Top.Trunnion )]
 	];
 
 	/// <summary>What of it is solid: all of it, or the floor and the wall of one that is open on top.</summary>
@@ -414,7 +431,8 @@ internal sealed record MountShape
 	internal const string Turn = "turn", Tilt = "tilt";
 
 	/// <summary>Each with the point that it turns about.</summary>
-	public VehicleShape.Bone[] Bones => [new( VehicleShape.Body, null, Transform.Zero ), new( Turn, VehicleShape.Body, new( Axis ) ), new( Tilt, Turn, new( Trunnion ) )];
+	public VehicleShape.Bone[] Bones =>
+		[new( VehicleShape.Body, null, Transform.Zero ), new( Turn, VehicleShape.Body, new( Axis ) ), new( Tilt, Turn, new( Trunnion ) ), .. VehicleShape.BeltBones( Added, Tilt, Trunnion )];
 
 	/// <summary>Which of those something goes with.</summary>
 	public byte BoneOf( BBox part ) => Tilting.Append( Strut ).Any( box => box.Contains( part ) ) ? (byte)2 : Turning.Any( box => box.Contains( part ) ) ? (byte)1 : (byte)0;
@@ -432,6 +450,8 @@ internal sealed record TopGunShape
 	/// <summary>The lid reaches no higher than this, and opens about this point.</summary>
 	public required float LidTop { get; init; }
 	public required Vector3 Hinge { get; init; }
+	/// <summary>What is further from the middle stays on the ring, for one with handles and bolts around its lid.</summary>
+	public float LidRadius { get; init; } = float.MaxValue;
 	/// <summary>The space that the gun is in.</summary>
 	public required BBox Gun { get; init; }
 	/// <summary>Other models that go up and down with it, in place of the gun that was made with the turret.</summary>

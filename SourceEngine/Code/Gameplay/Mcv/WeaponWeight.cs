@@ -11,7 +11,7 @@ namespace Source1.Mcv;
 [Title( "Weapon Weight" )]
 [Category( "Source 1" )]
 [Icon( "scale" )]
-public sealed class WeaponWeight : Component, IScenePhysicsEvents
+public sealed class WeaponWeight : Component, IScenePhysicsEvents, IPushShare
 {
 	/// <summary>In units a second. The Sandbox's physics gun throws things this fast, and no other throw is faster, so whatever is was a hit.</summary>
 	const float FastestThrow = 2000;
@@ -62,8 +62,7 @@ public sealed class WeaponWeight : Component, IScenePhysicsEvents
 	/// <summary>What a model weighs by itself, or 0.</summary>
 	static float Of( Model model ) => model?.Physics?.Parts is { Count: > 0 } parts ? parts[0].Mass : 0;
 
-	/// <summary>The share of a hit's push that something takes, which is all of it for anything but the game's weapons.</summary>
-	internal static float ShareOf( GameObject target ) => target.IsValid() && target.GetComponentInParent<WeaponWeight>() is { } weapon ? weapon.Share : 1;
+	float IPushShare.PushShare => Share;
 
 	/// <summary>Takes the place of a weight that a tool has set.</summary>
 	void Replace()

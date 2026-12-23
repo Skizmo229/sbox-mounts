@@ -5,7 +5,7 @@
 import sbox.surface.v1;
 
 #define SOURCE_MODEL_LIGHTING 1
-#include "generic_surface.slangh"
+#include "../generic_surface.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ),
 	ShaderFlagIf( "bWantsFBCopyTexture", "SourceFramebuffer" ), ShaderFlag( "AnimatesVertices" )]
@@ -198,7 +198,7 @@ public struct VertexLitGenericTreeSway : ISurface
 	float3 SourceEnvMaskProxyU = -1;
 	float3 SourceEnvMaskProxyV = -1;
 
-#include "generic_surface_body.slangh"
+#include "../generic_surface_body.slangh"
 
 	// MCV's vertex shader moves each vertex in world space: a slow sway where the mask's red or green is, a fast flutter where its
 	// green is, both where its blue is. The squared distance from the world's origin sets each place's phase. The hook gets the

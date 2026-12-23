@@ -156,7 +156,7 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 
 	void Charge( MovementLayer mover )
 	{
-		var body = Npc.Renderer?.Model?.Bounds ?? new BBox( -16, 16 );
+		var body = Npc.Renderer?.Model?.Bounds ?? BBox.FromPositionAndSize( 0, 32 );
 		var reach = body.Size.x * 0.5f + 28;
 		var gap = _foe.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) );
 		if ( gap <= reach )

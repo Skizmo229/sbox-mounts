@@ -75,7 +75,7 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 		_chosen = true;
 		Look = Game.Random.Int( 0, 1000 );
 		// A colour it already has, from a save or a copy, stays.
-		if ( RandomClothes && ClothesColor == Color.White ) ClothesColor = ZombieClothes.Random();
+		if ( RandomClothes && ClothesColor == Color.White ) ClothesColor = ClothDye.Random();
 		_wasRandom = RandomClothes;
 		if ( Hats.Count > 0 && Game.Random.Float() < HatChance ) Hat = Game.Random.FromList( Hats );
 		if ( Bodies.Count > 0 && Renderer?.GetComponent<MountedModel>( true ) is { } mounted ) mounted.SpawnModel = Game.Random.FromList( Bodies );
@@ -156,12 +156,12 @@ public sealed class Zombie : CreatureNpc, Component.INetworkSpawn
 	void Dye()
 	{
 		// Switching the random choice on picks a colour then, as one that comes with it on would.
-		if ( RandomClothes && !_wasRandom && _chosen && Networking.IsHost ) ClothesColor = ZombieClothes.Random();
+		if ( RandomClothes && !_wasRandom && _chosen && Networking.IsHost ) ClothesColor = ClothDye.Random();
 		_wasRandom = RandomClothes;
 		if ( Application.IsDedicatedServer || (_dyedModel == Renderer.Model && _dyed == ClothesColor) ) return;
 		_dyedModel = Renderer.Model;
 		_dyed = ClothesColor;
-		ZombieClothes.Dye( Renderer, ClothesColor, MountContent.Of( GameObject ) );
+		ClothDye.Dye( Renderer, ClothesColor, MountContent.Of( GameObject ) );
 	}
 
 	/// <summary>Lets the parts add what their hands do to however the legs are moving.</summary>

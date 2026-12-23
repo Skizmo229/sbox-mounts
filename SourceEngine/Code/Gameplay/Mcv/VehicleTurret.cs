@@ -77,6 +77,8 @@ public sealed class VehicleTurret : Component, ICameraModifier
 	const float Rate = 30, Interval = 0.04f;
 	/// <summary>How long the barrel takes to slide back, in seconds.</summary>
 	const float RecoilTime = 0.06f;
+	/// <summary>How far a shot throws up a machine gun whose own clip doesn't say, in degrees, and how fast that goes, in seconds.</summary>
+	const float JoltAngle = 0.9f, JoltTime = 0.05f;
 	/// <summary>In inches, for somebody who looks at it from outside.</summary>
 	const float OutsideHeight = 70;
 	/// <summary>The steepest that they look up at it. For anything higher the view only tilts, or it would be down on the ground beside it.</summary>
@@ -89,6 +91,8 @@ public sealed class VehicleTurret : Component, ICameraModifier
 	TimeUntil _nextMessage;
 	readonly TimeSince[] _sinceRecoil = [10, 10];
 	readonly Vector3[] _barrelRest = new Vector3[2];
+	TimeSince _sinceJolt = 10;
+	VehicleGunBelt _jolting;
 	float _yaw, _pitch, _lid;
 	PlayerController _zoomed;
 	float _sensitivity;
@@ -143,7 +147,7 @@ public sealed class VehicleTurret : Component, ICameraModifier
 		_yaw += MathX.DeltaDegrees( _yaw, Yaw ) * share;
 		_pitch += (Pitch - _pitch) * share;
 		Turn.LocalRotation = Rotation.FromYaw( _yaw );
-		Tilt.LocalRotation = Rotation.FromPitch( -_pitch );
+		Tilt.LocalRotation = Rotation.FromPitch( -_pitch - (_jolting.IsValid() ? _jolting.Jolt : _sinceJolt < 1 ? JoltAngle * MathF.Exp( -_sinceJolt / JoltTime ) : 0) );
 		for ( var i = 0; i < Barrels.Length; i++ )
 		{
 			if ( !Barrels[i].IsValid() ) continue;
@@ -182,6 +186,9 @@ public sealed class VehicleTurret : Component, ICameraModifier
 	}
 
 	internal void Kick( bool isOther ) => _sinceRecoil[isOther ? 1 : 0] = 0;
+
+	/// <summary>A machine gun shakes with every shot, as its belt's clip has it if there is one.</summary>
+	internal void Jolt( VehicleGunBelt belt ) => (_sinceJolt, _jolting) = (0, belt);
 
 	/// <summary>What is in the middle of the screen.</summary>
 	Vector3 FindTarget()
@@ -299,32 +306,34 @@ public sealed class VehicleTurret : Component, ICameraModifier
 	void DrawReadout()
 	{
 		if ( !Scene.Camera.IsValid() || VehicleDisplay.IsHudHidden || Guns.Count == 0 ) return;
-		var painter = Scene.Camera.Hud;
+		using var painter = Scene.Camera.BeginHud();
 		var screen = Scene.Camera.ScreenRect.Size;
 		var scale = screen.y / 1080;
 		var white = Color.White.WithAlpha( 0.8f );
 		var middle = screen * 0.5f;
-		painter.DrawRect( new Rect( middle.x - 7 * scale, middle.y - scale, 14 * scale, 2 * scale ), white );
-		painter.DrawRect( new Rect( middle.x - scale, middle.y - 7 * scale, 2 * scale, 14 * scale ), white );
+		painter.Fill = white;
+		painter.Rect( new Rect( middle.x - 7 * scale, middle.y - scale, 14 * scale, 2 * scale ) );
+		painter.Rect( new Rect( middle.x - scale, middle.y - 7 * scale, 2 * scale, 14 * scale ) );
 
 		var muzzle = Guns[0].Line;
 		var hit = Scene.Trace.Ray( muzzle.Position, muzzle.Position + muzzle.Forward * Range ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile", "playerclip" ).UseHitboxes().Run();
 		var point = Scene.Camera.PointToScreenPixels( hit.EndPosition, out var isBehind );
 		if ( !isBehind )
 		{
-			var ring = new Rect( point.x - 12 * scale, point.y - 12 * scale, 24 * scale, 24 * scale );
-			painter.DrawRect( ring, Color.Transparent, new Vector4( 12 * scale ), new Vector4( 2 * scale ), Guns[0].IsReady ? white : new Color( 1, 0.55f, 0.1f ) );
+			painter.Fill = Guns[0].IsReady ? white : new Color( 1, 0.55f, 0.1f );
+			painter.Ring( point, 10 * scale, 12 * scale );
 		}
 
 		for ( var i = 0; i < Guns.Count; i++ )
 		{
 			var gun = Guns[i];
 			var key = Guns.Count > 1 ? $"{Input.GetButtonOrigin( gun.Action ) ?? gun.Action}   " : "";
-			painter.DrawText( $"{key}{gun.Title}   {gun.Note}", 22 * scale, gun.IsReady ? Color.White : new Color( 1, 0.55f, 0.2f ),
-				new Rect( middle.x - 400 * scale, screen.y * 0.8f + i * 30 * scale, 800 * scale, 30 * scale ), TextFlag.Center );
+			painter.TextStyle = new TextStyle { Color = gun.IsReady ? Color.White : new Color( 1, 0.55f, 0.2f ), FontSize = 22 * scale, Alignment = TextFlag.Center };
+			painter.Text( $"{key}{gun.Title}   {gun.Note}", new Rect( middle.x - 400 * scale, screen.y * 0.8f + i * 30 * scale, 800 * scale, 30 * scale ) );
 		}
-		if ( Sight.IsValid() && Gunner?.GetOccupant() is { IsValid: true, IsProxy: false, ThirdPerson: false } && _zoomed is null )
-			painter.DrawText( $"{Input.GetButtonOrigin( ZoomAction ) ?? ZoomAction}   gunsight", 18 * scale, white,
-				new Rect( middle.x - 400 * scale, screen.y * 0.8f + Guns.Count * 30 * scale, 800 * scale, 26 * scale ), TextFlag.Center );
+		if ( !Sight.IsValid() || Gunner?.GetOccupant() is not { IsValid: true, IsProxy: false, ThirdPerson: false } || _zoomed is not null ) return;
+		painter.TextStyle = new TextStyle { Color = white, FontSize = 18 * scale, Alignment = TextFlag.Center };
+		painter.Text( $"{Input.GetButtonOrigin( ZoomAction ) ?? ZoomAction}   gunsight",
+			new Rect( middle.x - 400 * scale, screen.y * 0.8f + Guns.Count * 30 * scale, 800 * scale, 26 * scale ) );
 	}
 }

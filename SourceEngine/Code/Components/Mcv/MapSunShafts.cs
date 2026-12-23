@@ -28,7 +28,7 @@ public sealed class MapSunShafts : BasePostProcess<MapSunShafts>
 
 	public override void Render()
 	{
-		material ??= Material.FromShader( "shaders/source1/sun_shafts.shader" );
+		material ??= Material.FromShader( "shaders/source1/mcv/sun_shafts.shader" );
 		if ( !material.IsValid() || Brightness <= 0 || DrawDistance <= 0 ) return;
 		Attributes.Set( "SunShaftColor", SunColor * (Brightness * Strength) );
 		Attributes.Set( "SunShaftDirection", SunDirection );

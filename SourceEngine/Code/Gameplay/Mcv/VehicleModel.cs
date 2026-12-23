@@ -80,11 +80,12 @@ internal sealed partial class SourceModelBuilder
 		var all = new List<VehicleMesh>();
 		var hulls = new List<Vector3[]>();
 		string surface = null;
-		void AddHulls( SourceModel source, Transform place )
+		void AddHulls( SourceModel source, Transform place, BBox[] only = null )
 		{
 			if ( source.Source.Physics?.Solids.FirstOrDefault() is not { } solid ) return;
 			surface ??= solid.SurfaceProperty;
-			hulls.AddRange( solid.Convexes.Select( convex => convex.Select( point => place.PointToWorld( point ) ).ToArray() ) );
+			hulls.AddRange( solid.Convexes.Select( convex => convex.Select( point => place.PointToWorld( point ) ).ToArray() )
+				.Where( hull => only?.Any( box => box.Contains( BBox.FromPoints( hull ) ) ) != false ) );
 		}
 		foreach ( var piece in shape.Pieces )
 		{
@@ -113,7 +114,7 @@ internal sealed partial class SourceModelBuilder
 		{
 			var (source, place, read) = ReadPiece( mount, shape, own );
 			all.AddRange( read );
-			AddHulls( source, place );
+			AddHulls( source, place, own.Only );
 		}
 		foreach ( var added in shape.Mounts.SelectMany( gun => gun.Added.Concat( gun.AddedTurning ) ).Concat( shape.Turret?.Top?.Added ?? [] ) )
 			all.AddRange( ReadPiece( mount, shape, added ).Meshes );
@@ -156,9 +157,9 @@ internal sealed partial class SourceModelBuilder
 			: new Transform( shape.Offset, Rotation.FromYaw( shape.Yaw + piece.Yaw ) ).ToWorld( GetPose( source ) );
 		var meshes = new SourceModelBuilder( mount, piece.Path ).ReadVehicleMeshes( source, place, piece );
 		var omitted = piece == shape.Pieces[0] ? [.. shape.Omitted, .. piece.Omitted ?? []] : piece.Omitted ?? [];
-		if ( omitted.Length > 0 )
+		if ( omitted.Length > 0 || piece.Only is not null )
 		{
-			SkinPatches( meshes, part => omitted.Any( box => box.Contains( part ) ) ? (byte)1 : (byte)0 );
+			SkinPatches( meshes, part => omitted.Any( box => box.Contains( part ) ) || piece.Only?.Any( box => box.Contains( part ) ) == false ? (byte)1 : (byte)0 );
 			meshes = OfBody( meshes, true );
 		}
 		return (source, place, meshes);
@@ -198,11 +199,34 @@ internal sealed partial class SourceModelBuilder
 		return apart;
 	}
 
-	/// <summary>Models that go with one bone, all of them.</summary>
-	private static IEnumerable<VehicleMesh> ReadAdded( SourceGameMount mount, VehicleShape shape, VehicleShape.Piece[] pieces, byte bone )
+	/// <summary>Models that go with one bone, all of them but the rounds on their belts, which have bones of their own.</summary>
+	private static IEnumerable<VehicleMesh> ReadAdded( SourceGameMount mount, VehicleShape shape, VehicleShape.Piece[] pieces, byte bone, VehicleShape.Bone[] bones = null )
 	{
-		foreach ( var mesh in pieces.SelectMany( piece => ReadPiece( mount, shape, piece ).Meshes ) )
-			yield return mesh with { Vertices = [.. mesh.Vertices.Select( vertex => vertex with { blendIndices = new Color32( bone, 0, 0, 0 ) } )] };
+		for ( var i = 0; i < pieces.Length; i++ )
+		{
+			var belt = pieces[i].Belt is null || bones is null ? 0 : Array.FindIndex( bones, other => other.Name == VehicleShape.BeltBone( i, 0 ) );
+			if ( belt > 0 ) GunClip.Of( mount, pieces[i].Path, pieces[i].Belt );
+			foreach ( var mesh in ReadPiece( mount, shape, pieces[i] ).Meshes )
+				yield return mesh with { Vertices = [.. mesh.Vertices.Select( vertex => vertex with
+				{
+					blendIndices = new Color32( belt > 0 && vertex.blendIndices.g > 0 ? (byte)(belt + vertex.blendIndices.g - 1) : bone, 0, 0, 0 )
+				} )] };
+		}
+	}
+
+	/// <summary>Lets what goes with a bone be seen from behind too.</summary>
+	private static VehicleMesh WithBack( VehicleMesh mesh, byte bone )
+	{
+		var back = mesh.Only( vertex => vertex.blendIndices.r == bone );
+		if ( back.Indices.Length == 0 ) return mesh;
+		var vertices = back.Vertices.Select( vertex => vertex with
+		{
+			normal = -vertex.normal,
+			tangent = new Vector4( vertex.tangent.x, vertex.tangent.y, vertex.tangent.z, -vertex.tangent.w )
+		} );
+		// The other way round, starting after those that it has.
+		var indices = back.Indices.Reverse().Select( index => index + mesh.Vertices.Length );
+		return mesh with { Vertices = [.. mesh.Vertices, .. vertices], Indices = [.. mesh.Indices, .. indices] };
 	}
 
 	/// <summary>Gives each patch of touching triangles to the bone that goes with the space it takes up.</summary>
@@ -410,7 +434,8 @@ internal sealed partial class SourceModelBuilder
 			if ( top.Gun.Contains( box ) ) return Bone( TurretShape.TopGun );
 			var reach = new[] { box.Mins, box.Maxs, box.Mins.WithX( box.Maxs.x ), box.Maxs.WithX( box.Mins.x ) }.Max( corner => (corner - top.Hatch).WithZ( 0 ).Length );
 			if ( box.Mins.z < top.Hatch.z || reach > top.Radius ) return turn;
-			return Bone( box.Maxs.z > top.LidTop ? TurretShape.TopTurn : TurretShape.Lid );
+			var isLid = box.Maxs.z <= top.LidTop && (box.Center - top.Hatch).WithZ( 0 ).Length <= top.LidRadius;
+			return Bone( isLid ? TurretShape.Lid : TurretShape.TopTurn );
 		}
 
 		for ( var i = 0; i < meshes.Count; i++ )
@@ -425,7 +450,12 @@ internal sealed partial class SourceModelBuilder
 				vertex.blendWeights = new Color32( share, (byte)(255 - share), 0, 0 );
 			}
 
-		if ( turret.Top is not null ) meshes.AddRange( ReadAdded( mount, shape, turret.Top.Added, Bone( TurretShape.TopGun ) ) );
+		if ( turret.Top is not null )
+		{
+			// The game's lids are always shut, so they have no inside.
+			meshes = [.. meshes.Select( mesh => WithBack( mesh, Bone( TurretShape.Lid ) ) )];
+			meshes.AddRange( ReadAdded( mount, shape, turret.Top.Added, Bone( TurretShape.TopGun ), bones ) );
+		}
 
 		// A gun that the model has up comes down level, with all that goes up and down with it.
 		if ( turret.Raised != 0 )
@@ -470,7 +500,7 @@ internal sealed partial class SourceModelBuilder
 				vertices[v].blendWeights = new Color32( share, (byte)(255 - share), 0, 0 );
 			}
 
-		meshes.AddRange( ReadAdded( mount, shape, gun.Added, 2 ) );
+		meshes.AddRange( ReadAdded( mount, shape, gun.Added, 2, gun.Bones ) );
 		meshes.AddRange( ReadAdded( mount, shape, gun.AddedTurning, 1 ) );
 
 		if ( gun.Facing != 0 )
@@ -619,6 +649,7 @@ internal sealed partial class SourceModelBuilder
 			throw new InvalidDataException( $"{piece.Path} has no bone {bone}." );
 		}
 		var only = piece.Bones?.Select( Find ).ToHashSet();
+		var belt = piece.Belt?.Select( Find ).ToList();
 		var materials = new MaterialSlots( this, mdl, vtx );
 		var meshes = new List<VehicleMesh>();
 		for ( var part = 0; part < mdl.BodyPartCount; part++ )
@@ -642,7 +673,7 @@ internal sealed partial class SourceModelBuilder
 					var tangent = tangents.IsEmpty ? default : tangents[v];
 					vertices[v] = new SkinnedVertex( place.PointToWorld( from[v].Position ), place.Rotation * from[v].Normal,
 						new Vector4( place.Rotation * new Vector3( tangent.x, tangent.y, tangent.z ), tangent.w ),
-						new Vector2( from[v].TexCoordX, from[v].TexCoordY ), new Color32( (byte)(only is null || only.Contains( from[v].BoneWeights.Bone0 ) ? 0 : 1), 0, 0, 0 ),
+						new Vector2( from[v].TexCoordX, from[v].TexCoordY ), new Color32( (byte)(only is null || only.Contains( from[v].BoneWeights.Bone0 ) ? 0 : 1), (byte)((belt?.IndexOf( from[v].BoneWeights.Bone0 ) ?? -1) + 1), 0, 0 ),
 						new Color32( 255, 0, 0, 0 ) );
 				}
 				var read = new VehicleMesh( materials.Get( mesh.Material, 0 ), vertices, indices );

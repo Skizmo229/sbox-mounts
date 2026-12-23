@@ -163,7 +163,7 @@ internal sealed partial class SourceMaterialBuilder
 
 	internal static bool IsSurfaceShader( Material material ) => material.ShaderName is
 		"shaders/source1/vertexlitgeneric.shader" or "shaders/source1/vertexlitgeneric_cloak.shader" or "shaders/source1/lightmappedgeneric.shader"
-		or "shaders/source1/vertexlitgeneric_treesway.shader" or "shaders/source1/unlitgeneric.shader" or "shaders/source1/worldvertextransition.shader"
+		or "shaders/source1/mcv/vertexlitgeneric_treesway.shader" or "shaders/source1/unlitgeneric.shader" or "shaders/source1/worldvertextransition.shader"
 		or "shaders/source1/lightmapped_4wayblend.shader"
 		or "shaders/source1/vortwarp.shader" or "shaders/source1/monitorscreen.shader"
 		or "shaders/source1/worldtwotextureblend.shader";

@@ -137,6 +137,7 @@ public sealed partial class MilitaryConflictVietnam
 	{
 		const string prefix = "prop_mountedgun_";
 		var className = entity.Get( "classname" );
+		if ( className == "func_fish_pool" ) return StockPool( entity, world );
 		if ( className?.StartsWith( prefix, System.StringComparison.OrdinalIgnoreCase ) != true || bsp.IsSkyboxPosition( entity.Vector( "origin" ) ) )
 			return null;
 		// The game calls the M40 what the others call by the gun alone.

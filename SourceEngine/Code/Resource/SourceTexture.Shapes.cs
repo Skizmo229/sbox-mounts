@@ -65,14 +65,14 @@ internal sealed partial class SourceTexture
 			var first = Region( color.Frames[0] );
 			var next = Region( color.Frames[1 % color.Frames.Length] );
 			for ( int y = 0, to = 0; y < colorHeight; y++ )
-			for ( var x = 0; x < colorWidth; x++, to += 3 )
-			{
-				var at = new Vector2( (x + 0.5f) / colorWidth, (y + 0.5f) / colorHeight );
-				var rgb = first == next ? Sample( first, at ) : Brighter( Sample( first, at ), Sample( next, at ) );
-				block[to] = Byte( rgb.x );
-				block[to + 1] = Byte( rgb.y );
-				block[to + 2] = Byte( rgb.z );
-			}
+				for ( var x = 0; x < colorWidth; x++, to += 3 )
+				{
+					var at = new Vector2( (x + 0.5f) / colorWidth, (y + 0.5f) / colorHeight );
+					var rgb = first == next ? Sample( first, at ) : Brighter( Sample( first, at ), Sample( next, at ) );
+					block[to] = Byte( rgb.x );
+					block[to + 1] = Byte( rgb.y );
+					block[to + 2] = Byte( rgb.z );
+				}
 
 			var rects = new Rect[regions[pair].Length];
 			for ( var frame = 0; frame < rects.Length; frame++, cell++ )
@@ -129,7 +129,7 @@ internal sealed partial class SourceTexture
 		}
 
 		// "$maxlumframeblend2" shows whichever of the color's two frames is brighter, each weighted by how far the shape's own frame has blended
-		// (MCV's shader). Over a blend that gives each frame a share of the time as large as its share of the brightness.
+		// (Military Conflict: Vietnam's shader). Over a blend that gives each frame a share of the time as large as its share of the brightness.
 		static Vector3 Brighter( Vector3 a, Vector3 b )
 		{
 			static float Luminance( Vector3 c ) => c.x * c.x * 0.3f + c.y * c.y * 0.59f + c.z * c.z * 0.11f;

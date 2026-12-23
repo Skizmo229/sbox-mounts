@@ -893,7 +893,7 @@ internal sealed partial class MdlFile
 				? source.PoseParameters[parameter].Name : null;
 		}
 
-		// A layer can go on fading in past the last column of the grid it is played over: MCV's viewmodels blend to
+		// A layer can go on fading in past the last column of the grid it is played over: Military Conflict: Vietnam's viewmodels blend to
 		// halfway up by grid and the rest of the way by layer. The grid then needs a column for the end of the fade.
 		private SourceModelSequenceData.BlendAxis WithFade( AnimationSource source, int index, SourceModelSequenceData.BlendAxis axis )
 		{

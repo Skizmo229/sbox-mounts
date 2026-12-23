@@ -2,7 +2,7 @@ using Source1.Mcv;
 
 namespace Source1.Mcv;
 
-/// <summary>Things of the game's objective modes to place by hand: crates of dynamite, and flags to capture.</summary>
+/// <summary>Things to place by hand: the crates of dynamite and flags of the game's objective modes, lockers of uniforms, and crates of weapons.</summary>
 public sealed partial class MilitaryConflictVietnam
 {
 	[Entities.Definitions]
@@ -15,5 +15,7 @@ public sealed partial class MilitaryConflictVietnam
 		// The maps set skins 0 for the US, 1 for the Viet Cong and 2 for no one on both models.
 		yield return CaptureFlag.Definition( mount, "capture_flag", "Capture Flag", "models/entities/flag_tripod.mdl", (0, 1, 2) );
 		yield return CaptureFlag.Definition( mount, "capture_flag_pole", "Capture Flag (Pole)", "models/entities/flag_stick.mdl", (0, 1, 2) );
+		foreach ( var army in Army.All ) yield return UniformLocker.Definition( mount, army, SoldierPicture.ModelOf( army, army.IsOlder ? null : Loadouts.Roles[0] ) );
+		foreach ( var kind in LoadoutCrate.Kind.All ) yield return LoadoutCrate.Definition( mount, kind );
 	}
 }

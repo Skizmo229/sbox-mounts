@@ -46,6 +46,16 @@ partial class MapLoader
 
 	private sealed partial class EntityBuilder
 	{
+		private readonly Dictionary<string, bool> passable = new( System.StringComparer.OrdinalIgnoreCase );
+
+		/// <summary>Whether neither people nor bullets stop at a model whatever its shape, such as leaves that only keep bots from seeing through them.</summary>
+		private bool IsPassable( string path )
+		{
+			if ( passable.TryGetValue( path, out var known ) ) return known;
+			if ( !owner.Host.TryOpenContentFile( path, owner.ContentRoot, out var stream ) ) return false;
+			using ( stream ) return passable[path] = !MdlFile.StopsAnything( stream );
+		}
+
 		private void ReportPhysicsSettings( MapProp prop, Model model, string path )
 		{
 			if ( prop.Solid == 0 )

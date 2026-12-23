@@ -20,12 +20,20 @@ public sealed class SoldierAnimator : NpcAnimator
 	Angles _aim;
 	string[] _poses;
 	string _lowered, _raised, _swing;
+	readonly SoldierEntrance _entrance = new();
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		if ( Npc.IsValid() ) _entrance.Update( Npc.GameObject, Npc.Renderer );
 		// Their body becomes the corpse and takes this along. One who dies while still hidden, as their clips load, would stay hidden.
-		if ( !Npc.IsValid() ) OnDisabled();
+		else OnDisabled();
+	}
+
+	protected override void OnDisabled()
+	{
+		base.OnDisabled();
+		_entrance.Reveal();
 	}
 
 	// The swing is a pose for the upper body, laid over the one the blade is held in.

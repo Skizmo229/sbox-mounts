@@ -11,6 +11,8 @@ public abstract partial class SourceGameMount
 
 	internal virtual string TriggerTag( string className ) => null;
 	internal virtual (string Model, Func<GameObject, Component> Configure)? MapPickup( string className ) => null;
+	/// <summary>What makes a prop of this model something to use, such as a box of supplies. Null for scenery.</summary>
+	internal virtual Func<GameObject, Component> PropUse( Model model ) => null;
 	/// <summary>Flags that belong to a game mode. The map holds them hidden.</summary>
 	internal virtual bool IsObjectiveFlag( string className ) => false;
 	/// <summary>Explosives, and the crates that hand them out, that belong to a game mode. The map holds them hidden.</summary>
@@ -28,13 +30,13 @@ public abstract partial class SourceGameMount
 	internal virtual bool HasParticlePrecipitation => false;
 	/// <summary>Particles of this PCF whose material is Refract are drawn as refraction. Otherwise those particles aren't drawn.</summary>
 	internal virtual bool RefractsParticles( string pcf ) => false;
-	/// <summary>VertexLitGeneric materials with $treeswayenabled move their vertices in the wind (Military Conflict: Vietnam's palms, rice and flags).</summary>
+	/// <summary>VertexLitGeneric materials with $treeswayenabled move their vertices in the wind.</summary>
 	internal virtual bool HasTreeSway => false;
-	/// <summary>The game's own screen-space ambient occlusion in place of s&box's (Military Conflict: Vietnam's mat_ssao_mode 2).</summary>
+	/// <summary>The game's own screen-space ambient occlusion in place of s&box's.</summary>
 	internal virtual bool HasMapAmbientOcclusion => false;
 	/// <summary>Draws the light beams a map places with point_spotlight, such as under hangar lamps.</summary>
 	internal virtual bool HasMapSpotlights => false;
-	/// <summary>How bright those beams come out against the rule decoded from the game, where that rule alone comes out brighter than the game's own pictures.</summary>
+	/// <summary>How bright those beams come out against Source's rule, where that alone comes out brighter than the game's own pictures.</summary>
 	internal virtual float MapSpotlightBeamScale => 1;
 	/// <summary>A light_environment with volumetrics draws sun shafts.</summary>
 	internal virtual bool HasMapSunShafts => false;
@@ -46,16 +48,14 @@ public abstract partial class SourceGameMount
 	internal virtual bool ZeroAlphaReferenceIsDefault => false;
 	/// <summary>LightmappedGeneric's $phong lights a sun highlight on map surfaces, as CS:GO's does.</summary>
 	internal virtual bool HasWorldPhong => false;
-	/// <summary>A bumped map surface keeps its reflection with $envmapmask or $basealphaenvmapmask, as CS:GO's LightmappedGeneric does. Off for MCV
-	/// too until the shader has $envmaplightscale, which dims that reflection where the lightmap is dark: without it, the inside of Depot's hangars
-	/// came out far lighter than in MCV.</summary>
-	internal virtual bool HasBumpedEnvMask => false;
 	/// <summary>What NPCs see, and blasts, go through a map's player clips. Traces then only find those people walk on, because the player's controller looks for the floor with one.</summary>
 	internal virtual bool SeesThroughClips => false;
 	/// <summary>The Sandbox's own collision rules let something with this tag touch only the map and bullets.</summary>
 	internal const string LooseDebrisTag = "nocollide_props";
 	/// <summary>Physics props flagged as debris pass through characters and each other.</summary>
 	internal virtual bool HasLooseDebris => false;
+	/// <summary>Static props go by what their models are made of ($contents), and some of those are only there for the eyes of bots.</summary>
+	internal virtual bool HasPassableProps => false;
 	/// <summary>The material of a whole-sky picture that a map's own entity shows in place of the six-sided sky in its settings.</summary>
 	internal virtual string SkyPanorama( BspFile bsp, string contentRoot ) => null;
 	/// <summary>Lets a game add to the map's sky once it is built, such as to draw it live. Nothing by default.</summary>

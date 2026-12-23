@@ -4,7 +4,7 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// Lets any character say which side it captures flags for, instead of the rules in <see cref="CaptureFlag.SideOf"/>.
-/// Return "US", "VC", "German" or "Zombies", or null for one that doesn't count.
+/// Return "US", "VC", "German", "Soviet" or "Zombies", or null for one that doesn't count.
 /// </summary>
 public interface ICaptureTeam
 {
@@ -29,9 +29,15 @@ public sealed class CaptureFlag : Component
 		US,
 		VC,
 		Zombies,
-		/// <summary>The one army of the Second World War that sides with neither of the others.</summary>
-		German
+		/// <summary>The one army of the Second World War that fights all the others.</summary>
+		German,
+		/// <summary>Fight the Germans, and are at peace with both sides of the war in Vietnam.</summary>
+		Soviet
 	}
+
+	/// <summary>Whether two sides leave each other alone, and the flags that the other holds.</summary>
+	internal static bool AtPeace( FlagSide one, FlagSide other ) => one == other
+		|| one == FlagSide.Soviet && other is FlagSide.US or FlagSide.VC || other == FlagSide.Soviet && one is FlagSide.US or FlagSide.VC;
 
 	[ConVar( "mcv_team", ConVarFlags.Saved, Help = "The side you capture Military Conflict: Vietnam flags for: us or vc." )]
 	public static string PlayerTeam { get; set; } = "us";
@@ -74,9 +80,8 @@ public sealed class CaptureFlag : Component
 	[Sync( SyncFlags.FromHost )] public FlagSide Owner { get; private set; }
 	/// <summary>The side the progress belongs to.</summary>
 	[Sync( SyncFlags.FromHost )] public FlagSide Capturer { get; private set; }
-	/// <summary>Whether those who raised it, and those who are at it, are all soldiers of the Second World War, who have flags of their own.</summary>
+	/// <summary>Whether those who raised it are all soldiers of the Second World War, whose American flag is another.</summary>
 	[Sync( SyncFlags.FromHost )] public bool IsOlder { get; private set; }
-	[Sync( SyncFlags.FromHost )] public bool IsCapturerOlder { get; private set; }
 	[Sync( SyncFlags.FromHost )] public float Progress { get; private set; }
 	[Sync( SyncFlags.FromHost )] public States State { get; private set; }
 	[Sync( SyncFlags.FromHost )] public int Present { get; private set; }
@@ -114,15 +119,17 @@ public sealed class CaptureFlag : Component
 		FlagSide.VC => new Color( 1f, 0.3f, 0.25f ),
 		FlagSide.Zombies => new Color( 0.55f, 0.85f, 0.3f ),
 		FlagSide.German => new Color( 0.72f, 0.74f, 0.55f ),
+		FlagSide.Soviet => new Color( 1f, 0.55f, 0.2f ),
 		_ => new Color( 0.85f, 0.85f, 0.85f )
 	};
 
-	public static string NameOf( FlagSide side, bool older = false ) => side switch
+	public static string NameOf( FlagSide side ) => side switch
 	{
 		FlagSide.US => "US",
-		FlagSide.VC => older ? "Soviets" : "Viet Cong",
+		FlagSide.VC => "Viet Cong",
 		FlagSide.Zombies => "Zombies",
 		FlagSide.German => "Germans",
+		FlagSide.Soviet => "Soviets",
 		_ => "no one"
 	};
 
@@ -132,6 +139,7 @@ public sealed class CaptureFlag : Component
 		"vc" or "viet cong" or "vietnamese" or "nva" => FlagSide.VC,
 		"zombie" or "zombies" => FlagSide.Zombies,
 		"german" or "germans" or "germany" => FlagSide.German,
+		"soviet" or "soviets" or "ussr" => FlagSide.Soviet,
 		_ => null
 	};
 
@@ -168,8 +176,10 @@ public sealed class CaptureFlag : Component
 		Choose( PlayerTeam );
 	}
 
+	/// <summary>The side a player is on: that of the uniform they wear, or else the one they picked.</summary>
 	internal static FlagSide OfPlayer( PlayerController player )
 	{
+		if ( PlayerSoldier.Of( player.GameObject )?.Army is { } army ) return army.Flag;
 		var owner = player.Network.Owner;
 		if ( owner is null || owner == Connection.Local ) return Parse( PlayerTeam ) is FlagSide.VC ? FlagSide.VC : FlagSide.US;
 		return _chosen.TryGetValue( owner.Id, out var side ) ? side : FlagSide.US;
@@ -231,9 +241,13 @@ public sealed class CaptureFlag : Component
 		foreach ( var person in People( Scene ) )
 			if ( SideOf( person ) is { } side && side != FlagSide.Neutral && Holds( person ) )
 			{
+				// A soldier who only stands about takes nothing from a side at peace with theirs. A player may mean to.
+				if ( side != Owner && AtPeace( side, Owner ) && person.GetComponent<Soldier>().IsValid() ) continue;
 				counts[side] = counts.GetValueOrDefault( side ) + 1;
 				if ( side != Owner ) older &= person.GetComponent<Soldier>()?.Army?.IsOlder == true;
 			}
+		// The Soviets don't fight either side of the newer war, so neither would ever leave if they were in each other's way.
+		if ( counts.ContainsKey( FlagSide.US ) || counts.ContainsKey( FlagSide.VC ) ) counts.Remove( FlagSide.Soviet );
 		Present = counts.Values.Sum();
 
 		var defended = Owner != FlagSide.Neutral && counts.ContainsKey( Owner );
@@ -265,7 +279,7 @@ public sealed class CaptureFlag : Component
 		}
 		var share = (people - PeopleNeeded) switch { 0 => 1f, 1 => 0.75f, _ => 0.5f };
 		if ( Capturer != team ) Progress = 0;
-		(Capturer, IsCapturerOlder) = (team, older);
+		Capturer = team;
 
 		var neutralizing = Owner != FlagSide.Neutral && Neutralizes;
 		State = neutralizing ? States.Neutralizing : States.Capturing;
@@ -276,17 +290,17 @@ public sealed class CaptureFlag : Component
 		var previous = Owner;
 		Owner = neutralizing ? FlagSide.Neutral : team;
 		IsOlder = !neutralizing && older;
-		Announce( neutralizing, Owner, previous, team, older );
+		Announce( neutralizing, Owner, previous, team );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void Announce( bool neutralized, FlagSide owner, FlagSide previous, FlagSide by, bool older )
+	void Announce( bool neutralized, FlagSide owner, FlagSide previous, FlagSide by )
 	{
 		if ( Application.IsDedicatedServer || LocalPlayer( Scene ) is not { } player || player.WorldPosition.Distance( WorldPosition ) > Hearing ) return;
 		var mine = OfPlayer( player );
 		var sound = neutralized ? previous == mine ? "cp_lost" : "cp_neutralized" : "cp_captured";
 		Play( sound );
-		var text = neutralized ? $"Flag {Letter} has been neutralized by the {NameOf( by, older )}." : $"The {NameOf( owner, older )} have captured flag {Letter}.";
+		var text = neutralized ? $"Flag {Letter} has been neutralized by the {NameOf( by )}." : $"The {NameOf( owner )} have captured flag {Letter}.";
 		Hint.Show( Scene, text, ColorOf( neutralized ? by : owner ) );
 	}
 
@@ -324,15 +338,16 @@ public sealed class CaptureFlag : Component
 		if ( !Renderer.IsValid() && MapFlag.IsValid() ) Renderer = MapFlag.GetComponentInChildren<SkinnedModelRenderer>( true );
 		if ( !Renderer.IsValid() || Renderer.Model is not { IsError: false } model ) return;
 		_newer ??= model;
-		var older = Owner == FlagSide.German || IsOlder && Owner is FlagSide.US or FlagSide.VC;
+		var older = Owner is FlagSide.German or FlagSide.Soviet || IsOlder && Owner == FlagSide.US;
 		if ( older && _older is null ) SeekOlder( _newer.ResourcePath );
 		// Without the older cloth, the newer war's stands in for it.
 		older &= _older is not null;
 		var skin = Owner switch
 		{
 			FlagSide.US => older ? OlderUsSkin : UsSkin,
-			FlagSide.VC => older ? SovietSkin : VcSkin,
+			FlagSide.VC => VcSkin,
 			FlagSide.German when older => GermanSkin,
+			FlagSide.Soviet when older => SovietSkin,
 			_ => NeutralSkin
 		};
 		if ( older != (model == _older) ) Renderer.Model = model = older ? _older : _newer;
@@ -361,34 +376,39 @@ public sealed class CaptureFlag : Component
 	void DrawHud( PlayerController player, bool inside )
 	{
 		if ( !Scene.Camera.IsValid() ) return;
-		var painter = Scene.Camera.Hud;
+		using var painter = Scene.Camera.BeginHud();
 		var screen = Scene.Camera.ScreenRect.Size;
 		var scale = screen.y / 1080;
 		var top = new Vector2( screen.x * 0.5f, screen.y * 0.11f );
 		var mine = OfPlayer( player );
 
-		var title = $"FLAG {Letter}  ·  {(Owner == FlagSide.Neutral ? "NEUTRAL" : NameOf( Owner, IsOlder ).ToUpperInvariant())}";
-		painter.DrawRect( new Rect( top.x - 190 * scale, top.y - 8 * scale, 380 * scale, (inside ? 86 : 62) * scale ), Color.Black.WithAlpha( 0.55f ) );
-		painter.DrawText( title, 22 * scale, ColorOf( Owner ), new Rect( top.x - 190 * scale, top.y - 4 * scale, 380 * scale, 28 * scale ), TextFlag.Center );
+		var title = $"FLAG {Letter}  ·  {(Owner == FlagSide.Neutral ? "NEUTRAL" : NameOf( Owner ).ToUpperInvariant())}";
+		painter.Fill = Color.Black.WithAlpha( 0.55f );
+		painter.Rect( new Rect( top.x - 190 * scale, top.y - 8 * scale, 380 * scale, (inside ? 86 : 62) * scale ) );
+		painter.TextStyle = new TextStyle { Color = ColorOf( Owner ), FontSize = 22 * scale, Alignment = TextFlag.Center };
+		painter.Text( title, new Rect( top.x - 190 * scale, top.y - 4 * scale, 380 * scale, 28 * scale ) );
 
 		// The game's own words for what happens in the area.
 		var (note, color) = State switch
 		{
-			States.Capturing => ($"CAPTURING  ({NameOf( Capturer, IsCapturerOlder )})", ColorOf( Capturer )),
-			States.Neutralizing => ($"NEUTRALIZING  ({NameOf( Capturer, IsCapturerOlder )})", ColorOf( Capturer )),
+			States.Capturing => ($"CAPTURING  ({NameOf( Capturer )})", ColorOf( Capturer )),
+			States.Neutralizing => ($"NEUTRALIZING  ({NameOf( Capturer )})", ColorOf( Capturer )),
 			States.Blocked => ("CAPTURE BLOCKED", new Color( 1, 0.8f, 0.2f )),
 			States.TooFew => ("NOT ENOUGH PEOPLE", new Color( 1, 0.8f, 0.2f )),
 			_ when Progress > 0 => ("PROGRESS RUNNING BACK", Color.White.WithAlpha( 0.8f )),
 			_ => (Owner == FlagSide.Neutral ? "Stand by the flag to capture it" : Owner == mine ? "Held by your side" : "Stand by the flag to take it", Color.White.WithAlpha( 0.8f ))
 		};
-		painter.DrawText( note, 17 * scale, color, new Rect( top.x - 190 * scale, top.y + 22 * scale, 380 * scale, 22 * scale ), TextFlag.Center );
+		painter.TextStyle = new TextStyle { Color = color, FontSize = 17 * scale, Alignment = TextFlag.Center };
+		painter.Text( note, new Rect( top.x - 190 * scale, top.y + 22 * scale, 380 * scale, 22 * scale ) );
 
 		var bar = new Rect( top.x - 160 * scale, top.y + 46 * scale, 320 * scale, 7 * scale );
-		painter.DrawRect( bar, Color.White.WithAlpha( 0.15f ) );
-		painter.DrawRect( new Rect( bar.Left, bar.Top, bar.Width * Progress.Clamp( 0, 1 ), bar.Height ), ColorOf( Capturer ) );
-		if ( inside )
-			painter.DrawText( $"You fight for the {NameOf( mine )}  (mcv_team us / vc)", 14 * scale, Color.White.WithAlpha( 0.7f ),
-				new Rect( top.x - 190 * scale, top.y + 56 * scale, 380 * scale, 20 * scale ), TextFlag.Center );
+		painter.Fill = Color.White.WithAlpha( 0.15f );
+		painter.Rect( bar );
+		painter.Fill = ColorOf( Capturer );
+		painter.Rect( new Rect( bar.Left, bar.Top, bar.Width * Progress.Clamp( 0, 1 ), bar.Height ) );
+		if ( !inside ) return;
+		painter.TextStyle = new TextStyle { Color = Color.White.WithAlpha( 0.7f ), FontSize = 14 * scale, Alignment = TextFlag.Center };
+		painter.Text( $"You fight for the {NameOf( mine )}  (mcv_team us / vc)", new Rect( top.x - 190 * scale, top.y + 56 * scale, 380 * scale, 20 * scale ) );
 	}
 
 	/// <summary>

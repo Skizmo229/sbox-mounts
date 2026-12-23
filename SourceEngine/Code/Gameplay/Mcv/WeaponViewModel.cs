@@ -204,16 +204,20 @@ public sealed class WeaponViewModel : ViewModel
 
 	int _skin;
 
-	(Model Arms, Model Soldier, string Skin, ulong Parts) _armsDressed;
+	(Model Arms, Model Soldier, string Skin, ulong Parts, Color Dye) _armsDressed;
+
+	PlayerSoldier Uniform => PlayerSoldier.Of( Holder?.Holder?.GameObject );
+	private protected override SkinnedModelRenderer Wearer => Uniform?.Body is { IsValid: true, Model: not null } soldier ? soldier : base.Wearer;
 
 	void DressArms()
 	{
 		if ( MergedRenderer is not { Model: { IsError: false } arms } renderer ) return;
-		var soldier = Holder?.Holder?.Renderer;
-		var worn = (arms, soldier?.Model, soldier?.MaterialGroup, soldier?.BodyGroups ?? 0);
+		var soldier = Wearer;
+		var worn = (arms, soldier?.Model, soldier?.MaterialGroup, soldier?.BodyGroups ?? 0, Dye: Uniform?.Dye ?? Color.White);
 		if ( worn == _armsDressed ) return;
 		_armsDressed = worn;
 		Soldiers.Dress( renderer, soldier );
+		ClothDye.Dye( renderer, worn.Dye, "mcv" );
 	}
 
 	void SetPart( string name, int choice )

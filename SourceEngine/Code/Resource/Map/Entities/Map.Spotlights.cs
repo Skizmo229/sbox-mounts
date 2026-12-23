@@ -23,7 +23,7 @@ partial class MapLoader
 			beam.Width = entity.Number( "spotlightwidth", 50 );
 			var tint = entity.Vector( "rendercolor", new Vector3( 255 ) ) / 255f;
 			beam.Tint = new Color( tint.x, tint.y, tint.z ) * entity.Number( "HDRColorScale", 1 );
-			// MCV's server gives the beam the entity's renderamt as its brightness
+			// Military Conflict: Vietnam gives the beam the entity's renderamt as its brightness
 			beam.Brightness = entity.Number( "renderamt", 255 ) / 255f * owner.Host.MapSpotlightBeamScale;
 			beam.StartOn = (entity.Integer( "spawnflags" ) & 1) != 0;
 			beam.IgnoreSolid = entity.Integer( "IgnoreSolid" ) != 0;

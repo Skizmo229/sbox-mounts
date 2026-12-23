@@ -5,7 +5,7 @@ namespace Source1;
 /// <summary>Converts a Source particle system definition to the engine's ordinary particle components.</summary>
 internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFile> file, string name ) : ResourceLoader<SourceGameMount>
 {
-	/// <summary>Tags a system whose color is control point 1's, which the game sets as the effect's tint (MCV's smoke and gas).</summary>
+	/// <summary>Tags a system whose color is control point 1's, which the game sets as the effect's tint (Military Conflict: Vietnam's smoke and gas).</summary>
 	internal const string ControlPointColorTag = "source1_cp1_color";
 
 	private PrefabFile prefab;
@@ -823,7 +823,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "alpha fade and decay":
 					AddAlphaFade( op );
 					break;
-				// CS:GO's branch: a SimpleSpline fade over a share of the life, from the initial alpha (MCV's client.dll).
+				// CS:GO's branch: a SimpleSpline fade over a share of the life, from the initial alpha.
 				case "alpha fade in simple" when loader.Host.HasFadedContent:
 				case "alpha fade out simple" when loader.Host.HasFadedContent:
 					var outward = name == "alpha fade out simple";
@@ -890,7 +890,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "color fade":
 					if ( op.Number( "fade_start_time" ) < op.Number( "fade_end_time", 1 ) ) colorFades.Add( op );
 					break;
-				// MCV's smoke and gas grenades (CS:GO's branch) copy control point 1 into the color, 0 to 255 in and out, so the point's
+				// Military Conflict: Vietnam's smoke and gas grenades (CS:GO's branch) copy control point 1 into the color, 0 to 255 in and out, so the point's
 				// value is the color as it is. The game sets it from the grenade's own color, which reaches the effect as its tint.
 				case "remap control point to vector" when loader.Host.HasFadedContent && (int)op.Number( "output field" ) == ColorField
 					&& (int)op.Number( "input control point number" ) == 1 && op.Number( "input maximum" ) == op.Number( "output maximum" )
@@ -1457,7 +1457,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				ModelRenderer( op );
 				return;
 			}
-			// CS:GO's branch: an explosion's flash, a dynamic light at each particle (MCV's client.dll).
+			// CS:GO's branch: an explosion's flash, a dynamic light at each particle.
 			if ( name == "Render lights" && loader.Host.HasFadedContent )
 			{
 				var lights = root.AddComponent<SourceParticleLights>();
@@ -1490,7 +1490,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			// Visibility-proxy flashes are camera effects. Their flat texture would draw as a world-space rectangle.
 			var proxied = parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0;
-			// MCV's flares, fires and fuses glow this way: drawn over the world while their point can be seen (the overlay layer).
+			// Military Conflict: Vietnam's flares, fires and fuses glow this way: drawn over the world while their point can be seen (the overlay layer).
 			if ( proxied && loader.Host.HasFadedContent && op.Number( "Visibility Proxy Input Control Point Number", -1 ) == 0 )
 				root.AddComponent<SourceParticleVisibilityProxy>().Radius = op.Number( "Visibility Proxy Radius", 1 );
 			else if ( proxied )
@@ -1584,6 +1584,21 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			{
 				renderer.Additive = false;
 				root.GetOrAddComponent<SourceParticleSelfBlend>().Weight = overbright * addSelf;
+			}
+
+			if ( renderer.Additive && !proxied && loader.Host.SortsGlowingSprites )
+			{
+				renderer.Additive = false;
+				root.AddComponent<SourceParticleSortedGlow>();
+			}
+
+			// Of the materials, only SpriteCard has these. Its defaults for the fade are past anything but a sprite the eye is inside of.
+			if ( spriteCard && !trail && loader.Host.LimitsSpriteSize )
+			{
+				renderer.ApparentSizeFade = new( parameters.Float( "$startfadesize", 10 ), parameters.Float( "$endfadesize", 20 ) );
+				var smallest = parameters.Float( "$minsize" );
+				var largest = MathF.Max( smallest, parameters.Float( "$maxsize", 20 ) );
+				if ( smallest > 0 || largest < 20 ) root.AddComponent<SourceParticleApparentSize>().Limits = new( smallest, largest );
 			}
 
 			// Source sorts translucent sprites back to front by default. Additive blending is order independent.
@@ -1756,14 +1771,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		prefab = null;
 		base.Shutdown();
 	}
-}
-
-/// <summary>CS:GO's branch caps how many of a costly system play at once. Past that, its cheaper replacement plays instead.</summary>
-public sealed class SourceParticleLimit : Component
-{
-	[Property] public string System { get; set; }
-	[Property] public int Count { get; set; }
-	[Property] public string Replacement { get; set; }
 }
 
 /// <summary>Initial velocity contributions of Source initializers, split by the space they are applied in.</summary>

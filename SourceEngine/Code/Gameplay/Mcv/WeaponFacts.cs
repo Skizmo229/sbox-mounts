@@ -9,6 +9,10 @@ namespace Source1.Mcv;
 internal sealed class WeaponFacts
 {
 	const string Texts = "resource/vietnam_english.txt", Years = "resource/loadouts/mcv_weapon_by_year.csv", Icons = "materials/panorama/images/icons/equipment";
+	/// <summary>Whether a texture is one of the game's pictures, by its path.</summary>
+	internal static bool IsIcon( string path ) => path?.Contains( Icons, StringComparison.OrdinalIgnoreCase ) == true && path.StartsWith( "mount://mcv/", StringComparison.OrdinalIgnoreCase );
+	/// <summary>Whether it's one of them the way the game draws it, and not turned to point left.</summary>
+	internal static bool IsPicture( string path ) => IsIcon( path ) && !path.Contains( ".svg.left." );
 
 	readonly MilitaryConflictVietnam _mount;
 	readonly IReadOnlyDictionary<string, string> _texts;
@@ -30,9 +34,13 @@ internal sealed class WeaponFacts
 	/// <summary>Null until the game's files can be read.</summary>
 	internal static WeaponFacts Read( MilitaryConflictVietnam mount ) => mount.ReadResource( Texts ) is { } texts ? new( mount, texts ) : null;
 
-	string Text( string name ) => name is not null && _texts.TryGetValue( name.TrimStart( '#' ), out var text ) && text.Length > 0 ? text : null;
+	/// <summary>One of the game's English texts by its name, or null if it has none.</summary>
+	internal string Text( string name ) => name is not null && _texts.TryGetValue( name.TrimStart( '#' ), out var text ) && text.Length > 0 ? text : null;
 
-	/// <summary>Ours, for the guns whose script points to a text that the game doesn't have.</summary>
+	/// <summary>
+	/// For the guns whose script points to a text that the game doesn't have. The Cobra and the Rhogun are Rhodesian guns of those names, and
+	/// the others are put together the way that the game names a belt, a pair or a SOG gun.
+	/// </summary>
 	static readonly Dictionary<string, string> Unnamed = new( StringComparer.OrdinalIgnoreCase )
 	{
 		["weapon_cobra"] = "Cobra",
@@ -49,24 +57,27 @@ internal sealed class WeaponFacts
 	internal string Name( ScriptWeapon weapon ) => Text( weapon.PrintName ) ?? Unnamed.GetValueOrDefault( weapon.ClassName );
 
 	/// <summary>Letters on these two are drawn in reverse, so they are only right the other way round.</summary>
-	static bool IsBackwards( ScriptWeapon weapon ) => weapon.ClassName.ToLowerInvariant() is "weapon_mk3a2" or "weapon_stielhand_explosive";
+	static bool IsBackwards( string name ) => name.ToLowerInvariant() is "weapon_mk3a2" or "weapon_stielhand_explosive";
 
 	/// <summary>The picture that the game has for it in its own menus, pointing right, or null.</summary>
-	internal Texture Icon( ScriptWeapon weapon ) => Icon( weapon, IsBackwards( weapon ) );
+	internal Texture Icon( ScriptWeapon weapon ) => Icon( weapon.ClassName );
+
+	/// <summary>The same by its name, for things that aren't weapons but have a picture too.</summary>
+	internal Texture Icon( string name ) => Icon( name, IsBackwards( name ) );
 
 	/// <summary>The same picture for the weapon bar, where weapons point left.</summary>
-	internal Texture BarIcon( ScriptWeapon weapon ) => Icon( weapon, true );
+	internal Texture BarIcon( ScriptWeapon weapon ) => Icon( weapon.ClassName, true );
 
-	Texture Icon( ScriptWeapon weapon, bool mirrored )
+	Texture Icon( string name, bool mirrored )
 	{
-		var file = $"{Icons}/{weapon.ClassName.ToLowerInvariant()}.svg";
-		var name = $"mount://{_mount.Ident}/{file}{(mirrored ? ".left" : "")}.vtex";
-		if ( _icons.TryGetValue( name, out var icon ) && icon.IsValid() ) return icon;
-		return _mount.GetContentPath( file ) is null ? null : _icons[name] = VectorIconLoader.Draw( _mount, file, name, square: false, mirrored );
+		var file = $"{Icons}/{name.ToLowerInvariant()}.svg";
+		var path = $"mount://{_mount.Ident}/{file}{(mirrored ? ".left" : "")}.vtex";
+		if ( _icons.TryGetValue( path, out var icon ) && icon.IsValid() ) return icon;
+		return _mount.GetContentPath( file ) is null ? null : _icons[path] = VectorIconLoader.Draw( _mount, file, path, square: false, mirrored );
 	}
 
 	/// <summary>When it was first made. A pair is two of the one gun.</summary>
-	int? Year( string weapon )
+	internal int? Year( string weapon )
 	{
 		const string pair = "weapon_dual_";
 		return _years.TryGetValue( weapon, out var year ) || (weapon.StartsWith( pair, StringComparison.OrdinalIgnoreCase ) && _years.TryGetValue( $"weapon_{weapon[pair.Length..]}", out year )) ? year : null;

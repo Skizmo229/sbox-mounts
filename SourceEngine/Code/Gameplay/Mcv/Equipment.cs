@@ -252,6 +252,12 @@ public sealed class Mine : Projectile, Component.IDamageable, Component.IPressab
 		return !Between( Knot, stake.Knot ).WithoutTags( "trigger", "projectile", "player", "npc", "playerclip" ).Run().Hit;
 	}
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		KillIcon.Give( GameObject, Weapon );
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();

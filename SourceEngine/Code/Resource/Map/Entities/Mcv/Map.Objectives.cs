@@ -4,8 +4,9 @@ namespace Source1;
 
 partial class MapLoader
 {
-	private sealed class ObjectiveLoader( Func<Mcv.MapObjectives, List<GameObject>> list ) : ModelEntityLoader
+	private sealed class ObjectiveLoader( Func<Mcv.MapObjectives, List<GameObject>> list ) : DynamicPropEntityLoader
 	{
+		protected override string InitialSequence( MapEntity entity, Model model ) => ModelSequences.Of( model ).All.FirstOrDefault()?.Name;
 		public override void Load( EntityBuilder builder, MapEntity entity )
 		{
 			var instance = builder.BuildProp( Read( entity ), entity, animated: true );

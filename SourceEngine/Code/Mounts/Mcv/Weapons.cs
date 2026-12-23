@@ -16,6 +16,9 @@ public sealed partial class MilitaryConflictVietnam
 		_ => base.MapPickup( className )
 	};
 
+	internal override Func<GameObject, Component> PropUse( Model model ) =>
+		SupplyBox.HealsAs( model ) is { } heals ? go => SupplyBox.Place( go, heals, SupplyBox.Sources.Prop ) : null;
+
 	internal override string WeaponHoldName( string name, SourceModelWeaponData script ) => HumanWeaponPose.HoldName( script?.PlayerAnimationExtension );
 
 	Model _checkedBody;
@@ -164,7 +167,7 @@ public sealed partial class MilitaryConflictVietnam
 			foreach ( var part in Weapon( data, name, title, GrenadeOf( name, classes ) ) ?? [] )
 				yield return variant is not null && part.Kind == EntityKind.Weapon ? part with { Title = $"{title} ({variant})" } : part;
 		}
-		foreach ( var soldier in SoldierDefinitions( scripts.OfType<ScriptWeapon>().Where( data => IsGun( data ) || data.WeaponType?.ToLowerInvariant() == "crossbow" ).Select( data => data.ClassName["weapon_".Length..] ).ToHashSet() ) ) yield return soldier;
+		foreach ( var soldier in SoldierDefinitions( [.. scripts.OfType<ScriptWeapon>()] ) ) yield return soldier;
 	}
 
 	/// <summary>How a weapon is unlike the others with its name. Null for the plain one.</summary>

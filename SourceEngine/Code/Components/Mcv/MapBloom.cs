@@ -63,7 +63,7 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 
 	public override void Render()
 	{
-		material ??= Material.FromShader( "shaders/source1/weighted_bloom.shader" );
+		material ??= Material.FromShader( "shaders/source1/mcv/weighted_bloom.shader" );
 		if ( !material.IsValid() ) return;
 		var commands = new CommandList( "Source bloom" );
 		commands.Attributes.GrabFrameTexture( "BloomScene" );
@@ -101,7 +101,7 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 		commands.ClearRenderTarget();
 	}
 
-	struct Half4 { public Half R, G, B, A; }
+	readonly record struct Half4( Half R, Half G, Half B, Half A );
 
 	void Read( ReadOnlySpan<Half4> samples )
 	{

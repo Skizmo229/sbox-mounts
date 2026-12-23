@@ -234,6 +234,12 @@ public abstract class Thrown : Css.Grenade
 	protected override string BounceSound => "HEGrenade.Bounce";
 	Model _dressed;
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		KillIcon.Give( GameObject, Weapon );
+	}
+
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
@@ -434,4 +440,12 @@ public sealed class Canister : Thrown, ISmokeCloud
 public sealed class Molotov : Csgo.FireGrenadeProjectile
 {
 	protected override string BounceSound => "HEGrenade.Bounce";
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		KillIcon.Give( GameObject, Weapon );
+	}
+
+	protected override void OnLit( GroundFire fire ) => KillIcon.Pass( GameObject, fire.GameObject );
 }

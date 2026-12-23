@@ -125,6 +125,8 @@ public sealed class SupplyReturns : Component
 }
 
 /// <summary>What the game's boxes do for people. Its amounts of health are for someone who has a hundred.</summary>
+// Without this, the games of other players can't find what the host calls in it.
+[Library]
 static class Aid
 {
 	internal const float Kit = 50;

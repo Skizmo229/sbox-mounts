@@ -24,8 +24,8 @@ public sealed class Fish : CreatureNpc, Component.INetworkSpawn
 	/// <summary>How far off a shot still frightens it.</summary>
 	[Property] public float HearingRange { get; set; } = 500;
 
-	/// <summary>Which of its model's colours it has, picked when it comes.</summary>
-	[Sync( SyncFlags.FromHost )] public int Coat { get; private set; } = -1;
+	/// <summary>Which of its model's colours it has. Below 0 it picks one when it comes.</summary>
+	[Property, Sync( SyncFlags.FromHost )] public int Coat { get; set; } = -1;
 
 	Model _fitted;
 
@@ -48,12 +48,16 @@ public sealed class Fish : CreatureNpc, Component.INetworkSpawn
 		base.OnStart();
 	}
 
+	/// <summary>Whatever it hasn't picked yet. One that comes with a map is asked before it's all there, and again when it starts.</summary>
 	void Choose()
 	{
-		if ( !Networking.IsHost || Coat >= 0 ) return;
+		if ( !Networking.IsHost ) return;
 		// Orange, yellow, red and brown are the colours that the game's maps use. Its models have a blue one too, which no map does: a rare find.
-		Coat = Game.Random.Int( 0, 19 ) == 0 ? 4 : Game.Random.Int( 0, 3 );
-		if ( Bodies.Count > 0 && Renderer?.GetComponent<MountedModel>( true ) is { } mounted ) mounted.SpawnModel = Game.Random.FromList( Bodies );
+		if ( Coat < 0 ) Coat = Game.Random.Int( 0, 19 ) == 0 ? 4 : Game.Random.Int( 0, 3 );
+		if ( Bodies.Count == 0 || Renderer?.GetComponent<MountedModel>( true ) is not { SpawnModel: null } mounted ) return;
+		// A copy of it, or it after a saved game, has only this one to pick from.
+		Bodies = [Game.Random.FromList( Bodies )];
+		mounted.SpawnModel = Bodies[0];
 	}
 
 	protected override void OnUpdate()

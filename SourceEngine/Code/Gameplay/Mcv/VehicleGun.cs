@@ -26,6 +26,9 @@ public sealed class VehicleGun : Component
 	/// <summary>The empty cases that it throws out, and where, which faces the way that they go.</summary>
 	[Property] public string Casings { get; set; }
 	[Property] public GameObject Ejector { get; set; }
+	/// <summary>The belts of its barrels, for those that move.</summary>
+	[Property] public VehicleGunBelt Belt { get; set; }
+	[Property] public VehicleGunBelt OtherBelt { get; set; }
 
 	// What a player can change about it is in VehicleGunSettings.
 	/// <summary>All the rounds that the vehicle has for it, and how many go in at a time: a belt, or a single shell.</summary>
@@ -64,6 +67,9 @@ public sealed class VehicleGun : Component
 	internal const float InchesPerMeter = 39.37f;
 	const float Range = 20000, Refill = 0.385f;
 	const string Tracer = "vietnam_turrets_tracer_dshk_primary";
+
+	/// <summary>The game has no pictures of a vehicle's guns. This is of the gun that it sounds like.</summary>
+	string Picture => FireSound?.Split( '.' )[0].ToLowerInvariant().Replace( "weapon_turrets_", "prop_mountedgun_" );
 	static readonly TagSet BulletTags = new( [DamageTags.Bullet] );
 
 	TimeUntil _nextShot, _loaded;
@@ -76,6 +82,7 @@ public sealed class VehicleGun : Component
 
 	protected override void OnStart()
 	{
+		KillIcon.Ready( Picture );
 		if ( !Networking.IsHost ) return;
 		Ammo = Capacity;
 		Loaded = Math.Min( Load, Ammo );
@@ -146,6 +153,7 @@ public sealed class VehicleGun : Component
 			var moving = body.IsValid() ? body.GetVelocityAtPoint( muzzle.Position ) : Vector3.Zero;
 			var shell = Projectile.Spawn<ExplosiveRound>( gunner.GameObject, MountName, muzzle.Position, direction * ShellSpeed + moving, Damage, BlastRadius, ShellModel, ShellTrail );
 			shell.Family = BlastFamily;
+			KillIcon.Give( shell.GameObject, Picture );
 			shell.TopSpeed = ShellSpeed * 1.1f;
 			shell.Piercing = Piercing;
 			if ( !ShellsFall ) shell.Fall = 0;
@@ -159,7 +167,7 @@ public sealed class VehicleGun : Component
 		{
 			var hit = Scene.Trace.Ray( muzzle.Position, muzzle.Position + direction * Range )
 				.IgnoreGameObjectHierarchy( GameObject.Root ).AsBullet().Run();
-			BaseCombatWeapon.ShootBullet( hit, Damage, DamageForce.FromDamage( Damage ), gunner.GameObject, GameObject.Root, BulletTags );
+			BaseCombatWeapon.ShootBullet( hit, Damage, DamageForce.FromDamage( Damage ), gunner.GameObject, KillIcon.Named( Scene, Picture ) ?? GameObject.Root, BulletTags );
 			ShowShot( isOther, hit.EndPosition, hit.Hit, hit.Normal, hit.GameObject, hit.Surface );
 		}
 		if ( Kick > 0 && body.IsValid() ) body.ApplyImpulseAt( muzzle.Position, muzzle.Backward * Kick * InchesPerMeter );
@@ -179,6 +187,9 @@ public sealed class VehicleGun : Component
 			if ( ShellsGlow ) MountedEffects.Spawn( Tracer, new Transform( barrel.WorldPosition ), MountName, end );
 			return;
 		}
+		var belt = isOther ? OtherBelt : Belt;
+		belt?.Fire();
+		Turret?.Jolt( belt );
 		var muzzle = barrel.WorldPosition;
 		BaseCombatWeapon.ImpactEffect( new( end, isHit, normal, struck, surface, muzzle ), (end - muzzle).Normal );
 		MountedEffects.Spawn( Tracer, new Transform( muzzle ), MountName, end );

@@ -4,21 +4,33 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// What resource/vietnam_loadout.txt lets each class of soldier carry and wear, and the uniforms and hats that
-/// resource/vietnam_loadout_outfits.txt puts together for the game's own bots.
+/// resource/vietnam_loadout_outfits.txt puts together for the game's own bots. The weapons can be those of another such file instead, or
+/// have everything of an <see cref="Arsenal"/> added.
 /// </summary>
 internal sealed class Loadouts
 {
 	internal const string American = "US", Vietnamese = "VC";
 	internal static readonly string[] Roles = ["assault", "medic", "gunner", "sniper", "engineer", "radioman"];
 
-	readonly VmtNode _loadout, _outfits;
+	readonly VmtNode _loadout, _outfits, _arms;
+	readonly Arsenal _arsenal;
 
-	internal Loadouts( VmtNode loadout, VmtNode outfits ) => (_loadout, _outfits) = (loadout, outfits);
+	internal Loadouts( VmtNode loadout, VmtNode outfits ) : this( loadout, outfits, loadout, null ) { }
+
+	Loadouts( VmtNode loadout, VmtNode outfits, VmtNode arms, Arsenal arsenal ) => (_loadout, _outfits, _arms, _arsenal) = (loadout, outfits, arms, arsenal);
+
+	/// <summary>The same clothes with the weapons of another file.</summary>
+	internal Loadouts With( VmtNode arms ) => new( _loadout, _outfits, arms, null );
+
+	internal Loadouts With( Arsenal arsenal ) => new( _loadout, _outfits, _arms, arsenal );
 
 	/// <summary>What a class can carry in a slot, such as its main weapons, as their script names. Some slots sort theirs by kind.</summary>
 	internal IEnumerable<string> Weapons( string side, string role, params string[] slot )
 	{
-		return Leaves( Find( _loadout, ["weapons", side, role, .. slot] ) ).Distinct( StringComparer.OrdinalIgnoreCase );
+		var names = Leaves( Find( _arms, ["weapons", side, role, .. slot] ) );
+		// Some classes have no grenades at all.
+		if ( _arsenal is not null && (slot[0] != "explosive" || names.Any()) ) names = names.Where( _arsenal.Allows ).Concat( _arsenal.Weapons( role, slot[0] ) );
+		return names.Distinct( StringComparer.OrdinalIgnoreCase );
 
 		static IEnumerable<string> Leaves( VmtNode node ) => node?.Children.SelectMany( x => x.IsBlock ? Leaves( x ) : [x.Name] ) ?? [];
 	}
@@ -26,6 +38,10 @@ internal sealed class Loadouts
 	/// <summary>A class that can carry a main weapon, for a soldier who is given the weapon first.</summary>
 	internal string RoleWith( string side, string weapon ) =>
 		Any( Roles.Where( role => Weapons( side, role, "primary" ).Contains( weapon, StringComparer.OrdinalIgnoreCase ) ) );
+
+	/// <summary>A main weapon for a class, or of any class if it's null, out of those that soldiers can use.</summary>
+	internal string ChooseMain( string side, string role, IReadOnlySet<string> usable ) =>
+		Any( (string.IsNullOrEmpty( role ) ? Roles : [role]).SelectMany( each => Weapons( side, each, "primary" ) ).Distinct( StringComparer.OrdinalIgnoreCase ).Where( usable.Contains ) );
 
 	/// <summary>
 	/// A random choice for every slot beside the main weapon: a sidearm, a grenade for each of the class's slots, and the
@@ -40,15 +56,25 @@ internal sealed class Loadouts
 		return (Any( Weapons( side, role, "secondary" ) ), [.. grenades], Any( Weapons( side, role, "equipment" ) ));
 	}
 
-	static string Any( IEnumerable<string> names ) => names.ToArray() is { Length: > 0 } choices ? Game.Random.FromArray( choices ) : null;
+	string Any( IEnumerable<string> names ) => (_arsenal?.Favor( names ) ?? names).ToArray() is { Length: > 0 } choices ? Game.Random.FromArray( choices ) : null;
 
 	/// <summary>A blade or tool of their side's. Some bayonets only go with the guns they fit.</summary>
-	internal string ChooseMelee( string side, string main ) => Any( Find( _loadout, "melee", side )?.Children
-		.Where( rule => rule.Value == "all" || Names( rule.Value ).Any( mask => Matches( mask, main ) ) ).Select( rule => rule.Name ) ?? [] );
+	internal string ChooseMelee( string side, string main ) => Any( Blades( side, main ) );
+
+	/// <summary>All that they can choose from with a main weapon.</summary>
+	internal IEnumerable<string> Blades( string side, string main )
+	{
+		var rules = Find( _arms, "melee", side )?.Children ?? [];
+		var names = rules.Where( rule => rule.Value == "all" || (main is not null && Names( rule.Value ).Any( mask => Matches( mask, main ) )) ).Select( rule => rule.Name );
+		if ( _arsenal is not null ) names = names.Where( _arsenal.Allows ).Concat( _arsenal.Blades.Except( rules.Select( rule => rule.Name ), StringComparer.OrdinalIgnoreCase ) );
+		return names;
+	}
 
 	internal string GasMask( string side, string role ) => Weapons( side, role, "equipment_accessory1" ).FirstOrDefault();
 
-	internal string ChoosePaint( string side ) => Any( Find( _loadout, "wearables", "facepaint", side )?.Children.Select( paint => paint.Name ) ?? [] );
+	internal IEnumerable<string> Paints( string side ) => Find( _loadout, "wearables", "facepaint", side )?.Children.Select( paint => paint.Name ) ?? [];
+
+	internal string ChoosePaint( string side ) => Any( Paints( side ) );
 
 	/// <summary>Which picture a face paint is, and how the head's texture coordinates are scaled and then moved to reach it.</summary>
 	internal (int Frame, Vector2 Scale, Vector2 Offset)? Paint( string side, string name )
@@ -75,13 +101,16 @@ internal sealed class Loadouts
 		return int.TryParse( rule.Values.GetValueOrDefault( key ), out var choice ) ? choice : 0;
 	}
 
-	/// <summary>The uniforms that a character of a class may wear, by name.</summary>
+	/// <summary>The uniforms that a character of a class may wear, by name. Of any class if it's null.</summary>
 	internal string[] Uniforms( string side, string role, string character ) =>
 		Find( _outfits, side )?.Children.Select( x => x.Name ).Where( name => Find( _loadout, "wearables", "camouflages", side, name ) is { } uniform && Allows( uniform, role, character ) ).ToArray() ?? [];
 
 	/// <summary>A uniform's skin on the soldiers' models.</summary>
 	internal int UniformSkin( string side, string uniform ) =>
 		int.TryParse( Find( _loadout, "wearables", "camouflages", side, uniform )?.Values.GetValueOrDefault( "skin" ), out var skin ) ? skin : 0;
+
+	/// <summary>Whether a uniform comes in any colour.</summary>
+	internal bool HasColors( string side, string uniform ) => Find( _loadout, "wearables", "camouflages", side, uniform )?.Values.GetValueOrDefault( "color" ) == "1";
 
 	/// <summary>A hat that goes with the uniform, or null for a bare head, which weighs as much as a hat.</summary>
 	internal string ChooseHat( string side, string role, string character, string uniform )
@@ -95,13 +124,40 @@ internal sealed class Loadouts
 		return null;
 	}
 
+	/// <summary>Every hat that a character may have with a uniform, whether the game's bots wear the two together or not.</summary>
+	internal string[] Hats( string side, string character, string uniform ) => Find( _loadout, "wearables", "hats", side )?.Children
+		.Where( hat => Allows( hat, null, character ) && HatSkin( side, hat.Name, uniform ) >= 0 ).Select( hat => hat.Name ).ToArray() ?? [];
+
+	/// <summary>What a hat can have on it, such as a badge, and the choice of its model's part for each. Empty for one that is always the same.</summary>
+	internal (string Name, int Part)[] HatExtras( string side, string hat )
+	{
+		if ( string.IsNullOrEmpty( hat ) || Find( _loadout, "wearables", "hats", side, hat, "body" ) is not { } body ) return [];
+		var extras = body.Children.Select( extra => (extra.Name, Part: int.TryParse( extra.Value, out var part ) ? part : -1) ).Where( extra => extra.Part >= 0 ).ToArray();
+		return extras.Length > 1 ? extras : [];
+	}
+
+	/// <summary>A style of hair by its name in the file, with the game's name for the beard or mustache in it if there is one.</summary>
+	/// <param name="OnHead">Whether there is hair on the head too, which is the kind that doesn't fit under a hat.</param>
+	internal readonly record struct Hairstyle( string Name, string Beard, bool OnHead );
+
+	/// <summary>The styles that a character has, or everyone's if it's null.</summary>
+	internal IEnumerable<Hairstyle> Hairstyles( string side, string character = null )
+	{
+		const string bald = "_hair";
+		foreach ( var style in Find( _loadout, "wearables", "hairstyles", side )?.Children ?? [] )
+		{
+			if ( character is not null && !Names( style.Values.GetValueOrDefault( "charactermodels" ) ).Contains( character ) ) continue;
+			var (name, onHead) = (style.Values.GetValueOrDefault( "name" ) ?? "", style.Values.GetValueOrDefault( "allowhats" ) != "1");
+			yield return new( style.Name, name == "hair_hair" ? null : onHead && name.EndsWith( bald, StringComparison.Ordinal ) ? name[..^bald.Length] : name, onHead );
+		}
+	}
+
 	/// <summary>
-	/// A style with or without a beard or mustache, and with or without hair on the head, which is the kind that doesn't fit under
-	/// a hat. Null for neither, or for a character who has no such style.
+	/// A style with or without a beard or mustache, and with or without hair on the head. Null for neither, or for a character who
+	/// has no such style.
 	/// </summary>
 	internal string ChooseHair( string side, string character, bool facial, bool head ) => !facial && !head ? null
-		: Any( Find( _loadout, "wearables", "hairstyles", side )?.Children.Where( style => Names( style.Values.GetValueOrDefault( "charactermodels" ) ).Contains( character )
-			&& style.Values.GetValueOrDefault( "name" ) != "hair_hair" == facial && style.Values.GetValueOrDefault( "allowhats" ) != "1" == head ).Select( style => style.Name ) ?? [] );
+		: Any( Hairstyles( side, character ).Where( style => style.Beard is not null == facial && style.OnHead == head ).Select( style => style.Name ) );
 
 	/// <summary>How many colors a head of hair comes in.</summary>
 	internal int HairColors( string side, string hair ) =>
@@ -110,6 +166,9 @@ internal sealed class Loadouts
 	/// <summary>A hairstyle's model and its choice of haircut. The file counts haircuts from one: its 8, hair without a beard, is the eighth.</summary>
 	internal (string Model, int Part)? Hair( string side, string name ) => Find( _loadout, "wearables", "hairstyles", side, name ) is { } hair && ModelOf( hair ) is { } model
 		? (model, int.TryParse( hair.Values.GetValueOrDefault( "body" ), out var part ) ? Math.Max( part - 1, 0 ) : 0) : null;
+
+	/// <summary>The names of the glasses that soldiers can have.</summary>
+	internal string[] GlassesNames( string side ) => Find( _loadout, "wearables", "glasses", side )?.Values.Keys.ToArray() ?? [];
 
 	/// <summary>The glasses soldiers can have, each a skin of the same model in the order they're listed.</summary>
 	internal string Glasses( string side ) => Find( _loadout, "wearables", "glasses", side )?.Values.Values.FirstOrDefault()?.Replace( '\\', '/' ).ToLowerInvariant();
@@ -129,9 +188,10 @@ internal sealed class Loadouts
 
 	static string ModelOf( VmtNode item ) => item?.Values.GetValueOrDefault( "model" )?.Replace( '\\', '/' ).ToLowerInvariant();
 
-	/// <summary>An item names the classes it's for, or none of them, and characters who may wear it whatever their class.</summary>
+	/// <summary>An item names the classes it's for, or none of them, and characters who may wear it whatever their class. A null class is any.</summary>
 	static bool Allows( VmtNode item, string role, string character ) =>
-		Names( item.Values.GetValueOrDefault( "class" ) ) is not { Length: > 0 } roles || roles.Contains( role ) || Names( item.Values.GetValueOrDefault( "unrestricted" ) ).Contains( character );
+		Names( item.Values.GetValueOrDefault( "class" ) ) is not { Length: > 0 } roles || (role is null ? roles.Intersect( Roles ).Any() : roles.Contains( role ))
+			|| Names( item.Values.GetValueOrDefault( "unrestricted" ) ).Contains( character );
 
 	static string[] Names( string list ) => list?.Split( ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries ) ?? [];
 

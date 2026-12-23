@@ -239,17 +239,24 @@ internal sealed partial record VehicleDefinition
 	/// <summary>Whether it has no lamps at all.</summary>
 	public bool IsDark { get; init; }
 	public bool IsDiesel { get; init; }
+	/// <summary>What is heard of its engine: how many cylinders that has, and whether each fires every time round or every other time.</summary>
+	public int Cylinders { get; init; } = 4;
+	public bool IsTwoStroke { get; init; }
+	/// <summary>How fast it turns when the driver leaves it alone. A share of the most for most of them.</summary>
+	public float IdleRpm { get; init; }
 	/// <summary>What one wheel weighs, in kilograms.</summary>
 	public float WheelMass { get; init; } = 40;
 
 	const string Vehicle = "FourWheelVehicle", Camera = "VehicleCamera", Sounds = "VehicleSounds", Lights = "VehicleLights";
-	/// <summary>The vehicle that Sandbox comes with. The game's own sounds have no engine that drives, so this one is heard.</summary>
+	/// <summary>The vehicle that Sandbox comes with. All but its engine is heard of it: the horn, the tyres, what it bumps into.</summary>
 	const string Stock = "vehicles/buggy/buggy.prefab";
 
 	/// <summary>Whether the game that is running has what they drive with. Only the Sandbox game does.</summary>
 	static bool CanDrive => Game.TypeLibrary.GetType<Component>( Vehicle ) is not null;
 
-	internal EntityDefinition Entity( string mount ) => new( mount, EntityKind.Building, Name, Title, Shape.Whole.Path, null ) { Build = p =>
+	internal EntityDefinition Entity( string mount ) => new( mount, EntityKind.Building, Name, Title, Shape.Whole.Path, null )
+	{
+		Build = p =>
 	{
 		if ( CanDrive )
 		{
@@ -258,7 +265,8 @@ internal sealed partial record VehicleDefinition
 		}
 		// It's only parked in any other.
 		else p.Root.AddComponent<Prop>().Model = Model.Load( $"mount://{mount}/{Shape.Whole.Path}.vmdl" );
-	} };
+	}
+	};
 
 	void Build( GameObject root, string mount )
 	{
@@ -338,8 +346,9 @@ internal sealed partial record VehicleDefinition
 		// Oars make no sound but where they go in and out of the water, and nothing on the boat gives light.
 		if ( Oars is not null ) return;
 		// The stock one is a racing engine that bangs whenever it changes up or slows down. These only do when their exhaust says so. Belts and water don't screech.
-		var sounds = new Part( root, Sounds ).CopyFrom( stock, HasTyres ? null : "SkidSound" ).Set( "Vehicle", vehicle.Component ).Set( "Exhaust", root )
+		var sounds = new Part( root, Sounds ).CopyFrom( stock, HasTyres ? ["States"] : ["States", "SkidSound"] ).Set( "Vehicle", vehicle.Component ).Set( "Exhaust", root )
 			.Set( "ShiftPops", false ).Set( "LimiterRate", 0f ).Set( "CrackleRate", 0f );
+		AddEngine( root, mount, vehicle, hull );
 		if ( Exhaust is { } pipe )
 		{
 			var exhaust = root.AddComponent<VehicleExhaust>();
@@ -359,6 +368,21 @@ internal sealed partial record VehicleDefinition
 		if ( IsDark ) return;
 		new Part( root, Lights ).CopyFrom( stock ).Set( "Vehicle", vehicle.Component )
 			.Set( "LowBeams", AddHeadlights( root, "headlight", shadows: true ) ).Set( "HighBeams", AddHeadlights( root, "high_beam", shadows: false ) );
+	}
+
+	void AddEngine( GameObject root, string mount, Part vehicle, VehicleHull hull )
+	{
+		var engine = root.AddComponent<VehicleEngine>();
+		(engine.Vehicle, engine.Hull, engine.MountName, engine.MaxRpm) = (vehicle.Component, hull, mount, MaxRpm);
+		engine.IdleRpm = IdleRpm > 0 ? IdleRpm : MathF.Max( MaxRpm * (IsDiesel ? 0.24f : 0.18f), IsDiesel ? 450 : 600 );
+		// A big engine has two pipes, with half of its cylinders in each.
+		var beats = MaxRpm * Cylinders / (IsTwoStroke ? 60 : 120);
+		while ( beats > 190 ) beats /= 2;
+		engine.Beats = beats;
+		engine.Kind = Cylinders == 1 ? IsTwoStroke ? VehicleEngine.Kinds.TwoStroke : VehicleEngine.Kinds.Single
+			: IsDiesel ? VehicleEngine.Kinds.Diesel : Cylinders > 4 ? VehicleEngine.Kinds.Truck : VehicleEngine.Kinds.Car;
+		engine.Volume = MathF.Pow( Horsepower / 100, 0.2f ).Clamp( 0.5f, 1.3f );
+		engine.HasTracks = Shape.Tracks is not null;
 	}
 
 	Dictionary<string, string> Facts
@@ -618,6 +642,7 @@ internal sealed partial record VehicleDefinition
 		var roof = AddGun( root, mount, top, Turret.Top, works.On( TurretShape.TopGun, "muzzle_top", shape.Top.Muzzle ), "attack1" );
 		roof.Ejector = works.On( TurretShape.TopGun, "ejector_top", shape.Top.Ejector );
 		roof.Ejector.LocalRotation = Rotation.FromYaw( -90 );
+		roof.Belt = AddBelt( root, mount, works, shape.Top.Added, 0, shape.Top.Trunnion );
 		return [turret.Gunner, top.Gunner, .. crew];
 	}
 
@@ -644,9 +669,23 @@ internal sealed partial record VehicleDefinition
 		if ( shape.OtherMuzzle is { } other ) main.OtherMuzzle = works.On( MountShape.Tilt, "other_muzzle", other );
 		main.Ejector = works.On( MountShape.Tilt, "ejector", shape.Ejector );
 		main.Ejector.LocalRotation = Rotation.FromYaw( -90 );
+		main.Belt = AddBelt( root, mount, works, shape.Added, 0, shape.Trunnion, shape.Facing, shape.Axis );
+		main.OtherBelt = AddBelt( root, mount, works, shape.Added, 1, shape.Trunnion, shape.Facing, shape.Axis );
 		if ( drive.Beside is { } beside ) AddGun( root, mount, turret, beside, works.On( MountShape.Tilt, "muzzle_beside", shape.BesideMuzzle ), "attack2" );
 		foreach ( var shield in shape.Shields ) AddTarget( root, shield, works.Bones[MountShape.Turn], shape.Axis );
 		return turret.Gunner;
+	}
+
+	/// <summary>What moves the rounds of a gun's belt, or null if it has none that moves.</summary>
+	static VehicleGunBelt AddBelt( GameObject root, string mount, Works works, VehicleShape.Piece[] guns, int index, Vector3 trunnion, float facing = 0, Vector3 axis = default )
+	{
+		if ( index >= guns.Length || guns[index].Belt is not { } bones ) return null;
+		var place = guns[index].Ahead( facing, axis );
+		var belt = root.AddComponent<VehicleGunBelt>();
+		(belt.MountName, belt.Gun, belt.Bones) = (mount, guns[index].Path, [.. bones]);
+		belt.Links = [.. bones.Select( ( _, link ) => works.Bones[VehicleShape.BeltBone( index, link )] )];
+		belt.Place = place.WithPosition( place.Position - trunnion );
+		return belt;
 	}
 
 	/// <summary>As the hands of the game's own gunners are on the grips of its guns.</summary>
@@ -735,6 +774,11 @@ internal sealed partial record VehicleDefinition
 			// The handbrake only locks the wheels. Nothing else swings it round.
 			.Set( "Steering.PowerSlideAccel", 0f ).Set( "Steering.BurnoutSpinAccel", 0f )
 			.Set( "WheelObstacleCollisions", true );
+		// The drag of the tyres is all at the back, for what the front ones have of it too. When those slide sideways in a tight turn, the road can't keep
+		// them rolling against any, and they would stand still.
+		const float tyreDrag = 0.02f;
+		var onRear = ((Shape.FrontWheel.x - MassCenter.x) / (Shape.FrontWheel.x - Shape.RearWheel.x)).Clamp( 0.25f, 1 );
+		vehicle.Set( "FrontAxle.RollingResistance", 0f ).Set( "RearAxle.RollingResistance", tyreDrag / onRear );
 		var pull = FrontDrive ? 0.5f : 0;
 		foreach ( var (axle, share, drive, width, mass) in new[] { ("FrontAxle", 0.55f, pull, Shape.WheelWidth, WheelMass), ("RearAxle", 0.45f, 1 - pull, Shape.RearWheelWidth, rearWheelMass) } )
 			vehicle.Set( $"{axle}.WheelRadius", Shape.WheelRadius ).Set( $"{axle}.TyreWidth", width ).Set( $"{axle}.WheelMass", mass )
@@ -883,10 +927,10 @@ internal sealed partial record VehicleDefinition
 		}
 
 		/// <summary>Takes on every setting that the same component of another object has, but for one.</summary>
-		public Part CopyFrom( GameObject other, string except = null )
+		public Part CopyFrom( GameObject other, params string[] except )
 		{
 			if ( Component is null || other?.Components.Get( _type.TargetType, FindMode.EverythingInSelf ) is not { } source ) return this;
-			foreach ( var property in _type.Properties.Where( property => property.Name != except && property.HasAttribute<PropertyAttribute>() && property.CanRead && property.CanWrite ) )
+			foreach ( var property in _type.Properties.Where( property => !except.Contains( property.Name ) && property.HasAttribute<PropertyAttribute>() && property.CanRead && property.CanWrite ) )
 				property.SetValue( Component, property.GetValue( source ) );
 			return this;
 		}

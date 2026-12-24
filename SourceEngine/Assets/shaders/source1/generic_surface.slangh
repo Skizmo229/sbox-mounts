@@ -105,30 +105,13 @@ void SourceBakedDynamicLighting( inout LightingTerms_t lighting, const CombinerI
 			lighting.vDiffuse, lighting.vSpecular, lighting.vTransmissive );
 }
 
-// What a live sun shadow leaves of baked light when the map says how much of that light is the sun's
-float3 SourceShadowBakedSun( float3 baked, float3 sun, float3 worldPosition, float4 screenPosition )
-{
-	if ( g_DirectionalLightCascadeCount == 0 )
-		return baked;
-	float visibility = DirectionalLightShadow::GetVisibility( worldPosition, ComputeShadowReceiverNormal( worldPosition ), screenPosition );
-	return max( 0, baked - sun * (1 - visibility) );
-}
-
-#if SOURCE_WORLD_PHONG
-// How much of the live sun reaches a point; all of it without sun shadows
-float SourceSunVisibility( float3 worldPosition, float4 screenPosition )
-{
-	if ( g_DirectionalLightCascadeCount == 0 )
-		return 1;
-	return DirectionalLightShadow::GetVisibility( worldPosition, ComputeShadowReceiverNormal( worldPosition ), screenPosition );
-}
-#endif
+#include "mcv/baked_sun.slangh"
 
 public struct SourceGenericVaryings
 {
 	public float4 Color : COLOR0;
 	public float4 Blend : TEXCOORD4;
-	public float4 PropLighting : TEXCOORD5;   // w: how much of it is the sun's (SourceBakedSunColor)
+	public float4 PropLighting : TEXCOORD5;   // w: how much of it is the sun's (mcv/baked_sun.slangh)
 }
 
 // What the surface reads before it lights: the textures, the vertex colour and the opacity (generic_ps.hlsl to the alpha test)
@@ -144,7 +127,5 @@ struct SourceRead
 	float3 DetailEmission;
 	float3 LightmapDetail;
 	float Opacity;
-#if SOURCE_WORLD_PHONG
 	float Blend;             // how much of the second layer
-#endif
 }

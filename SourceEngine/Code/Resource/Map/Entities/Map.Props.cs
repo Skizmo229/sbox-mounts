@@ -28,8 +28,7 @@ partial class MapLoader
 			if ( !float.IsFinite( prop.MassScale ) )
 				throw new InvalidDataException( $"{owner.FullPath}: prop '{prop.Name}' has invalid mass scale." );
 			var path = prop.Model.Replace( '\\', '/' ).TrimStart( '/' );
-			if ( prop.Solid != 0 && prop.Physics == PropPhysics.Static && owner.Host.HasPassableProps && IsPassable( path ) )
-				prop = prop with { Solid = 0 };
+			if ( IsScenery( prop, path ) ) prop = prop with { Solid = 0 };
 			Model model = null;
 			if ( prop.StaticPropIndex >= 0 )
 			{
@@ -85,14 +84,12 @@ partial class MapLoader
 				GarrysMod.PhysicsGun.TagMapEntity( instance, entity );
 				// A physics prop flagged as debris, which characters walk through.
 				if ( prop.Physics == PropPhysics.Rigid && (entity.Integer( "spawnflags" ) & 4) != 0 )
-				{
 					instance.Tags.Add( Hl2.ZombieProps.DebrisTag );
-					if ( owner.Host.HasLooseDebris ) instance.Tags.Add( SourceGameMount.LooseDebrisTag );
-				}
 			}
 			if ( prop.EnableOnPhyscannon )
 				instance.Tags.Add( Hl2.GravityWeapon.EnableMotionTag );
 			var materialGroup = GetSkin( model, prop.Skin, path );
+			AddPropExtras( prop, instance );
 			if ( useGameplay )
 			{
 				AddGameplayProp( prop, instance, model, materialGroup );

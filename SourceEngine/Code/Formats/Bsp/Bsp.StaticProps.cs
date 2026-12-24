@@ -139,7 +139,7 @@ internal partial class BspFile
 				: Color.White;
 			var scale = layout.ScaleOffset >= 0 ? BitConverter.ToSingle( data, position + layout.ScaleOffset ) : 1;
 			if ( !float.IsFinite( scale ) ) throw new InvalidDataException( "Non-finite static prop scale." );
-			props[i] = new MapProp( names[modelIndex], $"prop_static_{i}", origin, new Angles( angles.x, angles.y, angles.z ), scale, skin, data[position + 30], tint, StaticPropIndex: i, StaticPropFlags: flags, LightingOrigin: (flags & 2) != 0 ? ReadStaticPropVector( data, position + 44 ) : origin, Leaves: propLeafIndices.AsSpan( firstLeaf, propLeaves ).ToArray() );
+			props[i] = new MapProp( names[modelIndex], $"prop_static_{i}", origin, new Angles( angles.x, angles.y, angles.z ), scale, skin, data[position + 30], tint, StaticPropIndex: i, StaticPropFlags: flags, LightingOrigin: (flags & 2) != 0 ? ReadStaticPropVector( data, position + 44 ) : origin, Leaves: propLeafIndices.AsSpan( firstLeaf, propLeaves ).ToArray(), FadeDistance: BitConverter.ToSingle( data, position + 40 ), FadeStart: BitConverter.ToSingle( data, position + 36 ) );
 		}
 
 		return props;

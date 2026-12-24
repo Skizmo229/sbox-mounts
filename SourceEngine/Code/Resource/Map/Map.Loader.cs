@@ -113,7 +113,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 
 		var atmosphere = BuildFog( bsp, world );
 		BuildWater( bsp, geometry, atmosphere );
-		BuildDetailSprites( bsp, geometry );
+		BuildExtras( bsp, world, geometry );
 		// Clips are siblings of the geometry so they don't inherit its world tag.
 		BuildWorldPhysics( bsp, geometry, clipParent: world );
 		var worldBrushes = GetModelBrushes( bsp, 0 );

@@ -9,7 +9,6 @@ public partial class ViewModel
 	WeaponClips _deployedClips;
 	string _deployClip, _undeployClip, _deployedFire;
 	WeaponClips _silencedClips;
-	WeaponClips _switchedClips;
 
 	string BeltClip( string[] clips ) => _weapon is { UsesPrimaryClip: true, Clip1: >= 0 } && _weapon.Clip1 < clips.Length ? clips[_weapon.Clip1] : null;
 	string IdleClip => (_weapon as Weapon)?.SelectIdleClip( _clips ) ?? BeltClip( _clips.BeltIdle ) ?? _weapon switch
@@ -28,17 +27,6 @@ public partial class ViewModel
 	string _sprintClip, _sprintRaise;
 
 	internal virtual bool UsesAdditiveActions => false;
-	/// <summary>The clip an additive action plays over, when that isn't the idle.</summary>
-	internal virtual string ActionBaseFor( ModelSequences sequences, string clip ) => null;
-	/// <summary>Adjusts the clips found by the shared activities, for a game with its own.</summary>
-	internal virtual WeaponClips ConfigureClips( Model model, WeaponClips clips ) => clips;
-	/// <summary>The clips of a weapon's other use, such as a launcher under a rifle's barrel. Null for a weapon without one.</summary>
-	internal virtual WeaponClips ResolveSwitchedClips( Model model ) => null;
-	/// <summary>Whether a weapon waits for its bolt or pump before it can fire again.</summary>
-	internal virtual bool PumpSetsFireRate => true;
-	private protected virtual bool PumpsAfterShot => true;
-	/// <summary>Whether a shell-by-shell gun's empty reload loads a whole clip and closes the bolt, so nothing has to follow it.</summary>
-	private protected virtual bool EmptyReloadIsWhole => false;
 	protected virtual string ActionLayerActivity( string activity ) => null;
 
 	internal virtual SourceModelSequenceData[] ActionVariants( ModelSequences lookup, ModelClips clips, string name )
@@ -132,15 +120,10 @@ public partial class ViewModel
 		foreach ( var (name, _) in _choices )
 			if ( lookup.Get( name ) is { Delta: true } shot && (UsesAdditiveActions && name != _clips.Idle || name == _clips.LastShot || name == _clips.LastShotLeft || name == _clips.SingleRoundIdle) )
 				_animation.ActionLayers[name] = [shot];
-			// A shot that also moves a part outright, such as a bowstring, is a masked clip over the idle instead.
-			else if ( UsesAdditiveActions && _animation.UseActionGrids && name != _clips.Idle && lookup.Get( name ) is { Delta: false, BoneMask: not null } part )
-				_animation.ActionLayers[name] = [part];
 			else if ( ActionVariants( lookup, clips, name ) is { Length: > 0 } variants )
 				_animation.ActionLayers[name] = variants;
-		// A weapon with a second use keeps its own idle under its own actions, whichever it's set to now.
-		_animation.ActionBase = (_switchedClips is null ? _clips : _plainClips).Idle;
-		foreach ( var name in _animation.ActionLayers.Keys )
-			if ( ActionBaseFor( lookup, name ) is { } pose ) _animation.ActionBases[name] = pose;
+		_animation.ActionBase = _clips.Idle;
+		SetActionBases( lookup );
 		_animation.EventFired += OnSequenceEvent;
 		Renderer.RenderOptions.Overlay = true;
 		UpdateHands();
@@ -160,19 +143,6 @@ public partial class ViewModel
 		BulletWeapon { Silenced: true } => _silencedClips ?? _plainClips,
 		_ => _plainClips
 	};
-
-	/// <summary>Takes up the clips of the weapon's other use, or goes back to its own, playing <paramref name="clip"/> on the way.</summary>
-	internal void OnSwitched( string clip )
-	{
-		if ( _plainClips is null || _animation is null ) return;
-		_reloading = false;
-		_reloadFinish = null;
-		_pumpAfterShot = false;
-		SelectClips();
-		IsIncremental = _clips.Incremental;
-		ResetBurst();
-		Play( clip ?? IdleClip );
-	}
 
 	internal void OnDeployChanged( bool deployed )
 	{

@@ -3,7 +3,7 @@ namespace Source1;
 /// <summary>Draws a Source rope span, simulating its nodes when an endpoint can move or the cable collides.</summary>
 [Title( "Source Map Cable" )]
 [Category( "Source 1" )]
-public sealed class SourceMapCable : Component, Component.ExecuteInEditor
+public sealed partial class SourceMapCable : Component, Component.ExecuteInEditor
 {
 	[Property] public List<Vector3> LocalPoints { get; set; }
 	[Property] public bool Dangling { get; set; }
@@ -42,7 +42,8 @@ public sealed class SourceMapCable : Component, Component.ExecuteInEditor
 	protected override void OnEnabled()
 	{
 		if ( Application.IsDedicatedServer ) return;
-		line = GetComponent<LineRenderer>();
+		line = GetComponent<LineRenderer>( true );
+		DrawAlone();
 		nodes = null;
 		remainder = 0;
 		resizedLength = null;
@@ -57,7 +58,7 @@ public sealed class SourceMapCable : Component, Component.ExecuteInEditor
 
 	protected override void OnUpdate()
 	{
-		if ( !Application.IsDedicatedServer ) UpdatePoints();
+		if ( !Application.IsDedicatedServer && !StaysDrawnTogether() ) UpdatePoints();
 	}
 
 	internal void SetImpulse( Vector3 force )
@@ -78,6 +79,12 @@ public sealed class SourceMapCable : Component, Component.ExecuteInEditor
 			return;
 		}
 		if ( lastTransform == transform ) return;
+		DrawStill( transform );
+		lastTransform = transform;
+	}
+
+	void DrawStill( Transform transform )
+	{
 		if ( Barbed )
 		{
 			int count = System.Math.Clamp( NodeCount, 2, 10 );
@@ -87,7 +94,6 @@ public sealed class SourceMapCable : Component, Component.ExecuteInEditor
 			DrawBarbs();
 		}
 		else line.VectorPoints = LocalPoints.Select( point => transform.PointToWorld( point ) ).ToList();
-		lastTransform = transform;
 	}
 
 	Vector3 SampleWind( Transform transform )

@@ -17,16 +17,6 @@ internal sealed class VhvFile
 			return (ReadSample( offset ) + ReadSample( offset + 4 ) + ReadSample( offset + 8 )) / 3;
 		}
 
-		/// <summary>How much of the sun reaches a vertex, for maps whose colors leave it out.</summary>
-		public float GetSunAmount( int vertex )
-		{
-			if ( Stride != 12 ) return 0;
-			int offset = checked(vertex * Stride);
-			ValidateRange( offset, Stride, Colors.Length );
-			// The bump-lighting directions share the sun between them
-			return (Colors[offset + 3] + Colors[offset + 7] + Colors[offset + 11]) / 255f;
-		}
-
 		Vector3 ReadSample( int i ) => Stride == 16
 			? new Vector3( Colors[i + 2], Colors[i + 1], Colors[i] ) * MathF.ScaleB( 1f / 255, Colors[i + 3] - 128 )
 			: new Vector3( DecodeChannel( Colors[i + 2] ), DecodeChannel( Colors[i + 1] ), DecodeChannel( Colors[i] ) );

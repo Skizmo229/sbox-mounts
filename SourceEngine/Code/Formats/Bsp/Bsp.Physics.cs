@@ -25,8 +25,6 @@ internal partial class BspFile
 	const int MaskShot = 0x46004003;
 	const int ContentsSlime = 0x10;
 	internal const int ContentsWindow = 0x2;
-	const int ContentsGrate = 0x8;
-	const int ContentsGrenadeClip = 0x80000;
 	internal static bool IsWindowOnly( int contents ) => (contents & MaskShot) == ContentsWindow;
 
 	static BspCollisionKind ClipKind( int contents )
@@ -36,7 +34,7 @@ internal partial class BspFile
 		{
 			0x10000 or 0x30000 => BspCollisionKind.PlayerClip,
 			0x20000 => BspCollisionKind.NpcClip,
-			_ when (contents & (ContentsGrenadeClip | ContentsGrate)) == ContentsGrenadeClip => BspCollisionKind.GrenadeClip,
+			_ when IsGrenadeClip( contents ) => BspCollisionKind.GrenadeClip,
 			_ => BspCollisionKind.Solid
 		};
 	}
@@ -64,9 +62,7 @@ internal partial class BspFile
 		ReadSpatialData( stream, fileStart, lumps );
 		collisionBrushes = ReadLump<CollisionBrush>( stream, fileStart, lumps[18] );
 		collisionBrushSides = ReadLump<CollisionBrushSide>( stream, fileStart, lumps[19] );
-		if ( Format.HasThinBrushSides )
-			foreach ( ref var side in collisionBrushSides.AsSpan() )
-				side.Bevel &= 0xFF;
+		SplitThinSides();
 		leafBrushes = ReadLump<ushort>( stream, fileStart, lumps[17] );
 		foreach ( int brush in leafBrushes )
 			ValidateRange( brush, 1, collisionBrushes.Length, "BSP leaf brush" );

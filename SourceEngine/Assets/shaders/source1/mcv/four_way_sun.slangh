@@ -1,0 +1,31 @@
+	// lightmapped_4wayblend.shader's use of mcv/baked_sun.slangh
+
+	// The lights a lightmap doesn't hold
+	LightingTerms_t DynamicLighting( SurfaceInput<Varyings> i, SurfaceOutput o, SurfaceLight light )
+	{
+		CombinerInput combiner = (CombinerInput)0;
+		combiner.flAmbientOcclusion = 1;
+		combiner.vPositionWs = i.Position;
+		combiner.vPositionWithOffsetWs = i.Position - g_vHighPrecisionLightingOffsetWs.xyz;
+		combiner.vPositionSs = i.ScreenPosition;
+		combiner.vNormalWs = o.Normal;
+		combiner.vGeometricNormalWs = i.Normal;
+		combiner.vTangentUWs = i.TangentU;
+		combiner.vTangentVWs = i.TangentV;
+		combiner.vRoughness = light.Roughness;
+		combiner.vSpecularColor = light.SpecularColor;
+		LightingTerms_t terms = InitLightingTerms();
+		SourceBakedDynamicLighting( terms, combiner );
+		return terms;
+	}
+
+	// The lightmap holds the sun, so the live one only casts its shadows on it. Returns what that changes of the color
+	float3 SplitBakedSun( SurfaceInput<Varyings> i, SurfaceOutput o, float4 lightmap, inout float3 baked, inout SurfaceLight light )
+	{
+		baked = SourceShadowBakedSun( baked, SourceBakedSunColor * lightmap.a, i.Position, i.ScreenPosition );
+		LightingTerms_t live = DynamicLighting( i, o, light );
+		float3 change = ( live.vDiffuse - light.Diffuse ) * lerp( 1, light.DiffuseOcclusion, light.DirectDiffuseOcclusion ) * light.DiffuseColor
+			+ ( live.vSpecular - light.Specular ) * lerp( 1, light.SpecularOcclusion, light.DirectSpecularOcclusion );
+		light.Diffuse = live.vDiffuse;
+		return change;
+	}

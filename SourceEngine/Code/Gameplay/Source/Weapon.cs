@@ -14,12 +14,12 @@ internal static class BulletTraces
 /// front of the holder, the standalone model shown only while nobody holds it, and the shared bullet rules.
 /// </summary>
 [Alias( "Source1.SourceWeapon", "SourceWeapon" )]
-public abstract class Weapon : BaseCombatWeapon
+public abstract partial class Weapon : BaseCombatWeapon
 {
 	/// <summary>The authored wrist position in the held model when the model has no wrist bone of its own.</summary>
 	internal virtual ValueTask<Vector3?> GetGripPosition( Model worldModel ) => default;
 
-	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * DamageForce.ShareOf( target );
+	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * PushShare.Of( target );
 
 	WeaponSetup _setup;
 	protected SourceGameMount ContentMount => Sandbox.Mounting.Directory.Get( MountContent.OfWeapon( this ) ) as SourceGameMount;
@@ -184,14 +184,8 @@ public abstract class Weapon : BaseCombatWeapon
 	internal virtual string SelectReloadClip() => null;
 	internal virtual string ViewMuzzleAttachment => null;
 	internal virtual string WorldMuzzleAttachment => null;
-	/// <summary>The bone of the held model that carries a second gun, for the left hand to hold. Null for the usual names.</summary>
-	internal virtual string LeftGunBone => null;
 	internal virtual bool UseDefaultMuzzleFlash => true;
-	/// <summary>False for a weapon that draws what leaves its muzzle itself, whatever its animations ask for.</summary>
-	internal virtual bool HasMuzzleFlash => true;
 	internal virtual bool UsesDeployedClips => false;
-	/// <summary>Whether it's set to its other use, which has clips of its own on the same viewmodel.</summary>
-	internal virtual bool UsesSwitchedClips => false;
 	internal virtual string DeployedActivitySuffix => "_DEPLOYED";
 	internal virtual string DeployActivity => "ACT_VM_DEPLOY";
 	internal virtual string UndeployActivity => "ACT_VM_UNDEPLOY";

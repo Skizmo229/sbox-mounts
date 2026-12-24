@@ -32,6 +32,30 @@ public sealed class MapAmbientOcclusion : BasePostProcess<MapAmbientOcclusion>
 	[Property] public int Debug { get; set; }
 
 	static Material material;
+	readonly List<AmbientOcclusion> replaced = [];
+
+	/// <summary>s&box's own, on the player's camera and beside this one, takes the graphics card as long at no strength as at full. It has to be off.</summary>
+	protected override void OnUpdate()
+	{
+		if ( !Game.IsPlaying ) return;
+		Replace( GameObject );
+		if ( Scene.Camera is { IsValid: true } camera ) Replace( camera.GameObject );
+	}
+
+	void Replace( GameObject holder )
+	{
+		if ( holder.GetComponent<AmbientOcclusion>() is not { } other ) return;
+		other.Enabled = false;
+		replaced.Add( other );
+	}
+
+	protected override void OnDisabled()
+	{
+		base.OnDisabled();
+		foreach ( var other in replaced )
+			if ( other.IsValid() ) other.Enabled = true;
+		replaced.Clear();
+	}
 
 	public override void Render()
 	{

@@ -115,7 +115,6 @@ internal sealed partial class MdlFile
 	public int MaterialCount => _materials.Length;
 	public int MaterialPathCount => _materialPaths.Length;
 	public int SkinFamilyCount => _header.NumSkinFamilies;
-	internal int SkinReferenceCount => _header.NumSkinRef;
 
 	public string GetMaterialName( int index ) => _materialNames[index];
 

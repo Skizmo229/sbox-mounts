@@ -70,7 +70,6 @@ partial class MapLoader
 		Span<float> weights = stackalloc float[4];
 		byte[] styleBuffer = [];
 		byte[] encodedBuffer = [];
-		byte[] sunBuffer = [];
 		for ( int i = 0; i < surfaces.Length; i++ )
 		{
 			ref var surface = ref surfaces[i];
@@ -102,21 +101,12 @@ partial class MapLoader
 				samples = rgbSamples;
 			}
 
-			ReadOnlySpan<byte> sun = default;
-			if ( bsp.HasLightmapSunAmount )
-			{
-				if ( sunBuffer.Length < planeBytes * count )
-					sunBuffer = new byte[planeBytes * count];
-				for ( int style = 0; style < count; style++ )
-					bsp.LightingData.AsSpan( face.LightOffset + (style * sourcePlanes + planes) * planeBytes, planeBytes ).CopyTo( sunBuffer.AsSpan( style * planeBytes ) );
-				sun = sunBuffer.AsSpan( 0, planeBytes * count );
-			}
-
 			int encodedBytes = checked(width * height * planes * stride);
 			if ( encodedBuffer.Length < encodedBytes )
 				encodedBuffer = new byte[encodedBytes];
 			var encoded = encodedBuffer.AsSpan( 0, encodedBytes );
-			LightmapCodec.Encode( samples, width * height, planes, weights[..count], bsp.Hdr, encoded, sun );
+			LightmapCodec.Encode( samples, width * height, planes, weights[..count], bsp.Hdr, encoded );
+			if ( bsp.HasLightmapSunAmount ) WriteSunAmounts( bsp, face, samples, width * height, planes, weights[..count], encoded );
 			for ( int plane = 0; plane < planes; plane++ )
 				for ( int y = 0; y < height; y++ )
 				{

@@ -3,30 +3,13 @@ using System.Globalization;
 
 namespace Source1;
 
-internal sealed class SourcePostProcessing
+internal sealed partial class SourcePostProcessing
 {
-	internal sealed class TonemapSettings
+	internal sealed partial class TonemapSettings
 	{
 		public float MinimumExposure { get; set; } = 0.5f;
 		public float MaximumExposure { get; set; } = 2;
 		public float BloomScale { get; set; } = 1;
-		public Tonemapping.TonemappingMode Curve { get; private set; } = Tonemapping.TonemappingMode.Linear;
-		/// <summary>The curve's input is this many times the exposed picture.</summary>
-		public float CurveScale { get; private set; } = 1;
-
-		/// <summary>Takes the curve and its scale from the controller, for a game whose controllers have them.</summary>
-		internal void ReadCurve( MapEntity controller )
-		{
-			Curve = controller.Integer( "tonemapper", 1 ) switch
-			{
-				0 => Tonemapping.TonemappingMode.Linear,
-				3 => Tonemapping.TonemappingMode.AgX,
-				4 => Tonemapping.TonemappingMode.HableFilmic,
-				_ => Tonemapping.TonemappingMode.ACES
-			};
-			var scale = controller.Number( "exposurescale", 1.8f );
-			CurveScale = scale > 0 ? scale : 1;
-		}
 	}
 
 	internal sealed class ColorCorrectionSettings

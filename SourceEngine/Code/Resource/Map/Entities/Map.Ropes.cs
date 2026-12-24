@@ -13,7 +13,7 @@ partial class MapLoader
 	{
 		private ILookup<string, MapEntity> ropeTargets;
 		private SourceMapWind ropeWind;
-		private readonly record struct CableSurface( Texture Texture, Material Cutout, bool Translucent, bool Additive, float Alpha );
+		private readonly record struct CableSurface( Texture Texture, Material Cutout, bool Translucent, bool Additive, float Alpha, float AlphaReference );
 		private readonly Dictionary<string, CableSurface> ropeSurfaces = new( StringComparer.OrdinalIgnoreCase );
 		private readonly List<(SourceMapCable Cable, MapEntity Start, MapEntity End)> cableAnchors = [];
 		private readonly Dictionary<MapEntity, SourceCableKnot> ropeKnots = [];
@@ -57,15 +57,16 @@ partial class MapLoader
 				var texture = Texture.Load( $"{resource}.vtex", false );
 				if ( !texture.IsValid() ) return;
 				Material cutout = null;
+				var alphaReference = parameters.Float( "$alphatestreference", 0.7f );
 				bool translucent = parameters.Boolean( "$translucent" );
 				bool additive = parameters.Boolean( "$additive" );
 				if ( parameters.Boolean( "$alphatest" ) && !translucent && !additive )
 				{
 					cutout = Material.Create( $"{owner.ResourcePrefix}/{path}_cutout.vmat", "shaders/source1/cable_cutout.shader", anonymous: false );
 					cutout.Set( "g_tColor", texture );
-					cutout.Set( "AlphaReference", parameters.Float( "$alphatestreference", 0.7f ) );
+					cutout.Set( "AlphaReference", alphaReference );
 				}
-				surface = new( texture, cutout, translucent, additive, Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ) );
+				surface = new( texture, cutout, translucent, additive, Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ), alphaReference );
 				ropeSurfaces.Add( path, surface );
 			}
 
@@ -88,6 +89,7 @@ partial class MapLoader
 			cable.Collide = entity.Integer( "Collide" ) == 1;
 			cable.NoWind = entity.Integer( "NoWind" ) == 1;
 			cable.MapWind = ropeWind;
+			cable.AlphaReference = surface.AlphaReference;
 			cable.RestLength = restLength;
 			if ( target is not null && (entity.Integer( "spawnflags" ) & 1) != 0 ) cable.ResizeSlack = slack;
 			cable.NodeCount = entity.Integer( "Type", -1 ) switch { -1 => 5, 0 => 10, 1 => 4, _ => 2 };
@@ -170,6 +172,7 @@ partial class MapLoader
 				if ( a.IsValid() ) cable.StartOffset = a.WorldTransform.PointToLocal( cable.WorldPosition );
 				if ( b.IsValid() ) cable.EndOffset = b.WorldTransform.PointToLocal( cable.WorldTransform.PointToWorld( cable.LocalPoints[^1] ) );
 			}
+			if ( !skybox && ropeSurfaces.Count > 0 && owner.Host.DrawsCablesTogether ) World.AddComponent<MapCables>();
 
 			GameObject FindAnchor( string name ) => string.IsNullOrWhiteSpace( name ) ? null
 				: World.Scene.Directory.FindByName( name ).FirstOrDefault( o => o.Tags.Has( "source1_entity" ) );

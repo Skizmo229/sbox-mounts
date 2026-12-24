@@ -17,8 +17,6 @@ internal partial class BspFile
 	public byte[] LightingData;
 	public bool Hdr;
 	public bool LightstylesWithCsm;
-	/// <summary>Whether the lightmaps' extra plane is read: how much of each sample is the sun's.</summary>
-	internal bool HasLightmapSunAmount => Format.HasBakedSunAmount && LightstylesWithCsm && Hdr;
 	public uint MapFlags;
 	public int[] TexDataStringTable;
 	public byte[] TexDataStringData;
@@ -29,10 +27,8 @@ internal partial class BspFile
 	public Vector3[] VertNormals;
 	public ushort[] VertNormalIndices;
 	public int[] FaceVertexNormalOffsets;
-	internal BspFormat Format { get; }
 	public BspFile( Stream stream, BspFormat format = null, IReadOnlySet<string> playerStarts = null, Stream entityPatch = null )
 	{
-		Format = format ?? BspFormat.Default;
 		var header = new BspHeader( stream, format );
 		var fileStart = header.Start;
 		var lumps = header.Lumps;
@@ -64,6 +60,7 @@ internal partial class BspFile
 		PhysCollideData = ReadRaw( stream, fileStart, lumps[29] );
 		VertNormals = ReadLump<Vector3>( stream, fileStart, lumps[30] );
 		VertNormalIndices = ReadLump<ushort>( stream, fileStart, lumps[31] );
+		ReadExtras( stream, fileStart, lumps, format );
 		ValidateGeometry();
 		if ( lumps[45].version == 0 )
 			ReadOverlays( ReadRaw( stream, fileStart, lumps[45] ) );
@@ -74,8 +71,6 @@ internal partial class BspFile
 		ReadLeafAmbient( stream, fileStart, lumps );
 		ReadWater( stream, fileStart, lumps );
 		StaticProps = ReadStaticProps( stream, fileStart, lumps[35], format );
-		if ( format?.HasDetailSprites == true )
-			DetailSprites = ReadDetailSprites( stream, fileStart, lumps[35] );
 		ReadCollisionBrushes( stream, fileStart, lumps );
 		ReadPropLighting( stream, fileStart, lumps );
 	}
@@ -263,13 +258,9 @@ internal partial class BspFile
 				throw new InvalidDataException( "BSP contains a non-finite displacement start position." );
 		}
 
-		foreach ( ref var vertex in DispVerts.AsSpan() )
-		{
-			if ( !IsFinite( vertex.Vector ) || !float.IsFinite( vertex.Dist ) )
+		foreach ( var vertex in DispVerts )
+			if ( !IsFinite( vertex.Vector ) || !float.IsFinite( vertex.Dist ) || !float.IsFinite( vertex.Alpha ) )
 				throw new InvalidDataException( "BSP contains a non-finite displacement vertex." );
-			// Shipped maps can have a stray NaN texture blend on otherwise valid terrain.
-			if ( !float.IsFinite( vertex.Alpha ) ) vertex.Alpha = 0;
-		}
 		if ( VertNormalIndices.Length > 0 )
 		{
 			ValidateRange( 0, normalCount, VertNormalIndices.Length, "Face vertex normals" );

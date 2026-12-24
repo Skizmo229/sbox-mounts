@@ -162,9 +162,6 @@ public partial class ViewModel
 	/// Like Source's FormatViewModelAttachment, world brass starts where the viewmodel draws the port; that only
 	/// moves the origin, so the port's axes are used as posed. A mirrored model reflects them with its bones.
 	/// </summary>
-	internal void EjectShell( string model, string attachment ) => EjectShell( new ShellEjection( model, attachment ) );
-	internal void EjectShell( ShellEjection shell ) => EjectShell( shell, NamedAttachment( shell.Attachment ) );
-
 	void EjectShell( ShellEjection shell, GameObject attachment )
 	{
 		if ( !attachment.IsValid() || !Scene.Camera.IsValid() ) return;

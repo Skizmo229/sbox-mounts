@@ -38,23 +38,6 @@ partial class MapLoader
 		BuildWaterPhysics( fluids, world, $"{modelIndex}" );
 		return BuildCollision( world, hulls, meshes, displacements ? face => !bsp.IsSkyboxFace( face ) : null, "" ) ? mass : 0;
 
-		// Whether people walk on it: one of its faces leans no more than they can climb, or is level and low enough to jump onto.
-		static bool IsFloor( List<Vector3> corners )
-		{
-			var low = corners.Max( corner => corner.z ) - corners.Min( corner => corner.z ) <= 56;
-			for ( var a = 0; a < corners.Count; a++ )
-				for ( var b = a + 1; b < corners.Count; b++ )
-					for ( var c = b + 1; c < corners.Count; c++ )
-					{
-						var normal = Vector3.Cross( corners[b] - corners[a], corners[c] - corners[a] ).Normal;
-						if ( normal.z < 0 ) normal = -normal;
-						if ( normal.z < 0.7f || normal.z > 0.999f && !low ) continue;
-						var height = Vector3.Dot( normal, corners[a] ) + 0.1f;
-						if ( corners.All( corner => Vector3.Dot( normal, corner ) <= height ) ) return true;
-					}
-			return false;
-		}
-
 		bool BuildCollision( GameObject parent, List<BspPhysicsHull> hulls, List<BspPhysicsMesh> meshes, Func<int, bool> displacementFaces, string prefix )
 		{
 			var bodies = new Dictionary<(Surface Surface, BspCollisionKind Kind), PhysicsBodyBuilder>();
@@ -62,7 +45,6 @@ partial class MapLoader
 			var surfaceIndices = new Dictionary<Surface, byte>();
 			foreach ( var hull in hulls )
 			{
-				// Only a thrown grenade would stop at these, and those here fly by traces of their own.
 				if ( hull.Kind == BspCollisionKind.GrenadeClip ) continue;
 				if ( hull.Kind == BspCollisionKind.NpcClip )
 				{
@@ -73,8 +55,7 @@ partial class MapLoader
 					area.Enabled = true;
 					continue;
 				}
-				var unseen = hull.Kind == BspCollisionKind.PlayerClip && Host.SeesThroughClips && !IsFloor( hull.Vertices );
-				GetBody( hull.SurfaceName, unseen ? BspCollisionKind.UnseenClip : hull.Kind ).AddHull( CollectionsMarshal.AsSpan( hull.Vertices ) );
+				GetBody( hull.SurfaceName, UnseenKind( hull ) ).AddHull( CollectionsMarshal.AsSpan( hull.Vertices ) );
 			}
 			foreach ( var mesh in meshes )
 			{

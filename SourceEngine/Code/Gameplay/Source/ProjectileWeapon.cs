@@ -401,20 +401,6 @@ public partial class ProjectileWeapon : Weapon
 		else SetNextFire( delay );
 	}
 
-	/// <summary>Lets go of it with no windup, such as to set it down, and says whether it was free to.</summary>
-	protected bool Release( string clip, float delay, float duration )
-	{
-		if ( _primed || _releasePending || _redrawPending ) return false;
-		_throwStyle = ThrowStyle.Lob;
-		_releaseAttacker = Attacker;
-		ThrowEffects( clip, released: true );
-		_releasePending = true;
-		_releaseAt = delay;
-		_redrawAt = duration;
-		SetNextFire( Math.Max( PrimaryDelay, duration + RedrawDuration ) );
-		return true;
-	}
-
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void ThrowEffects( string clip, bool released = false )
 	{
@@ -499,9 +485,6 @@ public partial class ProjectileWeapon : Weapon
 			if ( Active ) _ = RetireSpentItem( Inventory );
 		}
 	}
-
-	/// <summary>Whether an underhand throw launches <see cref="SpawnProjectile"/> too, instead of HL2's grenade.</summary>
-	protected virtual bool OwnsUnderhandThrow => false;
 
 	protected virtual Projectile SpawnProjectile( GameObject attacker, Vector3 origin, Vector3 velocity, float damage, float radius ) =>
 		Projectile.Launch( this, attacker, Kind, origin, velocity, damage, radius, ProjectileModel );

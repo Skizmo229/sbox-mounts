@@ -1,0 +1,28 @@
+// Maps of CS:GO's branch say how much of their baked light is the sun's (Military Conflict: Vietnam). A live sun shadow then takes only that
+// part away, and world surfaces can have a highlight toward the sun. A shader opts in with these, and declares the fields that
+// mcv/baked_sun_body.slangh reads:
+//	SOURCE_BAKED_SUN: SourceBakedSunColor
+//	SOURCE_WORLD_PHONG: SourceBakedSunColor and those of the phong
+#ifndef SOURCE_WORLD_PHONG
+	#define SOURCE_WORLD_PHONG 0
+#endif
+#ifndef SOURCE_BAKED_SUN
+	#define SOURCE_BAKED_SUN SOURCE_WORLD_PHONG
+#endif
+
+// What a live sun shadow leaves of baked light when the map says how much of that light is the sun's
+float3 SourceShadowBakedSun( float3 baked, float3 sun, float3 worldPosition, float4 screenPosition )
+{
+	if ( g_DirectionalLightCascadeCount == 0 )
+		return baked;
+	float visibility = DirectionalLightShadow::GetVisibility( worldPosition, ComputeShadowReceiverNormal( worldPosition ), screenPosition );
+	return max( 0, baked - sun * (1 - visibility) );
+}
+
+// How much of the live sun reaches a point; all of it without sun shadows
+float SourceSunVisibility( float3 worldPosition, float4 screenPosition )
+{
+	if ( g_DirectionalLightCascadeCount == 0 )
+		return 1;
+	return DirectionalLightShadow::GetVisibility( worldPosition, ComputeShadowReceiverNormal( worldPosition ), screenPosition );
+}

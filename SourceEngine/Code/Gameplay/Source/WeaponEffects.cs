@@ -309,12 +309,12 @@ static partial class WeaponEffects
 	/// <summary>The shell model of an HL2 CL_EVENT_EJECTBRASS1 type.</summary>
 	public static string ShellModel( int type ) => Shells[Math.Clamp( type, 0, Shells.Length - 1 )];
 
-	internal static GameObject EjectBrass( string model, Vector3 position, Vector3 forward, Rotation facing, string mount, string bounce = null )
+	internal static void EjectBrass( string model, Vector3 position, Vector3 forward, Rotation facing, string mount )
 	{
 		var velocity = forward * Game.Random.Float( 150, 200 ) + new Vector3( Game.Random.Float( -64, 64 ), Game.Random.Float( -64, 64 ), Game.Random.Float( 0, 64 ) );
 		var spin = new Angles( Game.Random.Float( -1024, 1024 ), Game.Random.Float( -1024, 1024 ), Game.Random.Float( -1024, 1024 ) );
-		bounce ??= model == Shells[2] ? "Bounce.ShotgunShell" : "Bounce.Shell";
-		return SpawnShell( model, position, facing, velocity, spin, mount, Game.Random.Float( 1, 2 ), bounce );
+		var bounce = model == Shells[2] ? "Bounce.ShotgunShell" : "Bounce.Shell";
+		SpawnShell( model, position, facing, velocity, spin, mount, Game.Random.Float( 1, 2 ), bounce );
 	}
 
 	internal static GameObject SpawnShell( string model, Vector3 position, Rotation facing, Vector3 velocity, Angles spin, string mount,
@@ -399,11 +399,6 @@ static partial class WeaponEffects
 		sparks.Bounce = 0.3f;
 		return sparks;
 	}
-
-	/// <summary>Plays the mount's own effect for water, if it has one.</summary>
-	internal static bool WaterParticle( Vector3 position, string mount, WaterImpact.Sizes size ) =>
-		Sandbox.Mounting.Directory.Get( mount ) is SourceGameMount source && source.WaterParticle( size ) is { } particle
-			&& MountedEffects.Spawn( particle, new Transform( position ), mount ).IsValid();
 
 	internal static void WaterSplash( Vector3 position, string mount, bool slime, WaterImpact.Sizes size = WaterImpact.Sizes.Large )
 	{

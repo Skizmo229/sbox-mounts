@@ -92,8 +92,7 @@ internal static class BspGeometry
 			return false;
 		ref var info = ref bsp.TexInfos[face.TexInfo];
 		const int hiddenFlags = 0x2 | 0x4 | 0x80 | 0x100 | 0x200;
-		return info.TexData != -1 && (info.Flags & hiddenFlags) == 0
-			&& ((info.Flags & BspSurfaceFlags.Trigger) == 0 || !bsp.Format.IsTriggerSurface( bsp.GetTexDataString( info.TexData ) ));
+		return info.TexData != -1 && (info.Flags & hiddenFlags) == 0 && !bsp.IsTriggerSurface( info );
 	}
 
 	internal static string[] BuildLightstylePatterns( BspFile bsp )

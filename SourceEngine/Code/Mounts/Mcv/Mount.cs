@@ -37,6 +37,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HasParticlePrecipitation => true;
 	/// <summary>Depot's falling embers: without this, the flames of embers not there yet burn as one ball of fire that follows the view.</summary>
 	internal override bool EndsParentlessParticles => true;
+	internal override bool HasSlowEmitters => true;
 	/// <summary>The smoke of Depot's fires, of helicopters' dust and of burning people: without this it glows orange in places, as its sheet has fire on it too.</summary>
 	internal override bool HasTwoPartSprites => true;
 	/// <summary>The fireballs of rockets and shells.</summary>
@@ -55,6 +56,10 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HasTreeSway => true;
 	/// <summary>Players' configs run it temporal (mat_ssao_mode 2); the game's default is off.</summary>
 	internal override bool HasMapAmbientOcclusion => true;
+	/// <summary>The game stops at 400 to 1024, as each map's env_cascade_light says.</summary>
+	internal override (float Range, int Layers) SunShadows => (6000, 3);
+	internal override bool FadesDistantProps => true;
+	internal override bool DrawsCablesTogether => true;
 	internal override bool HasMapSpotlights => true;
 	/// <summary>
 	/// Measured, not decoded: with every beam rule read from the game in place (texture read raw, brightness from renderamt, colour scale,
@@ -94,11 +99,86 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 		foreach ( var path in models.Where( path => path.StartsWith( view, StringComparison.OrdinalIgnoreCase ) && path.IndexOf( '/', view.Length ) < 0
 			&& !path.Equals( view + "fist.mdl", StringComparison.OrdinalIgnoreCase ) ) )
 			context.Add( ResourceType.Model, $"{weapons}view_models/view_{path[weapons.Length..]}", new ViewModelPropLoader( path ) );
-		MountStandingGuns( context );
-		MountSoldierPictures( context );
-		foreach ( var kind in LoadoutCrate.Kind.All.Where( _ => GetContentPath( LoadoutCrateLoader.Crate ) is not null ) )
-			context.Add( ResourceType.Model, kind.Model, new LoadoutCrateLoader( kind ) { Flags = ResourceFlags.DeveloperOnly } );
-		context.Add( ResourceType.Text, Spawnlist.Folder, new SpawnlistFolder { Flags = ResourceFlags.DeveloperOnly } );
+		if ( Gameplay.Vehicles ) AddVehicleModels( context );
+		if ( Gameplay.Npcs ) AddNpcModels( context );
+		if ( Gameplay.Objects ) AddObjectModels( context );
+	}
+
+	#region Parts
+
+	// What each part adds. One whose folder isn't there adds nothing.
+	partial void AddVehicleModels( MountContext context );
+	partial void AddNpcModels( MountContext context );
+	partial void AddObjectModels( MountContext context );
+	partial void AddWeapons( IEnumerable<SourceModelWeaponData> scripts, List<EntityDefinition> entities );
+	partial void AddSoldiers( IEnumerable<SourceModelWeaponData> scripts, List<EntityDefinition> entities );
+	partial void AddVehicles( MountContext context );
+	partial void AddAircraft( MountContext context );
+	partial void StockPool( MapEntity pool, GameObject world, ref Component placed );
+	partial void PlaceMountedGun( MapEntity entity, GameObject world, BspFile bsp, ref Component placed );
+	partial void FindHide( string name, ref Material hide );
+
+	private protected override IEnumerable<EntityDefinition> WeaponDefinitions( IEnumerable<SourceModelWeaponData> scripts )
+	{
+		var entities = new List<EntityDefinition>();
+		if ( Gameplay.Weapons ) AddWeapons( scripts, entities );
+		if ( Gameplay.Npcs ) AddSoldiers( scripts, entities );
+		return entities;
+	}
+
+	/// <summary>Vehicles go last, because their prefabs are built from models that are put together here.</summary>
+	protected override Task Mount( MountContext context )
+	{
+		var mounted = base.Mount( context );
+		if ( Gameplay.Vehicles ) AddVehicles( context );
+		if ( Gameplay.Aircraft ) AddAircraft( context );
+		return mounted;
+	}
+
+	internal override Component CreateMapPoint( MapEntity entity, GameObject world, BspFile bsp, string contentRoot )
+	{
+		Component placed = null;
+		if ( entity.Get( "classname" ) == "func_fish_pool" )
+		{
+			if ( Gameplay.Npcs ) StockPool( entity, world, ref placed );
+		}
+		else if ( Gameplay.Vehicles ) PlaceMountedGun( entity, world, bsp, ref placed );
+		return placed;
+	}
+
+	#endregion
+
+	/// <summary>The folder of what guns, launchers and vehicles fire.</summary>
+	const string Rounds = "models/weapons/shells/";
+
+	Pictures _pictures;
+	internal Pictures Pictures => _pictures ??= new( this );
+
+	internal override bool HasLooseDebris => true;
+	internal override bool HasPassableProps => true;
+	internal override bool HasFadedContent => true;
+	internal override bool SeesThroughClips => true;
+	// A squad's blades need the pose of a soldier who may be among them, and still be loading.
+	internal override bool LoadsModelsUndisturbed => true;
+	internal override bool NpcsFallWhenSpawned => true;
+	internal override string BodyGroupTitle( string model, string part ) => SoldierParts.Title( model, part );
+	internal override string BodyGroupChoiceTitle( string model, string part, int choice, int count ) => SoldierParts.Choice( model, part, choice, count );
+	internal override bool HasEyeBones => true;
+	// The soldiers' heads have no face shapes of their own; the older class models of their side have the game's.
+	internal override string FaceShapeDonor( string model ) => System.IO.Path.GetFileName( model )?.ToLowerInvariant() switch
+	{
+		{ } file when file.StartsWith( "soldier_vc_", StringComparison.Ordinal ) => "models/player/vc_assault.mdl",
+		{ } file when file.StartsWith( "soldier_", StringComparison.Ordinal ) => "models/player/us_assault.mdl",
+		_ => null
+	};
+
+	/// <param name="stray">What to leave out wherever it is.</param>
+	internal VmtNode ReadResource( string path, string stray = null )
+	{
+		if ( !TryOpenContentFile( path, out var stream ) ) return null;
+		using var reader = new System.IO.StreamReader( stream );
+		var text = reader.ReadToEnd();
+		return ScriptManifest.Parse( stray is null ? text : text.Replace( stray, "" ), path, message => Log.Trace( message ) ).FirstOrDefault( node => node.IsBlock );
 	}
 
 	internal override IEnumerable<string> PlayerStartClasses => ["info_player_usa", "info_player_vc"];
@@ -129,7 +209,9 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// <summary>The RPG-7's rocket ships with textures but no material. It is the RPG-2's with those textures.</summary>
 	internal override Material LoadExternalMaterial( string name )
 	{
-		if ( MaterialName( name ) == "buffalo" ) return BuffaloHide();
+		Material hide = null;
+		FindHide( MaterialName( name ), ref hide );
+		if ( hide is not null ) return hide;
 		if ( MaterialName( name ) is not ("rpg7_missile" or "rpg7rocket") ) return null;
 		lock ( _rocketLock )
 		{

@@ -5,6 +5,7 @@
 import sbox.surface.v1;
 
 #define SOURCE_MODEL_LIGHTING 1
+#define SOURCE_BAKED_SUN 1
 #include "../generic_surface.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ),

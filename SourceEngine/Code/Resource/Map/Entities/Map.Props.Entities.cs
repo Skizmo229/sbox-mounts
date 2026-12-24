@@ -23,11 +23,7 @@ partial class MapLoader
 		protected override Component Configure( MapEntity entity, GameObject instance )
 		{
 			var model = instance.GetComponent<Prop>( true )?.Model ?? instance.GetComponent<ModelRenderer>( true )?.Model;
-			if ( (Sandbox.Mounting.Directory.Get( MountContent.Of( model ) ) as SourceGameMount)?.PropUse( model ) is { } use )
-			{
-				MakeUsable( entity, instance );
-				return use( instance );
-			}
+			if ( UseProp( entity, instance, model ) is { } usable ) return usable;
 			if ( !model.IsValid() || (model.MaterialGroupCount < 2 && ModelClips.Of( model ).Count == 0) ) return null;
 			var initial = InitialSequence( entity, model );
 			if ( string.IsNullOrEmpty( initial ) && string.IsNullOrEmpty( entity.Get( "targetname" ) ) ) return null;
@@ -87,6 +83,6 @@ partial class MapLoader
 		var color = entity.Vector( "rendercolor", new Vector3( 255 ) ) / 255.0f;
 		var renderMode = entity.Integer( "rendermode" );
 		var alpha = renderMode == 0 ? 1 : entity.Number( "renderamt", 255 ) / 255.0f;
-		return new MapProp( entity.Get( "model" ), entity.Get( "targetname" ) ?? className.ToLowerInvariant(), entity.Vector( "origin" ), ReadEntityAngles( entity ), entity.Number( "modelscale", 1 ), entity.Integer( "skin" ), entity.Integer( "solid", 6 ), new Color( color.x, color.y, color.z, alpha ), Visible: renderMode != 10 );
+		return new MapProp( entity.Get( "model" ), entity.Get( "targetname" ) ?? className.ToLowerInvariant(), entity.Vector( "origin" ), ReadEntityAngles( entity ), entity.Number( "modelscale", 1 ), entity.Integer( "skin" ), entity.Integer( "solid", 6 ), new Color( color.x, color.y, color.z, alpha ), Visible: renderMode != 10, FadeDistance: entity.Number( "fademaxdist" ), FadeStart: entity.Number( "fademindist" ) );
 	}
 }

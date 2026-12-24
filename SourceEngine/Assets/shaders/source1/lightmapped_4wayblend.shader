@@ -85,7 +85,6 @@ public struct FourWayBlend : ISurface
 	[Attribute( "SourceWaterFog" )] float4 SourceWaterFog;
 	float SourceAlphaTestReference = 0.5;
 	float SourceLightmapScale = 1;
-	// The sun's light in what is baked, where the map says how much of it there is
 	float3 SourceBakedSunColor;
 	float SourceSeamlessScale;
 	float SourceHasBumpLightmap;
@@ -250,26 +249,8 @@ public struct FourWayBlend : ISurface
 		return SourceLightmapHdr ? i.Sample( linearMap, i.Uv2, LightmapFilter ) : i.Sample( srgbMap, i.Uv2, LightmapFilter );
 	}
 
-	// The lights a lightmap doesn't hold
-	LightingTerms_t DynamicLighting( SurfaceInput<Varyings> i, SurfaceOutput o, SurfaceLight light )
-	{
-		CombinerInput combiner = (CombinerInput)0;
-		combiner.flAmbientOcclusion = 1;
-		combiner.vPositionWs = i.Position;
-		combiner.vPositionWithOffsetWs = i.Position - g_vHighPrecisionLightingOffsetWs.xyz;
-		combiner.vPositionSs = i.ScreenPosition;
-		combiner.vNormalWs = o.Normal;
-		combiner.vGeometricNormalWs = i.Normal;
-		combiner.vTangentUWs = i.TangentU;
-		combiner.vTangentVWs = i.TangentV;
-		combiner.vRoughness = light.Roughness;
-		combiner.vSpecularColor = light.SpecularColor;
-		LightingTerms_t terms = InitLightingTerms();
-		SourceBakedDynamicLighting( terms, combiner );
-		return terms;
-	}
+#include "mcv/four_way_sun.slangh"
 
-	// Alpha is how much of it is the sun's, with SourceBakedSunColor
 	float4 SampleLightmap( SurfaceInput<Varyings> i, float3 n, float3 detailLighting )
 	{
 		if ( SourceHasBumpLightmap <= 0.5 || SourceHasNormal <= 0.5 || SourceDiffuseBumpLighting <= 0.5 )
@@ -300,15 +281,7 @@ public struct FourWayBlend : ISurface
 			float4 lightmap = SampleLightmap( i, lightmapNormal, detailLighting );
 			lightmap *= ( SourceLightmapHdr ? 16 : 4.5947938 ) * SourceLightmapScale;
 			float3 baked = lightmap.rgb;
-			if ( any( SourceBakedSunColor > 0 ) )
-			{
-				// The lightmap holds the sun, so the live one only casts its shadows on it
-				baked = SourceShadowBakedSun( baked, SourceBakedSunColor * lightmap.a, i.Position, i.ScreenPosition );
-				LightingTerms_t live = DynamicLighting( i, o, light );
-				color += ( live.vDiffuse - light.Diffuse ) * lerp( 1, light.DiffuseOcclusion, light.DirectDiffuseOcclusion ) * light.DiffuseColor
-					+ ( live.vSpecular - light.Specular ) * lerp( 1, light.SpecularOcclusion, light.DirectSpecularOcclusion );
-				light.Diffuse = live.vDiffuse;
-			}
+			if ( any( SourceBakedSunColor > 0 ) ) color += SplitBakedSun( i, o, lightmap, baked, light );
 			indirectDiffuse = baked;
 			color += ( baked * o.Albedo - light.IndirectDiffuse * light.DiffuseColor ) * light.DiffuseOcclusion;
 		}

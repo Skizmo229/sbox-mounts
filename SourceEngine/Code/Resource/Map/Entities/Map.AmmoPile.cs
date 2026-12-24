@@ -14,19 +14,15 @@ partial class MapLoader
 
 		protected override Component Configure( MapEntity entity, GameObject instance )
 		{
-			MakeUsable( entity, instance );
+			MakeNetworkRoot( instance );
+			if ( entity.Integer( "solid", 6 ) == 0 )
+			{
+				var trigger = instance.AddComponent<ModelCollider>();
+				trigger.IsTrigger = true;
+				trigger.Static = true;
+				trigger.Model = instance.GetComponent<ModelRenderer>().Model;
+			}
 			return addPickup( instance );
 		}
-	}
-
-	/// <summary>Lets a player press use on a prop, even one that nothing collides with.</summary>
-	private static void MakeUsable( MapEntity entity, GameObject instance )
-	{
-		MakeNetworkRoot( instance );
-		if ( entity.Integer( "solid", 6 ) != 0 ) return;
-		var trigger = instance.AddComponent<ModelCollider>();
-		trigger.IsTrigger = true;
-		trigger.Static = true;
-		trigger.Model = instance.GetComponent<ModelRenderer>().Model;
 	}
 }

@@ -102,37 +102,11 @@ internal sealed partial class SourceMaterialBuilder
 
 		// An available cloak pass leaves the base material opaque until the cloak is active.
 		var cloak = shader == "vertexlitgeneric" && parameters.Boolean( "$cloakpassenabled" ) && parameters.Float( "$cloakfactor" ) > 0;
-		// Military Conflict: Vietnam's tree sway moves the vertices of leaves, rice and flags in world space
-		var treeSway = Host.HasTreeSway && !cloak && shader == "vertexlitgeneric" && parameters.Boolean( "$treeswayenabled" );
-		var surfaceShader = cloak ? "vertexlitgeneric_cloak" : treeSway ? "mcv/vertexlitgeneric_treesway" : transition ? "worldvertextransition"
-			: shaderName == "monitorscreen" ? shaderName : shader;
-		var material = CreateShaderMaterial( $"shaders/source1/{surfaceShader}.shader", resourceName );
-		if ( treeSway )
-		{
-			// VertexLitGeneric's defaults. The wind mask factor is lerp(1, the cl_tree_sway_dir direction, $treeswaywindmaskscale), and nothing sets
-			// that direction, so 1 - the scale on every axis. Without an intensity mask the shader reads white
-			material.Set( "g_vSourceTreeSway", new Vector4( parameters.Float( "$treeswayspeedphaselow", 2 ), parameters.Float( "$treeswayspeedphasehigh", 3 ),
-				parameters.Float( "$treeswaystrengthphaselow", 2 ), parameters.Float( "$treeswaystrengthphasehigh", 0.3f ) ) );
-			material.Set( "g_vSourceTreeSwayNoise", new Vector2( parameters.Float( "$treeswaynoisescalephaselow", 0.00005f ),
-				parameters.Float( "$treeswaynoisescalephasehigh", 0.001f ) ) );
-			material.Set( "g_vSourceTreeSwayWind", Vector3.One * (1 - parameters.Float( "$treeswaywindmaskscale", 0.7f )) );
-			if ( Load( "$treeswayintensitymask" ) is { } swayMask ) swayMask.Bind( material, "g_tSourceTreeSwayMask" );
-			else material.Set( "g_tSourceTreeSwayMask", Texture.White );
-		}
-		// CS:GO's LightmappedGeneric phong. $phong_nocsm aims it at a light the engine picks, which this mount doesn't know
-		var worldPhong = Host.HasWorldPhong && !modelSurface && (surfaceShader is "lightmappedgeneric" or "worldvertextransition")
-			&& parameters.Boolean( "$phong" ) && !parameters.Boolean( "$phong_nocsm" );
-		if ( worldPhong )
-		{
-			var mask = parameters.Pair( "$phongmaskcontrastbrightness", new Vector2( 1, 0 ) );
-			var mask2 = parameters.Pair( "$phongmaskcontrastbrightness2", new Vector2( 1, 0 ) );
-			material.Set( "g_flSourceWorldPhong", true );
-			material.Set( "g_vSourceWorldPhongExponent", new Vector4( parameters.Float( "$phongexponent", 5 ), parameters.Float( "$phongbasetint" ),
-				parameters.Float( "$phongexponent2", 5 ), parameters.Float( "$phongbasetint2" ) ) );
-			material.Set( "g_vSourceWorldPhongMask", new Vector4( mask.x, mask.y, mask2.x, mask2.y ) );
-			material.Set( "g_vSourceWorldPhongAmount", PhongAmount( "$phongamount" ) );
-			material.Set( "g_vSourceWorldPhongAmount2", PhongAmount( "$phongamount2" ) );
-		}
+		var surfaceShader = cloak ? "vertexlitgeneric_cloak" : transition ? "worldvertextransition" : shaderName == "monitorscreen" ? shaderName : shader;
+		var treeSway = HasTreeSway( surfaceShader, parameters );
+		var material = CreateShaderMaterial( $"shaders/source1/{(treeSway ? TreeSwayShader : surfaceShader)}.shader", resourceName );
+		if ( treeSway ) SetTreeSway( material, parameters, Load( "$treeswayintensitymask" ) );
+		var worldPhong = SetWorldPhong( material, surfaceShader, parameters );
 		if ( cloak )
 		{
 			material.Set( "g_flSourceCloakFactor", parameters.Float( "$cloakfactor" ) );
@@ -215,10 +189,7 @@ internal sealed partial class SourceMaterialBuilder
 			alphaTest ? 1 : Alpha( color ), 0, Alpha( normal ), 0 ) );
 		material.Set( "g_flSourceDetailAlphaPresent", Alpha( detail ) );
 		alpha.Bind( material );
-		var alphaReference = Math.Clamp( parameters.Float( "$alphatestreference", 0.5f ), 0, 1 );
-		if ( alphaReference == 0 && Host.ZeroAlphaReferenceIsDefault )
-			alphaReference = 0.5f;
-		material.Set( "g_flSourceAlphaTestReference", alphaTest ? alphaReference : -1 );
+		material.Set( "g_flSourceAlphaTestReference", alphaTest ? AlphaTestReference( parameters ) : -1 );
 		material.Set( "g_flSourceUseBaseAlpha", !ownsAlpha && !blendTint && (!cloak || translucent || alphaTest) );
 		material.Set( "g_flSourceBlendTintByBaseAlpha", blendTint );
 		SetFloat( "g_flSourceBlendTintColorOverBase", "$blendtintcoloroverbase", 0 );
@@ -317,12 +288,6 @@ internal sealed partial class SourceMaterialBuilder
 			texture?.Bind( material, input );
 		}
 		void SetFloat( string input, string key, float fallback ) => material.Set( input, parameters.Float( key, fallback ) );
-		// Tint and amount of a layer's highlight; .a scales its diffuse light
-		Vector4 PhongAmount( string key )
-		{
-			var value = parameters.Components( key );
-			return new Vector4( value.Length > 0 ? value[0] : 1, value.Length > 1 ? value[1] : 1, value.Length > 2 ? value[2] : 1, value.Length > 3 ? value[3] : 1 );
-		}
 		void SetVector( string input, string key, Vector3 fallback, bool linearize = false )
 		{
 			var vector = parameters.Vector( key, fallback );

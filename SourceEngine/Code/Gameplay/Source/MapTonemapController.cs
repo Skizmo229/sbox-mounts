@@ -7,11 +7,10 @@ namespace Source1;
 /// Source's env_tonemap_controller at runtime. The loader applies logic_auto inputs up front;
 /// this takes the ones fired later by triggers and relays (Portal 2 raises its exposure cap this way).
 /// </summary>
-public sealed class MapTonemapController : Component, IMapInput
+public sealed partial class MapTonemapController : Component, IMapInput
 {
 	[Property] public List<Tonemapping> Tonemappers { get; set; } = [];
 	[Property] public List<Bloom> Blooms { get; set; } = [];
-	[Property] public List<MapBloom> WeightedBlooms { get; set; } = [];
 
 	const float DefaultMinimum = 0.5f, DefaultMaximum = 2;
 
@@ -23,11 +22,7 @@ public sealed class MapTonemapController : Component, IMapInput
 			tonemapping.MinimumExposure = value;
 			tonemapping.MaximumExposure = Math.Max( value, tonemapping.MaximumExposure );
 		}
-		foreach ( var bloom in WeightedBlooms.Where( x => x.IsValid() ) )
-		{
-			bloom.MinimumExposure = value;
-			bloom.MaximumExposure = Math.Max( value, bloom.MaximumExposure );
-		}
+		EachWeighted( bloom => (bloom.MinimumExposure, bloom.MaximumExposure) = (value, Math.Max( value, bloom.MaximumExposure )) );
 	}
 
 	public void SetAutoExposureMax( float value )
@@ -35,8 +30,7 @@ public sealed class MapTonemapController : Component, IMapInput
 		if ( value <= 0 ) value = DefaultMaximum;
 		foreach ( var tonemapping in Tonemappers.Where( x => x.IsValid() ) )
 			tonemapping.MaximumExposure = Math.Max( tonemapping.MinimumExposure, value );
-		foreach ( var bloom in WeightedBlooms.Where( x => x.IsValid() ) )
-			bloom.MaximumExposure = Math.Max( bloom.MinimumExposure, value );
+		EachWeighted( bloom => bloom.MaximumExposure = Math.Max( bloom.MinimumExposure, value ) );
 	}
 
 	public void UseDefaultAutoExposure()
@@ -46,27 +40,21 @@ public sealed class MapTonemapController : Component, IMapInput
 			tonemapping.MinimumExposure = DefaultMinimum;
 			tonemapping.MaximumExposure = DefaultMaximum;
 		}
-		foreach ( var bloom in WeightedBlooms.Where( x => x.IsValid() ) )
-		{
-			bloom.MinimumExposure = DefaultMinimum;
-			bloom.MaximumExposure = DefaultMaximum;
-		}
+		EachWeighted( bloom => (bloom.MinimumExposure, bloom.MaximumExposure) = (DefaultMinimum, DefaultMaximum) );
 	}
 
 	public void SetTonemapRate( float value )
 	{
 		foreach ( var tonemapping in Tonemappers.Where( x => x.IsValid() ) )
 			tonemapping.Rate = Math.Max( 0, value );
-		foreach ( var bloom in WeightedBlooms.Where( x => x.IsValid() ) )
-			bloom.Rate = Math.Max( 0, value );
+		EachWeighted( bloom => bloom.Rate = Math.Max( 0, value ) );
 	}
 
 	public void SetBloomScale( float value )
 	{
 		foreach ( var bloom in Blooms.Where( x => x.IsValid() ) )
 			bloom.Strength = Math.Max( 0, value );
-		foreach ( var bloom in WeightedBlooms.Where( x => x.IsValid() ) )
-			bloom.Scale = Math.Max( 0, value );
+		EachWeighted( bloom => bloom.Scale = Math.Max( 0, value ) );
 	}
 
 	Doo.Block IMapInput.BuildInput( string input, string parameter, bool hasUser )

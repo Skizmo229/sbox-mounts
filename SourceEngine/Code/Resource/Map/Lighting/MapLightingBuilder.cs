@@ -3,7 +3,7 @@ using static Source1.BspWorldLightType;
 
 namespace Source1;
 
-internal sealed class MapLightingBuilder( BspFile bsp, MapLoader loader )
+internal sealed partial class MapLightingBuilder( BspFile bsp, MapLoader loader )
 {
 	internal sealed record PreparedProbes( int[] LightIds, List<PreparedLeaf> Leaves );
 	internal readonly record struct PreparedLeaf( int LeafIndex, BBox Bounds, Vector3Int Counts, BspProbeTextureData Textures );
@@ -166,6 +166,8 @@ internal sealed class MapLightingBuilder( BspFile bsp, MapLoader loader )
 				directional.IncludeStaticShadowCasters = true;
 				if ( !sunShadows )
 					directional.ShadowCascadeCount = 0;
+				else if ( loader.Host.SunShadows.Layers > 0 )
+					directional.ShadowCascadeCount = loader.Host.SunShadows.Layers;
 				component = directional;
 			}
 			else
@@ -203,15 +205,9 @@ internal sealed class MapLightingBuilder( BspFile bsp, MapLoader loader )
 	{
 		bool enabled = bsp.SunShadowsEnabled( skybox ) && bsp.worldLights.Any( light => light.Type == SkyLight && bsp.UsesImportedLightstyle( light ) && (light.Flags & BspWorldLightFlags.InAmbientCube) == 0 );
 
-		var sun = bsp.Format.HasBakedSunAmount ? bsp.ImportedSunIndex : -1;
-		var bindings = new SourceMaterialOverrides { MapSurface = true, PropSun = sun >= 0 ? bsp.worldLights[sun].Intensity : default };
+		var bindings = new SourceMaterialOverrides { MapSurface = true };
 		bindings.Flags["g_flSourceBakedSunShadows"] = enabled;
-		if ( enabled && sun >= 0 && bsp.HasLightmapSunAmount )
-		{
-			bindings.Vectors["g_vSourceBakedSunColor"] = bindings.PropSun;
-			// Toward the sun, for the sun highlight of map surfaces ($phong)
-			bindings.Vectors["g_vSourceSunDirection"] = -bsp.worldLights[sun].Normal;
-		}
+		AddBakedSun( bindings, enabled );
 		// shadow_control colors Source projected entity shadows. Applying it to the whole
 		// baked irradiance in a sun cascade can extinguish unrelated indoor lighting.
 		return bindings;

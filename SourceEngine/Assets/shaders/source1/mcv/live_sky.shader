@@ -1,4 +1,4 @@
-// HEADER: Description = "Military Conflict: Vietnam live sky: its Hosek-Wilkie sky, sun and stars under the volumetric clouds";
+// HEADER: Description = "Military Conflict: Vietnam live sky: its Hosek-Wilkie sky, sun, moon and stars under the volumetric clouds";
 
 #include "sbox/pass.slangh"
 
@@ -52,12 +52,16 @@ float3 HosekZ < Default3( 0, 0, 0 ); >;            // c12
 float4 SkyParams < Default4( 0, 1, 1, 0 ); >;      // c13: moon radius, turbidity, the cosine of the sun's radius, star turn
 float3 StarsTint < Default3( 1, 1, 1 ); >;         // c14
 float3 StarsPosition < Default3( 0, 0, 0 ); >;     // c15
+float4 MoonAngles < Default4( 0, 0, 0, 0 ); >;     // c16: its turns, and whether there is one
+float3 MoonLight < Default3( 0, 0, 1 ); >;         // c17: toward its light, seen from its front
 float4 Haze < Default4( 0, 0, 0, 0 ); >;           // c20: fog color, exponent; none at 0
 float CloudBrightness < Default( 1 ); >;           // the combine pass's c5
 float CloudsOn < Default( 0 ); >;
 
 CreateInputTexture2D( StarsTexture, Srgb, 8, "None", "_stars", "Sky", Default4( 0, 0, 0, 1 ) );
 Texture2D g_tStars < Channel( RGBA, Box( StarsTexture ), Srgb ); OutputFormat( RGBA8888 ); SrgbRead( true ); >;
+CreateInputTexture2D( MoonTexture, Srgb, 8, "None", "_moon", "Sky", Default4( 1, 1, 1, 1 ) );
+Texture2D g_tMoon < Channel( RGBA, Box( MoonTexture ), Srgb ); OutputFormat( RGBA8888 ); SrgbRead( true ); >;
 CreateInputTexture2D( CloudDomeTexture, Linear, 8, "None", "_clouds", "Sky", Default4( 0, 0, 0, 0 ) );
 Texture2D g_tCloudDome < Channel( RGBA, Box( CloudDomeTexture ), Linear ); OutputFormat( RGBA16161616F ); SrgbRead( false ); >;
 SamplerState StarSampler < Filter( BILINEAR ); AddressU( WRAP ); AddressV( CLAMP ); >;
@@ -106,14 +110,24 @@ float3 Turn( float3 d, float3 angles )
 
 	float luminance = dot( sky, float3( 0.299, 0.587, 0.114 ) );
 	float starsShown = (1 - (1 - night) * (SkyParams.y - 1) / 9) * pow( saturate( 1 - luminance ), 48 );
-	float3 color = sky;
-	if ( starsShown > 0 )
+	float3 color = sky + float3( 0.001 * d.z, 0.003, 0.015 - 0.009 * d.z ) * night;
+	float3 m = Turn( d, MoonAngles.xyz );
+	float moonRadius = SkyParams.x;
+	float moonDepth = MoonAngles.w > 0 ? moonRadius * moonRadius - dot( m.xy, m.xy ) : -1;
+	if ( moonDepth >= 0 )
+	{
+		// Its dark parts let the sky through by day, and no stars shine through its unlit side
+		float3 surface = g_tMoon.Sample( StarSampler, m.xy / (2 * moonRadius) + 0.5 ).rgb;
+		float3 normal = normalize( float3( m.xy, sqrt( moonDepth ) ) );
+		float lit = normal.z * max( dot( normal, MoonLight ), 0 );
+		color = lerp( color, lerp( surface, color, (1 - surface) * (1 - night) ), lit ) + 0.2 * lit;
+	}
+	else if ( starsShown > 0 )
 	{
 		float3 s = Turn( d, StarsPosition + float3( 0, 0, SkyParams.w ) );
 		float2 uv = float2( atan2( s.x, -s.y ) / (2 * Pi) + 0.5, acos( clamp( s.z, -1, 1 ) ) / Pi );
 		color += g_tStars.Sample( StarSampler, uv ).rgb * StarsTint * starsShown;
 	}
-	color += float3( 0.001 * d.z, 0.003, 0.015 - 0.009 * d.z ) * night;
 
 	if ( Haze.w > 0 )
 		color = lerp( color, Haze.rgb, pow( saturate( 1 - d.z ), Haze.w ) );

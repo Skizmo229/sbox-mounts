@@ -230,9 +230,6 @@ public partial class ViewModel : BaseWeaponModel
 		go.Enabled = true;
 	}
 
-	/// <summary>The body that the arms belong to.</summary>
-	private protected virtual SkinnedModelRenderer Wearer => _weapon.Holder?.Renderer;
-
 	protected override void OnUpdate()
 	{
 		if ( !Renderer.IsValid() || !Renderer.SceneModel.IsValid() ) return;
@@ -579,8 +576,7 @@ public partial class ViewModel : BaseWeaponModel
 		_reloading = false;
 		// A magazine can be ready while the action layer is still returning the hand to the grip.
 		if ( !_clips.Incremental && _animation?.Current is { } current && _animation.ActionLayers.ContainsKey( current ) ) return;
-		var clipLoaded = EmptyReloadIsWhole && _clips.Incremental && _clips.EmptyReload is not null && Current == _clips.EmptyReload;
-		Play( (clipLoaded ? null : ReloadStages.End) ?? IdleClip );
+		Play( (EndsWithEmptyReload ? null : ReloadStages.End) ?? IdleClip );
 	}
 
 	public override void OnReloadCancel()

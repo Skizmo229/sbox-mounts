@@ -3,13 +3,9 @@ using System;
 namespace Source1;
 
 /// <summary>Converts a Source particle system definition to the engine's ordinary particle components.</summary>
-internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFile> file, string name ) : ResourceLoader<SourceGameMount>
+internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFile> file, string name ) : ResourceLoader<SourceGameMount>
 {
-	/// <summary>Tags a system whose color is control point 1's, which the game sets as the effect's tint (Military Conflict: Vietnam's smoke and gas).</summary>
-	internal const string ControlPointColorTag = "source1_cp1_color";
-
 	private PrefabFile prefab;
-	internal string SourcePath => sourcePath;
 	private readonly SortedSet<string> unsupported = new( StringComparer.OrdinalIgnoreCase );
 
 	protected override object Load()
@@ -36,17 +32,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			throw new InvalidDataException( "Cyclic or excessively deep particle children." );
 
 		var root = parent is null ? new GameObject( true, system.Name ) : new GameObject( parent, true, system.Name );
-		if ( parent is null )
-		{
-			root.AddComponent<TemporaryEffect>().BecomeOrphan = true;
-			if ( Host.HasFadedContent && system.Text( "fallback replacement definition" ) is { Length: > 0 } cheaper && system.Number( "fallback max count", -1 ) is > 0 and var most )
-			{
-				var limit = root.AddComponent<SourceParticleLimit>();
-				limit.System = system.Name;
-				limit.Count = (int)most;
-				limit.Replacement = cheaper;
-			}
-		}
+		if ( parent is null ) root.AddComponent<TemporaryEffect>().BecomeOrphan = true;
+		if ( parent is null ) AddLimit( root, system );
 
 		var import = new SystemImport( this, system, root, parentImport );
 		import.Run( delay );
@@ -99,66 +86,12 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		}
 	}
 
-	/// <summary>A Refract material, whose normal map bends the scene behind the particle; it has no artwork of its own.</summary>
-	bool TryRefractMaterial( string material, out VmtFile source, out VmtParameters parameters, out SourceTexture normal, out Texture bend )
-	{
-		source = null;
-		parameters = default;
-		normal = null;
-		bend = null;
-		try
-		{
-			var asset = Host.GetSourceMaterial( material );
-			if ( !asset.RefractiveBeam || string.IsNullOrWhiteSpace( asset.BeamTexturePath ) ) return false;
-			source = asset.Source;
-			parameters = new VmtParameters( VmtFile.SelectParameters( source ), material );
-			normal = Host.GetSourceTexture( asset.BeamTexturePath );
-			bend = RefractNormal( normal, asset.BeamTexturePath );
-			return true;
-		}
-		catch ( FileNotFoundException e )
-		{
-			unsupported.Add( $"missing particle art: {e.FileName}" );
-			return false;
-		}
-	}
-
-	/// <summary>
-	/// Source's Refract scales the bend by the normal map's alpha when the map has one: a rain drop's map bends only where the drop is. The engine's
-	/// refraction reads only red and green, so the alpha is multiplied into them here. Maps cut into sequences are left as they are.
-	/// </summary>
-	Texture RefractNormal( SourceTexture source, string path )
-	{
-		if ( (source.Header.Flags & (VtfFlags.ONEBITALPHA | VtfFlags.EIGHTBITALPHA)) == 0 || source.Sheet is { Sequences.Length: > 0 } )
-			return source.GetFrame( 0 );
-		var vtf = source.ReadFrame( 0 );
-		var pixels = vtf.ReadRgbaPixels( 0, (0, 0, vtf.Header.Width, vtf.Header.Height) );
-		var rgba = new byte[pixels.Length * 4];
-		static byte Byte( float value ) => (byte)MathF.Round( Math.Clamp( value, 0, 1 ) * 255 );
-		for ( var i = 0; i < pixels.Length; i++ )
-		{
-			var pixel = pixels[i];
-			rgba[i * 4] = Byte( 0.5f + (pixel.x - 0.5f) * pixel.w );
-			rgba[i * 4 + 1] = Byte( 0.5f + (pixel.y - 0.5f) * pixel.w );
-			rgba[i * 4 + 2] = Byte( pixel.z );
-			rgba[i * 4 + 3] = Byte( pixel.w );
-		}
-		return Texture.Create( vtf.Header.Width, vtf.Header.Height ).WithName( $"source1/{Host.Ident}/{VmtFile.NormalizePath( path, ".vtf" )}.refract" )
-			.WithData( rgba ).WithMips().Finish();
-	}
-
 	/// <summary>Maps one system's operators. Fallbacks are the Source SDK's unpack defaults.</summary>
-	sealed class SystemImport( SourceParticlePrefabLoader loader, PcfFile.Element system, GameObject root, SystemImport parentImport )
+	sealed partial class SystemImport( SourceParticlePrefabLoader loader, PcfFile.Element system, GameObject root, SystemImport parentImport )
 	{
 		readonly ParticleEffect effect = root.AddComponent<ParticleEffect>();
 		readonly SourceParticleVelocity velocity = new();
 		readonly List<SourceParticleInitializer> initializers = new();
-		/// <summary>Steps that need each particle's velocity, run after it is given.</summary>
-		readonly List<SourceParticleInitializer> lateInitializers = new();
-		/// <summary>Impact points this system's particles find, for children placed at them.</summary>
-		SourceParticleImpactLifetime impactLifetime;
-		SourceParticleLifetimes lifetimes;
-		SourceParticleLifetimes Lifetimes => lifetimes ??= root.AddComponent<SourceParticleLifetimes>();
 		readonly Dictionary<(int Point, int Group), SourceParticleWorldRepulsion> repulsionOutputs = new();
 		readonly List<SourceParticleAlphaOperator> alphaOperators = new();
 		readonly List<PcfFile.Element> radiusOps = new();
@@ -168,8 +101,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		readonly List<PcfFile.Element> yawSpinOps = new();
 		readonly List<PcfFile.Element> rotationOscillations = new();
 		readonly List<PcfFile.Element> colorFades = new();
-		/// <summary>The color is control point 1's, set every frame: the game hands it over as the effect's tint.</summary>
-		bool colorFromControlPoint;
 		readonly List<Func<float, float?>> radiusGraphs = new();
 		readonly List<Func<float, float?>> alphaGraphs = new();
 		PcfFile.Element ropePercentageAlpha;
@@ -188,13 +119,11 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		ParticleFloat trailLength;
 		int sequenceMin;
 		int sequenceMax;
-		(int First, int Last) secondSequences;
 		float alphaMin = 1;
 		float alphaMax = 1;
 		float emissionStart;
 		float emissionDuration;
 		bool emissionForever;
-		bool startsAtParent;
 		const float LoopDuration = 86400;
 		bool spriteCard;
 
@@ -217,10 +146,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			ReadEmissionTiming();
 			foreach ( var op in Ops( "initializers" ) ) Initializer( op );
-			// Steps that read the particle's flight run in one list with the velocity, after the others; the engine's controllers don't
-			// keep the order they were added in.
-			var initialization = initializers.Count > 0 || lateInitializers.Count > 0 ? root.AddComponent<SourceParticleInitialization>() : null;
-			if ( lateInitializers.Count == 0 && initialization is not null ) initialization.Steps = initializers.ToArray();
+			if ( initializers.Count > 0 || lateInitializers.Count > 0 ) root.AddComponent<SourceParticleInitialization>().Steps = initializers.ToArray();
 			ApplyTimedFields();
 			foreach ( var op in Ops( "operators" ) ) Operator( op, delay );
 			foreach ( var op in Ops( "constraints" ) ) Constraint( op );
@@ -275,15 +201,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			}
 			ApplyRadius();
 			ApplyRotation();
-			if ( colorFromControlPoint )
-			{
-				// Written each frame, it wins over the birth color and any fade; the tint carries the color itself.
-				effect.Gradient = Color.White.WithAlpha( ColorValue( system, "color", Color.White ).a );
-				colorFades.Clear();
-				root.Tags.Add( ControlPointColorTag );
-			}
 			ApplyVelocity();
-			if ( lateInitializers.Count > 0 ) initialization.Steps = [.. initializers, .. lateInitializers];
+			FinishInitializers();
 
 			foreach ( var op in Ops( "emitters" ) ) Emitter( op, delay );
 			foreach ( var op in Ops( "renderers" ) ) Renderer( op );
@@ -352,20 +271,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 		static string Name( PcfFile.Element op ) => op.FunctionName;
 
-		/// <summary>The steps of CS:GO's particle precipitation, which only that uses.</summary>
-		bool Weather => loader.Host?.HasParticlePrecipitation == true;
-
-		/// <summary>Whether an initializer after this one sets the particle's lifetime again.</summary>
-		bool LifetimeSetLater( PcfFile.Element op ) => Ops( "initializers" ).SkipWhile( x => x != op ).Skip( 1 )
-			.Any( x => Name( x ).ToLowerInvariant() is "lifetime random" or "lifetime from sequence" );
-
-		T AddLateInitializer<T>() where T : SourceParticleInitializer, new()
-		{
-			var step = root.AddComponent<T>();
-			lateInitializers.Add( step );
-			return step;
-		}
-
 		void Skip( PcfFile.Element op, string detail = null )
 		{
 			Unsupported.Add( detail is null ? Name( op ) : $"{Name( op )} ({detail})" );
@@ -389,6 +294,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		{
 			var name = Name( op ).ToLowerInvariant();
 			if ( name is not ("color random" or "pre-age noise" or "lifetime pre-age noise") ) CheckStrengthFade( op );
+			if ( ExtraInitializer( name, op ) ) return;
 			switch ( name )
 			{
 				case "pre-age noise":
@@ -405,10 +311,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "lifetime random":
 					timedFields.Remove( LifetimeField );
 					effect.Lifetime = Range( op, "lifetime_min", "lifetime_max", 0, "lifetime_random_exponent" );
-					// Source ends a particle the frame after its life runs out, however short. s&box keeps one that starts with less than about
-					// 0.0001 s for good, so a random life from 0 left glows on Military Conflict: Vietnam's debris for ever.
-					if ( loader.Host.HasFadedContent && op.Number( "lifetime_min", 0 ) < ShortestLife )
-						effect.Lifetime = RandomRange( ShortestLife, Math.Max( op.Number( "lifetime_max", 0 ), ShortestLife ), op.Number( "lifetime_random_exponent", 1 ) );
 					break;
 				case "trail length random":
 					trailLength = Range( op, "length_min", "length_max", 0.1f, "length_random_exponent" );
@@ -421,19 +323,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					timedFields.Remove( AlphaField );
 					alphaMin = op.Number( "alpha_min", 255 ) / 255;
 					alphaMax = op.Number( "alpha_max", 255 ) / 255;
-					break;
-				case "color lit per particle" when loader.Host.HasFadedContent:
-					// A random color blended toward the light where the particle starts, between two limits. Drawn as in full light.
-					var litAlpha = ColorValue( system, "color", Color.White ).a;
-					var fullLight = ColorValue( op, "tint clamp max", Color.White ) * op.Number( "light amplification amount", 1 );
-					Color Lit( string key ) => Color.Lerp( ColorValue( op, key, Color.White ), fullLight, op.Number( "light bias" ) ).WithAlpha( litAlpha );
-					effect.Gradient = new ParticleGradient
-					{
-						Type = ParticleGradient.ValueType.Range,
-						Evaluation = ParticleGradient.EvaluationType.Particle,
-						ConstantA = Lit( "color1" ),
-						ConstantB = Lit( "color2" )
-					};
 					break;
 				case "color random":
 					if ( op.Number( "tint_perc" ) != 0 ) Skip( op, "world lighting tint" );
@@ -464,9 +353,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "sequence random":
 					sequenceMin = (int)op.Number( "sequence_min" );
 					sequenceMax = (int)op.Number( "sequence_max" );
-					break;
-				case "sequence two random" when loader.Host.HasTwoPartSprites:
-					secondSequences = ((int)op.Number( "sequence_min" ), (int)op.Number( "sequence_max" ));
 					break;
 				case "lifetime from sequence":
 					sequenceLifetime = op;
@@ -517,8 +403,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					parent.RandomParent = op.Boolean( "Random Parent Particle Distribution" );
 					parent.Increment = (int)op.Number( "Particle Increment Amount", 1 );
 					parent.VelocityScale = op.Number( "Inherited Velocity Scale" );
-					if ( loader.Host?.EndsParentlessParticles == true ) parent.Lifetimes = Lifetimes;
-					startsAtParent = true;
+					StartAtParent( parent );
 					break;
 				case "position along path random":
 				case "position along path sequential":
@@ -555,48 +440,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					sphereWarp ??= AddInitializer<SourceParticleSphereWarp>();
 					sphereWarp.AxisScale *= warp;
 					break;
-				// Precipitation's systems are created at control point 1, where the mount places them, so an offset from that point is
-				// an offset from the effect.
-				case "position modify offset random" when Weather && sphere is not null
-					&& op.Number( "control_point_number" ) == sphere.Number( "control_point_number" ):
-					PositionOffset( op );
-					break;
 				case "position modify offset random":
 					if ( ControlPointZero( op, "control_point_number" ) ) PositionOffset( op );
-					break;
-				case "lifetime from time to impact" when Weather:
-					impactLifetime = AddLateInitializer<SourceParticleImpactLifetime>();
-					impactLifetime.Length = op.Number( "maximum trace length", 1024 );
-					impactLifetime.Offset = op.Number( "trace offset" );
-					impactLifetime.Bias = Vector( op, "bias distance", Vector3.One );
-					impactLifetime.Tolerance = op.Number( "trace recycle tolerance", 64 );
-					impactLifetime.Cached = (int)op.Number( "maximum points to cache", 16 );
-					impactLifetime.SetsLifetime = !LifetimeSetLater( op );
-					impactLifetime.Lifetimes = Lifetimes;
-					break;
-				case "cull relative to ray trace environment" when Weather:
-					var adjusts = op.Boolean( "velocity test adjust lifespan" );
-					if ( adjusts && LifetimeSetLater( op ) ) break;
-					var environment = op.Text( "ray trace environment name", "PRECIPITATION" );
-					if ( !environment.StartsWith( "PRECIPITATION", StringComparison.OrdinalIgnoreCase ) )
-					{
-						Skip( op, $"ray trace environment {environment}" );
-						break;
-					}
-					var cull = AddLateInitializer<SourceParticleEnvironmentCull>();
-					cull.Blockers = environment.Equals( "PRECIPITATIONBLOCKER", StringComparison.OrdinalIgnoreCase );
-					cull.Direction = Vector( op, "test direction", Vector3.Up );
-					cull.Normal = Vector( op, "cull normal" );
-					cull.UseVelocity = op.Boolean( "use velocity for test direction" );
-					cull.CullOnMiss = op.Boolean( "cull on miss" );
-					cull.AdjustLifespan = adjusts;
-					cull.Lifetimes = Lifetimes;
-					break;
-				case "position from parent cache" when Weather:
-					var cached = AddInitializer<SourceParticleImpactPosition>();
-					cached.Source = parentImport?.impactLifetime;
-					cached.Offset = VectorRange( Vector( op, "Local Offset Min" ), Vector( op, "Local Offset Max" ) );
-					cached.Lifetimes = Lifetimes;
 					break;
 				case "remap initial distance to control point to scalar":
 					if ( (int)op.Number( "output field", RadiusField ) != RadiusField || op.Number( "control point" ) != 0 || op.Boolean( "ensure line of sight" ) )
@@ -640,7 +485,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		const int RadiusField = 3;
 		const int TrailLengthField = 10;
 		const int RollField = 4;
-		const int ColorField = 6;
 		const int AlphaField = 7;
 		/// <summary>Source's PARTICLE_ATTRIBUTE_ALPHA2, the alternate alpha.</summary>
 		const int AlternateAlphaField = 16;
@@ -693,7 +537,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			switch ( field )
 			{
 				case LifetimeField:
-					effect.Lifetime = loader.Host.HasFadedContent ? new ParticleFloat( Math.Max( min, ShortestLife ), Math.Max( max, ShortestLife ) ) : new ParticleFloat( min, max );
+					effect.Lifetime = new ParticleFloat( Lasting( min ), Lasting( max ) );
 					break;
 				case RadiusField:
 					effect.InitialScale = new ParticleFloat( min * 2, max * 2 );
@@ -796,6 +640,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			var name = Name( op ).ToLowerInvariant();
 			if ( name is not ("rotation spin roll" or "distance to control points scale" or "remap distance to control point to scalar")
 				&& (name != "oscillate scalar" || (int)op.Number( "oscillation field", 7 ) != 7) ) CheckStrengthFade( op );
+			if ( ExtraOperator( name, op ) ) return;
 			switch ( name )
 			{
 				case "movement basic":
@@ -822,17 +667,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "alpha fade out random":
 				case "alpha fade and decay":
 					AddAlphaFade( op );
-					break;
-				// CS:GO's branch: a SimpleSpline fade over a share of the life, from the initial alpha.
-				case "alpha fade in simple" when loader.Host.HasFadedContent:
-				case "alpha fade out simple" when loader.Host.HasFadedContent:
-					var outward = name == "alpha fade out simple";
-					var share = op.Number( outward ? "proportional fade out time" : "proportional fade in time", 0.25f );
-					var simple = AlphaOperator<SourceParticleAlphaFade>();
-					(simple.FadeOut, simple.Offset, simple.Duration, simple.Edge, simple.Proportional, simple.Ease) = (outward, 0, new( share, share ), 0, true, true);
-					break;
-				case "movement max velocity" when loader.Host.HasFadedContent:
-					root.AddComponent<SourceParticleMaxVelocity>().Maximum = op.Number( "Maximum Velocity" );
 					break;
 				case "radius scale":
 					radiusOps.Add( op );
@@ -890,13 +724,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				case "color fade":
 					if ( op.Number( "fade_start_time" ) < op.Number( "fade_end_time", 1 ) ) colorFades.Add( op );
 					break;
-				// Military Conflict: Vietnam's smoke and gas grenades (CS:GO's branch) copy control point 1 into the color, 0 to 255 in and out, so the point's
-				// value is the color as it is. The game sets it from the grenade's own color, which reaches the effect as its tint.
-				case "remap control point to vector" when loader.Host.HasFadedContent && (int)op.Number( "output field" ) == ColorField
-					&& (int)op.Number( "input control point number" ) == 1 && op.Number( "input maximum" ) == op.Number( "output maximum" )
-					&& op.Number( "input minimum" ) == op.Number( "output minimum" ) && op.Number( "input minimum" ) == 0:
-					colorFromControlPoint = true;
-					break;
 				case "graph scalar":
 					GraphScalar( op );
 					break;
@@ -931,8 +758,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 						break;
 					}
 					if ( !ControlPointZero( op, "control_point_number" ) ) break;
-					// At a parent's particle it starts further than this from the control point, which never holds it.
-					if ( startsAtParent && loader.Host?.EndsParentlessParticles == true && op.Number( "distance fade range" ) > 0 ) break;
+					if ( StartsPastFade( op ) ) break;
 					var fadeStart = op.Number( "start_fadeout_min", 1 );
 					var fadeEnd = op.Number( "end_fadeout_max", 1 );
 					// Respawn's distance fade range lets go as the particle gets that far from the control point; at its launch
@@ -1319,15 +1145,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		void ApplyVelocity()
 		{
 			if ( velocity.HasWorld ) effect.InitialVelocity = VectorRange( velocity.WorldMin, velocity.WorldMax );
-			if ( !velocity.HasLocal ) return;
-
-			if ( lateInitializers.Count > 0 )
-			{
-				var step = root.AddComponent<SourceParticleLocalVelocity>();
-				step.Velocity = VectorRange( velocity.LocalMin, velocity.LocalMax );
-				lateInitializers.Insert( 0, step );
-				return;
-			}
+			if ( !velocity.HasLocal || AddLateVelocity() ) return;
 
 			var local = root.AddComponent<SourceParticleInitialVelocity>();
 			local.LocalSpace = true;
@@ -1390,13 +1208,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				fade.Period = op.Number( "operator fade oscillate" );
 			}
 			emitter.Burst = continuous ? system.Number( "initial_particles" ) : Math.Clamp( op.Number( "num_to_emit", 100 ), 0, effect.MaxParticles );
-			if ( Weather && continuous && fade is null && op.Number( "emission count scale control point", -1 ) is >= 0 and var point )
-			{
-				var scale = root.AddComponent<SourceParticleEmissionScale>();
-				scale.Emitter = emitter;
-				scale.ControlPoint = (int)point;
-				scale.Rate = emitter.Rate.ConstantValue;
-			}
+			if ( continuous && fade is null ) ScaleEmission( op, emitter );
 		}
 
 		ParticleEmitter Shape()
@@ -1457,17 +1269,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				ModelRenderer( op );
 				return;
 			}
-			// CS:GO's branch: an explosion's flash, a dynamic light at each particle.
-			if ( name == "Render lights" && loader.Host.HasFadedContent )
-			{
-				var lights = root.AddComponent<SourceParticleLights>();
-				lights.Primary = ColorValue( op, "Primary Color", Color.White );
-				lights.Secondary = ColorValue( op, "Secondary Color", Color.White );
-				lights.Exponent = (int)op.Number( "Exponent" );
-				lights.Radius = new( op.Number( "Radius Min", 100 ), op.Number( "Radius Max", 100 ) );
-				lights.Lifetime = op.Number( "Lifetime" );
-				return;
-			}
+			if ( ExtraRenderer( name, op ) ) return;
 			if ( name is not "render_animated_sprites" and not "render_sprite_trail" and not "render_rope" )
 			{
 				Skip( op );
@@ -1476,24 +1278,11 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			var material = system.Text( "material" );
 			if ( string.IsNullOrWhiteSpace( material ) ) return;
-			VmtFile source;
-			VmtParameters parameters;
-			SourceTexture sourceTexture;
-			Texture refractNormal = null;
-			// A Refract material's sprite is its normal map. Screen-space systems (drops on the lens) stay undrawn.
-			var refracts = false;
-			if ( name != "render_rope" && !system.Boolean( "screen space effect" ) && loader.Host.RefractsParticles( loader.SourcePath )
-				&& loader.TryRefractMaterial( material, out source, out parameters, out sourceTexture, out refractNormal ) )
-				refracts = true;
-			else if ( !loader.TryMaterial( material, name == "render_rope", out source, out parameters, out sourceTexture ) )
-				return;
+			if ( !TryRefractMaterial( name, material, out var source, out var parameters, out var sourceTexture )
+				&& !loader.TryMaterial( material, name == "render_rope", out source, out parameters, out sourceTexture ) ) return;
 
 			// Visibility-proxy flashes are camera effects. Their flat texture would draw as a world-space rectangle.
-			var proxied = parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0;
-			// Military Conflict: Vietnam's flares, fires and fuses glow this way: drawn over the world while their point can be seen (the overlay layer).
-			if ( proxied && loader.Host.HasFadedContent && op.Number( "Visibility Proxy Input Control Point Number", -1 ) == 0 )
-				root.AddComponent<SourceParticleVisibilityProxy>().Radius = op.Number( "Visibility Proxy Radius", 1 );
-			else if ( proxied )
+			if ( parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0 && !DrawsWhileVisible( op ) )
 			{
 				Skip( op, "camera visibility proxy" );
 				return;
@@ -1515,7 +1304,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 
 			var trail = name == "render_sprite_trail";
 			var rateAsFps = op.Boolean( "use animation rate as FPS" );
-			Texture coloredShapes = null;
 			if ( sourceTexture.Sheet is { } sheet )
 			{
 				sequenceMin = Math.Clamp( sequenceMin, 0, sheet.Sequences.Length - 1 );
@@ -1524,15 +1312,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				effect.SnapToFrame = source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase ) && !parameters.Boolean( "$blendframes", true );
 				effect.SequenceTime = 0;
 				effect.SequenceId = new ParticleFloat( sequenceMin, sequenceMax + 0.999f );
-				// Alpha from the first sequence, color from the second. Read from one, smoke takes on the fire pictures that share its sheet.
-				if ( loader.Host.HasTwoPartSprites && name == "render_animated_sprites" && source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase )
-					&& parameters.Boolean( "$dualsequence" ) && parameters.Integer( "$sequence_blend_mode", 0 ) == 1 )
-				{
-					var firstColor = Math.Clamp( secondSequences.First, 0, sheet.Sequences.Length - 1 );
-					(coloredShapes, var pairs) = sourceTexture.GetColoredShapes( $"source1/{loader.Host.Ident}/{material}", (sequenceMin, sequenceMax),
-						(firstColor, Math.Clamp( secondSequences.Last, firstColor, sheet.Sequences.Length - 1 )) );
-					effect.SequenceId = new ParticleFloat( 0, pairs - 0.001f );
-				}
+				ColorShapes( name, material, source, parameters, sourceTexture );
 				effect.SequenceFitToLifetime = op.Boolean( "animation_fit_lifetime" );
 				var span = sheet.Sequences[sequenceMin].FrameSpan;
 				var rate = op.Number( "animation rate", trail ? 0.1f : 1 );
@@ -1543,7 +1323,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 					Unsupported.Add( "sequences with different durations (timed from the first)" );
 			}
 
-			if ( !refracts && source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
+			if ( bend is null && source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
 			{
 				Unsupported.Add( $"Refract material, not drawn ({material})" );
 				return;
@@ -1570,10 +1350,9 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				return;
 			}
 
-			var renderer = refracts ? AddRefractRenderer( parameters, refractNormal ) : AddRenderer( source, parameters, coloredShapes ?? sourceTexture.GetFrame( 0 ) );
+			var renderer = bend is null ? AddRenderer( source, parameters, sourceTexture ) : AddRefractRenderer( parameters );
 			spriteCard = source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase );
-			if ( refracts ) effect.Tint = effect.Tint.WithAlpha( 0 );
-			else if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
+			if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
 				effect.Tint = effect.Tint.WithAlpha( Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ) );
 			// Respawn's systems carry an HDR color scale (Titanfall's bright energy glows) on top of the material's overbright.
 			var overbright = parameters.Float( "$overbrightfactor", 1 ) * system.Number( "color HDR scale", 1 );
@@ -1586,20 +1365,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 				root.GetOrAddComponent<SourceParticleSelfBlend>().Weight = overbright * addSelf;
 			}
 
-			if ( renderer.Additive && !proxied && loader.Host.SortsGlowingSprites )
-			{
-				renderer.Additive = false;
-				root.AddComponent<SourceParticleSortedGlow>();
-			}
-
-			// Of the materials, only SpriteCard has these. Its defaults for the fade are past anything but a sprite the eye is inside of.
-			if ( spriteCard && !trail && loader.Host.LimitsSpriteSize )
-			{
-				renderer.ApparentSizeFade = new( parameters.Float( "$startfadesize", 10 ), parameters.Float( "$endfadesize", 20 ) );
-				var smallest = parameters.Float( "$minsize" );
-				var largest = MathF.Max( smallest, parameters.Float( "$maxsize", 20 ) );
-				if ( smallest > 0 || largest < 20 ) root.AddComponent<SourceParticleApparentSize>().Limits = new( smallest, largest );
-			}
+			FinishSprite( renderer, parameters, trail );
 
 			// Source sorts translucent sprites back to front by default. Additive blending is order independent.
 			if ( !renderer.Additive && system.Boolean( "Sort particles", true ) )
@@ -1653,30 +1419,10 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 			renderer.CastShadows = false;
 		}
 
-		/// <summary>
-		/// Source's Refract draws only the scene behind the sprite, bent by its normal map; the sprite's own artwork is kept invisible. Its
-		/// $refractamount is a share of the screen, the engine's strength a number of pixels: this takes a screen 1080 pixels high. Its sign,
-		/// which only turns the bend around, is dropped.
-		/// </summary>
-		ParticleSpriteRenderer AddRefractRenderer( VmtParameters parameters, Texture frame )
-		{
-			const float ReferenceHeight = 1080;
-			var renderer = root.AddComponent<ParticleSpriteRenderer>();
-			renderer.Sprite = Sprite.FromTexture( frame );
-			renderer.Sprite.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
-			renderer.Additive = false;
-			renderer.NormalTexture = frame;
-			renderer.Refraction = true;
-			renderer.RefractionStrength = MathF.Abs( parameters.Float( "$refractamount", 2 ) ) * ReferenceHeight;
-			renderer.DepthFeather = parameters.DepthFeather( "refract" );
-			renderer.FogStrength = parameters.Boolean( "$nofog" ) ? 0 : 1;
-			return renderer;
-		}
-
-		ParticleSpriteRenderer AddRenderer( VmtFile source, VmtParameters parameters, Texture texture )
+		ParticleSpriteRenderer AddRenderer( VmtFile source, VmtParameters parameters, SourceTexture texture )
 		{
 			var renderer = root.AddComponent<ParticleSpriteRenderer>();
-			renderer.Sprite = Sprite.FromTexture( texture );
+			renderer.Sprite = Sprite.FromTexture( coloredShapes ?? texture.GetFrame( 0 ) );
 			renderer.Sprite.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
 			renderer.Additive = parameters.Boolean( "$additive" ) || parameters.Integer( "$spriterendermode", 0 ) == 5;
 			renderer.Lighting = source.ShaderName.Equals( "VertexLitGeneric", StringComparison.OrdinalIgnoreCase );
@@ -1699,9 +1445,6 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, Lazy<PcfFil
 		var b = op.Number( max, fallback ) * scale;
 		return RandomRange( a, b, exponent is null ? 1 : op.Number( exponent, 1 ) );
 	}
-
-	/// <summary>The shortest life s&box ends by itself, in seconds: below about 0.0001 a particle stays for good.</summary>
-	const float ShortestLife = 0.001f;
 
 	static ParticleFloat RandomRange( float a, float b, float power )
 	{

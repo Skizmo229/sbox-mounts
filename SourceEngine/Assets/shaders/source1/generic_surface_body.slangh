@@ -105,7 +105,7 @@
 		return SourceLightmap == 2 ? linearMap.Sample( SourceBilinearClamp, uv ) : srgbMap.Sample( SourceBilinearClamp, uv );
 	}
 
-	// generic_ps.hlsl's SourceBakedLighting. Alpha is how much of it is the sun's, with SourceBakedSunColor
+	// generic_ps.hlsl's SourceBakedLighting. Alpha is how much of it is the sun's (mcv/baked_sun.slangh)
 	float4 BakedLighting( float2 uv, float3 normal, bool ssbump, float3 detail )
 	{
 		float4 irradiance;
@@ -129,38 +129,7 @@
 		return irradiance * max( 0, SourceLightmapScale );
 	}
 
-#if SOURCE_WORLD_PHONG
-	// lightmappedgeneric_ps (CS:GO's): how much of the sun the lightmap holds, for its phong; a bumped one's three planes added up.
-	// Only HDR lightmaps carry it
-	float BakedSunShare( float2 uv )
-	{
-		if ( SourceLightmap != 2 )
-			return 0;
-		float share = SourceHasBumpLightmap > 0.5 && SourceHasNormal > 0.5 && SourceDiffuseBumpLighting > 0.5
-			? ReadLightmap( SourceLightmap1Linear, SourceLightmap1Srgb, uv ).a + ReadLightmap( SourceLightmap2Linear, SourceLightmap2Srgb, uv ).a
-				+ ReadLightmap( SourceLightmap3Linear, SourceLightmap3Srgb, uv ).a
-			: ReadLightmap( SourceLightmapLinear, SourceLightmapSrgb, uv ).a;
-		return share * 16;
-	}
-
-	// ...and what masks it: the envmap mask, as for the reflection
-	float3 WorldPhongMask( float2 uv, float4 baseColor, float4 normalTexel, float time )
-	{
-		float3 mask = float3( 1, 1, 1 );
-		if ( SourceEnvMask == 2 )
-			mask = normalTexel.aaa;
-		else if ( SourceEnvMask == 1 )
-			mask = 1 - baseColor.a;
-		else if ( SourceEnvMask == 3 )
-			mask = SourceMask( 3, baseColor, normalTexel.a );
-		else if ( SourceHasEnvMask > 0.5 )
-		{
-			float2 maskUv = SourceUv( uv, SourceEnvMaskTransformU, SourceEnvMaskTransformV, SourceEnvMaskScroll, SourceEnvMaskProxyU, SourceEnvMaskProxyV, time );
-			mask = SourceSample( EnvMask, maskUv, EnvMaskSampling ).rgb;
-		}
-		return lerp( saturate( mask ), 1 - saturate( mask ), saturate( SourceEnvMaskInvert ) );
-	}
-#endif
+#include "mcv/baked_sun_body.slangh"
 
 	SourceRead Read( SurfaceInput<Varyings> i )
 	{
@@ -195,9 +164,7 @@
 		if ( !lightmapSsBump && SourceNormalEncoding == 1 )
 			lightmapNormal.z = sqrt( saturate( 1 - dot( lightmapNormal.xy, lightmapNormal.xy ) ) );
 
-#if SOURCE_WORLD_PHONG
 		float layerBlend = 0;
-#endif
 #if SOURCE_TRANSITION
 		{
 			float blend = saturate( i.Varyings.Blend.r * SourceBlendFactor );
@@ -213,9 +180,7 @@
 			float4 color2 = SurfaceSample( i, Color2, base2Uv, Color2Sampling );
 			color2.a = lerp( 1, color2.a, saturate( SourceTextureAlphaPresence.y ) );
 			baseColor = lerp( baseColor, color2, blend );
-#if SOURCE_WORLD_PHONG
 			layerBlend = blend;
-#endif
 			float4 normal2Texel = float4( 0.5, 0.5, 1, 1 );
 			float3 normal2 = float3( 0, 0, 1 );
 			if ( SourceHasNormal2 > 0.5 )
@@ -284,9 +249,7 @@
 		r.DetailEmission = detailEmission;
 		r.LightmapDetail = lightmapDetail;
 		r.Opacity = opacity;
-#if SOURCE_WORLD_PHONG
 		r.Blend = layerBlend;
-#endif
 		return r;
 	}
 
@@ -478,9 +441,7 @@
 		CombinerInput combiner = ShadingModelStandard::MaterialToCombinerInput( material );
 		bool lightmapped = IsLightmapped();
 		float sunAmount = 0;
-#if SOURCE_WORLD_PHONG
 		float3 worldPhong = 0;
-#endif
 		if ( !IsUnlit() )
 		{
 			if ( lightmapped )
@@ -513,38 +474,16 @@
 			}
 			if ( SourcePropLighting == 2 )
 				terms.vDiffuse = 0;
-			if ( any( SourceBakedSunColor > 0 ) && ( lightmapped || SourcePropLighting == 1 ) )
-				terms.vIndirectDiffuse = SourceShadowBakedSun( terms.vIndirectDiffuse, SourceBakedSunColor * sunAmount, material.WorldPosition, combiner.vPositionSs );
+			if ( HasBakedSun() && ( lightmapped || SourcePropLighting == 1 ) )
+				terms.vIndirectDiffuse = ShadowBakedSun( terms.vIndirectDiffuse, sunAmount, material.WorldPosition, combiner.vPositionSs );
 			else if ( SourceBakedSunShadows && g_DirectionalLightCascadeCount > 0 && ( lightmapped || SourcePropLighting != 0 ) )
 			{
 				float visibility = DirectionalLightShadow::GetVisibility( material.WorldPosition,
 					ComputeShadowReceiverNormal( material.WorldPosition ), combiner.vPositionSs );
 				terms.vIndirectDiffuse *= lerp( SrgbGammaToLinear( saturate( SourceBakedShadowTint ) ), 1, visibility );
 			}
-#if SOURCE_WORLD_PHONG
-			// lightmappedgeneric_ps's phong (CS:GO's): a highlight toward the sun where the lightmap says the sun reaches and its shadow
-			// allows, masked like the reflection and by the base texture's brightness, each layer with its own settings
-			if ( SourceWorldPhong > 0.5 && lightmapped )
-			{
-				float blend = r.Blend;
-				float share = any( SourceBakedSunColor > 0 ) ? BakedSunShare( i.Uv2 ) : 0;
-				if ( share > 0 && any( SourceSunDirection != 0 ) )
-				{
-					float lobe = saturate( dot( normalWs, SourceNormalize( view + normalize( SourceSunDirection ) ) ) );
-					float luminance = dot( baseColor.rgb, float3( 0.299, 0.587, 0.114 ) );
-					float2 masks = saturate( (luminance - 0.5) * SourceWorldPhongMask.xz + SourceWorldPhongMask.yw + 0.5 );
-					float2 lobes = pow( max( lobe, 1e-6 ).xx, max( SourceWorldPhongExponent.xz, 0 ) ) * masks;
-					float3 first = SourceWorldPhongAmount.rgb * lerp( float3( 1, 1, 1 ), baseColor.rgb, SourceWorldPhongExponent.y ) * lobes.x;
-					float3 second = SourceWorldPhongAmount2.rgb * lerp( float3( 1, 1, 1 ), baseColor.rgb, SourceWorldPhongExponent.w ) * lobes.y;
-					worldPhong = lerp( first, second, blend ) * WorldPhongMask( i.Uv, baseColor, normalTexel, time )
-						* (share * SourceSunVisibility( material.WorldPosition, combiner.vPositionSs ));
-				}
-				// The amounts' .a scales the diffuse light
-				float diffuseScale = max( 0, lerp( SourceWorldPhongAmount.a, SourceWorldPhongAmount2.a, blend ) );
-				terms.vIndirectDiffuse *= diffuseScale;
-				terms.vDiffuse *= diffuseScale;
-			}
-#endif
+			if ( lightmapped )
+				worldPhong = WorldPhong( i, r, baseColor, normalTexel, normalWs, view, time, material.WorldPosition, combiner.vPositionSs, terms );
 #if SOURCE_MODEL_LIGHTING
 			if ( SourcePhong > 0.5 )
 			{
@@ -653,10 +592,7 @@
 		bool baked = lightmapped || SourcePropLighting != 0;
 		float3 result = terms.vDiffuse * combiner.vDiffuseColor
 			+ terms.vIndirectDiffuse * ( baked ? material.Albedo : combiner.vDiffuseColor )
-			+ terms.vSpecular + terms.vIndirectSpecular + combiner.vEmissive;
-#if SOURCE_WORLD_PHONG
-		result += worldPhong;
-#endif
+			+ terms.vSpecular + terms.vIndirectSpecular + combiner.vEmissive + worldPhong;
 		float4 output = float4( max( result, float3( 0, 0, 0 ) ), opacity );
 		if ( FogEnabled && g_bFogEnabled )
 		{

@@ -99,11 +99,9 @@ internal sealed class SourceMaterialVariant
 	}
 }
 
-internal sealed class SourceMaterialOverrides
+internal sealed partial class SourceMaterialOverrides
 {
 	internal bool MapSurface { get; init; }
-	/// <summary>The sun that props add to their baked light, where the map keeps it apart. It isn't a material input.</summary>
-	internal Vector3 PropSun { get; init; }
 	internal Dictionary<string, int> Features { get; } = [];
 	internal Dictionary<string, int> Integers { get; } = [];
 	internal Dictionary<string, float> Scalars { get; } = [];

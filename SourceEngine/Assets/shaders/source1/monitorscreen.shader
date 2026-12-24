@@ -147,8 +147,6 @@ public struct MonitorScreen : ISurface
 	int SourcePropLighting;
 	bool SourceBakedSunShadows;
 	float3 SourceBakedShadowTint = float3( 0.73333333, 0.73333333, 0.73333333 );
-	// The sun's light in what is baked, where the map says how much of it there is. Zero: the tint above darkens all of it
-	float3 SourceBakedSunColor;
 	bool FogEnabled = true;
 
 	float3 SourcePropAmbient0;

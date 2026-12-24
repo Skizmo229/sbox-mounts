@@ -11,6 +11,9 @@ internal sealed class VectorIconLoader( string file ) : ResourceLoader<SourceGam
 	internal static Texture Draw( SourceGameMount mount, string file, string name, bool square = true, bool mirrored = false )
 	{
 		var svg = System.Text.Encoding.UTF8.GetString( mount.GetFileBytes( file ) );
+		// Some are saved with their drawing program's own tags left in but not declared, which nothing can read.
+		foreach ( var prefix in new[] { "sodipodi", "inkscape" }.Where( prefix => svg.Contains( $"{prefix}:" ) && !svg.Contains( $"xmlns:{prefix}=" ) ).ToArray() )
+			svg = svg.Replace( "<svg ", $"<svg xmlns:{prefix}=\"urn:{prefix}\" " );
 		var width = Size;
 		if ( !square && System.Text.RegularExpressions.Regex.Match( svg, @"viewBox=""\s*\S+\s+\S+\s+([\d.]+)\s+([\d.]+)" ) is { Success: true } box && box.Groups[2].Value.ToFloat() is > 0 and var height )
 			width = System.Math.Clamp( (Size * box.Groups[1].Value.ToFloat() / height).CeilToInt(), 1, Size * 8 );

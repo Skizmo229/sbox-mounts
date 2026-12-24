@@ -3,7 +3,7 @@ using System;
 namespace Source1;
 
 /// <summary>Game-side placement of effects converted by the Source mount.</summary>
-static class MountedEffects
+static partial class MountedEffects
 {
 	static string ParticlePath( string name, string mountName ) => $"mount://{mountName}/particles/{Uri.EscapeDataString( name.ToLowerInvariant() )}.prefab";
 
@@ -12,15 +12,6 @@ static class MountedEffects
 		&& Sandbox.Mounting.Directory.Get( mountName )?.GetByPath( ParticlePath( name, mountName ) ) is not null;
 
 	public static GameObject Prefab( string name, string mountName ) => Exists( name, mountName ) ? GameObject.GetPrefab( ParticlePath( name, mountName ) ) : null;
-
-	/// <summary>The system to play now: its replacement while as many of it are playing as it allows.</summary>
-	static GameObject Affordable( string name, string mountName )
-	{
-		var prefab = Prefab( name, mountName );
-		if ( !prefab.IsValid() || prefab.GetComponent<SourceParticleLimit>( true ) is not { } limit || Game.ActiveScene is not { } scene ) return prefab;
-		return scene.GetAllComponents<SourceParticleLimit>().Count( playing => playing.System == limit.System ) >= limit.Count
-			? Prefab( limit.Replacement, mountName ) ?? prefab : prefab;
-	}
 
 	public static GameObject Attach( string name, GameObject parent, string mountName, Transform? transform = null )
 	{

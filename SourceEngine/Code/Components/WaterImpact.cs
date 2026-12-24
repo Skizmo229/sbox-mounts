@@ -2,11 +2,8 @@ namespace Source1;
 
 /// <summary>Surface impacts on a mounted BSP fluid hull.</summary>
 [Hide]
-public sealed class WaterImpact : Component, Component.ITriggerListener
+public sealed partial class WaterImpact : Component, Component.ITriggerListener
 {
-	/// <summary>What entered the water: a ripple for something soft, small for a blade and large for a bullet or anything heavy.</summary>
-	public enum Sizes { Ripple, Small, Large }
-
 	[Property] public string Mount { get; set; }
 
 	/// <summary>Play a local splash where a resolved shot enters mounted water.</summary>
@@ -53,7 +50,8 @@ public sealed class WaterImpact : Component, Component.ITriggerListener
 	static void BroadcastSplash( Vector3 position, string mount, bool slime, bool rippleOnly )
 	{
 		if ( Application.IsDedicatedServer ) return;
-		if ( !rippleOnly ) WeaponEffects.WaterSplash( position, mount, slime );
-		else if ( !WeaponEffects.WaterParticle( position, mount, Sizes.Ripple ) ) FlatQuad.WaterRipple( position, Vector3.Up, mount );
+		if ( rippleOnly && WeaponEffects.WaterParticle( position, mount, Sizes.Ripple ) ) return;
+		if ( rippleOnly ) FlatQuad.WaterRipple( position, Vector3.Up, mount );
+		else WeaponEffects.WaterSplash( position, mount, slime );
 	}
 }

@@ -15,6 +15,8 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 	// The histogram spans these powers of two of brightness
 	const int Buckets = 512;
 	const float Darkest = -14, Brightest = 8;
+	/// <summary>Seconds between measurements, which hold the game up a little. The exposure takes longer to follow, unless the map has it jump.</summary>
+	float Interval => Rate > 0 ? 0.2f : 0.05f;
 
 	[Property] public float Scale { get; set; } = 1;
 	[Property] public float MinimumExposure { get; set; } = 0.5f;
@@ -69,7 +71,7 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 		commands.Attributes.GrabFrameTexture( "BloomScene" );
 		commands.Attributes.Set( "BloomExposure", Exposure );
 		commands.Attributes.Set( "BloomScale", Scale );
-		if ( Game.IsPlaying && Camera == Scene.Camera && !isReading && sinceReading > 0.05f )
+		if ( Game.IsPlaying && Camera == Scene.Camera && !isReading && sinceReading > Interval )
 			Measure( commands );
 		var gathered = commands.GetRenderTarget( "Source bloom", 2, ImageFormat.RGBA16161616F, ImageFormat.None, MultisampleAmount.MultisampleNone, 5 );
 		commands.SetRenderTarget( gathered );

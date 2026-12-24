@@ -1,0 +1,84 @@
+	// The struct's half of mcv/baked_sun.slangh, for generic_surface_body.slangh
+
+	bool HasBakedSun()
+	{
+#if SOURCE_BAKED_SUN
+		return any( SourceBakedSunColor > 0 );
+#else
+		return false;
+#endif
+	}
+
+	float3 ShadowBakedSun( float3 baked, float amount, float3 worldPosition, float4 screenPosition )
+	{
+#if SOURCE_BAKED_SUN
+		return SourceShadowBakedSun( baked, SourceBakedSunColor * amount, worldPosition, screenPosition );
+#else
+		return baked;
+#endif
+	}
+
+#if SOURCE_WORLD_PHONG
+	// lightmappedgeneric_ps (CS:GO's): how much of the sun the lightmap holds, for its phong; a bumped one's three planes added up.
+	// Only HDR lightmaps carry it
+	float BakedSunShare( float2 uv )
+	{
+		if ( SourceLightmap != 2 )
+			return 0;
+		float share = SourceHasBumpLightmap > 0.5 && SourceHasNormal > 0.5 && SourceDiffuseBumpLighting > 0.5
+			? ReadLightmap( SourceLightmap1Linear, SourceLightmap1Srgb, uv ).a + ReadLightmap( SourceLightmap2Linear, SourceLightmap2Srgb, uv ).a
+				+ ReadLightmap( SourceLightmap3Linear, SourceLightmap3Srgb, uv ).a
+			: ReadLightmap( SourceLightmapLinear, SourceLightmapSrgb, uv ).a;
+		return share * 16;
+	}
+
+	// ...and what masks it: the envmap mask, as for the reflection
+	float3 WorldPhongMask( float2 uv, float4 baseColor, float4 normalTexel, float time )
+	{
+		float3 mask = float3( 1, 1, 1 );
+		if ( SourceEnvMask == 2 )
+			mask = normalTexel.aaa;
+		else if ( SourceEnvMask == 1 )
+			mask = 1 - baseColor.a;
+		else if ( SourceEnvMask == 3 )
+			mask = SourceMask( 3, baseColor, normalTexel.a );
+		else if ( SourceHasEnvMask > 0.5 )
+		{
+			float2 maskUv = SourceUv( uv, SourceEnvMaskTransformU, SourceEnvMaskTransformV, SourceEnvMaskScroll, SourceEnvMaskProxyU, SourceEnvMaskProxyV, time );
+			mask = SourceSample( EnvMask, maskUv, EnvMaskSampling ).rgb;
+		}
+		return lerp( saturate( mask ), 1 - saturate( mask ), saturate( SourceEnvMaskInvert ) );
+	}
+#endif
+
+	// lightmappedgeneric_ps's phong (CS:GO's), only where a material sets SourceWorldPhong: a highlight toward the sun where the lightmap says the
+	// sun reaches and its shadow allows, masked like the reflection and by the base texture's brightness. SourceWorldPhongExponent holds both
+	// layers' exponents and base tints, SourceWorldPhongMask the contrast and brightness that make the mask from the base texture, and
+	// SourceSunDirection the direction toward the map's sun
+	float3 WorldPhong( SurfaceInput<Varyings> i, SourceRead r, float4 baseColor, float4 normalTexel, float3 normalWs, float3 view, float time,
+		float3 worldPosition, float4 screenPosition, inout LightingTerms_t terms )
+	{
+		float3 phong = 0;
+#if SOURCE_WORLD_PHONG
+		if ( SourceWorldPhong <= 0.5 )
+			return 0;
+		float blend = r.Blend;
+		float share = any( SourceBakedSunColor > 0 ) ? BakedSunShare( i.Uv2 ) : 0;
+		if ( share > 0 && any( SourceSunDirection != 0 ) )
+		{
+			float lobe = saturate( dot( normalWs, SourceNormalize( view + normalize( SourceSunDirection ) ) ) );
+			float luminance = dot( baseColor.rgb, float3( 0.299, 0.587, 0.114 ) );
+			float2 masks = saturate( (luminance - 0.5) * SourceWorldPhongMask.xz + SourceWorldPhongMask.yw + 0.5 );
+			float2 lobes = pow( max( lobe, 1e-6 ).xx, max( SourceWorldPhongExponent.xz, 0 ) ) * masks;
+			float3 first = SourceWorldPhongAmount.rgb * lerp( float3( 1, 1, 1 ), baseColor.rgb, SourceWorldPhongExponent.y ) * lobes.x;
+			float3 second = SourceWorldPhongAmount2.rgb * lerp( float3( 1, 1, 1 ), baseColor.rgb, SourceWorldPhongExponent.w ) * lobes.y;
+			phong = lerp( first, second, blend ) * WorldPhongMask( i.Uv, baseColor, normalTexel, time )
+				* (share * SourceSunVisibility( worldPosition, screenPosition ));
+		}
+		// The amounts' .a scales the diffuse light
+		float diffuseScale = max( 0, lerp( SourceWorldPhongAmount.a, SourceWorldPhongAmount2.a, blend ) );
+		terms.vIndirectDiffuse *= diffuseScale;
+		terms.vDiffuse *= diffuseScale;
+#endif
+		return phong;
+	}

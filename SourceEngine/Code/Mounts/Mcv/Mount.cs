@@ -205,6 +205,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// the squad and still be loading.
 	/// </summary>
 	internal override bool LoadsModelsUndisturbed => true;
+	/// <summary><see cref="WeaponOptions"/> gives every weapon its picture.</summary>
+	internal override bool HasLateWeaponPictures => true;
 	internal override bool NpcsFallWhenSpawned => true;
 	internal override string BodyGroupTitle( string model, string part ) => SoldierParts.Title( model, part );
 	internal override string BodyGroupChoiceTitle( string model, string part, int choice, int count ) =>

@@ -114,6 +114,7 @@ partial class MapLoader
 				Scroll = entity.Number( "ScrollSpeed" )
 			};
 #pragma warning restore CS0618
+			LightRope( cable, start );
 			go.Enabled = true;
 		}
 

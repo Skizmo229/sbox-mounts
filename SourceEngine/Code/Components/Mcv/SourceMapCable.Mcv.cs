@@ -5,6 +5,40 @@ public sealed partial class SourceMapCable
 	/// <summary>How much a texel of a cutout cable has to cover to be drawn.</summary>
 	[Property] public float AlphaReference { get; set; } = 0.7f;
 
+	/// <summary>The light at points evenly spaced along the cable, if it has any of its own.</summary>
+	[Property] public List<Color> Light { get; set; }
+
+	/// <summary>Where the points it hangs by are when it is still, from its start.</summary>
+	internal IEnumerable<Vector3> HangingPoints
+	{
+		get
+		{
+			int count = System.Math.Clamp( NodeCount, 2, 10 );
+			return Enumerable.Range( 0, count ).Select( i => SamplePath( i / (count - 1f) ) );
+		}
+	}
+
+	internal void SetLight( List<Color> light )
+	{
+		Light = light;
+		var line = GetComponent<LineRenderer>( true );
+#pragma warning disable CS0618
+		// Cutout cables take their light from the scene
+		if ( line.Texturing.Material.IsValid() ) return;
+#pragma warning restore CS0618
+		var alpha = line.Color.Evaluate( 0 ).a;
+		line.Color = new Gradient( light.Select( ( color, i ) => new Gradient.ColorFrame( i / (light.Count - 1f), color.WithAlpha( alpha ) ) ).ToArray() );
+	}
+
+	/// <param name="t">0 at its start, 1 at its end.</param>
+	internal Color LightAt( float t )
+	{
+		if ( Light is not { Count: > 1 } ) return Color.White;
+		float at = t * (Light.Count - 1);
+		int lower = System.Math.Min( (int)at, Light.Count - 2 );
+		return Color.Lerp( Light[lower], Light[lower + 1], at - lower );
+	}
+
 	/// <summary>How hard an env_wind of a given speed pushes on a cable, as in <see cref="SampleWind"/>.</summary>
 	internal const float WindPush = 10;
 

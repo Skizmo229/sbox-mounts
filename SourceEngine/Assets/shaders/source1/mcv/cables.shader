@@ -7,9 +7,10 @@ public struct CableVertex
 {
 	float3 Position : POSITION; // on the cable's middle, hanging still
 	float3 Along : NORMAL;
-	float4 Chord : TANGENT;     // the way from its one end to the other, and a number from 0 to 1 of its own
+	float4 Chord : TANGENT;     // the way from its one end to the other, and how deep it hangs in whole units plus a fraction of its own
 	float2 Uv : TEXCOORD0;
 	float2 Side : TEXCOORD1;    // how far to the side of the middle, and how far below the line between the ends
+	float4 Light : COLOR0;      // sRGB
 }
 
 [Features( FeatureSet.None ), TwoSided, ShaderFlag( "AnimatesVertices" )]
@@ -29,11 +30,11 @@ public struct Cables : ISurface
 
 	static float Hash( float n ) { return frac( sin( n * 127.1 ) * 43758.5453 ); }
 
-	float3 Push( float time, float own, float dip )
+	float3 Push( float time, float own, float deepest )
 	{
 		// A cable swings to and fro the faster the less it hangs through
 		if ( Wind.w > 0 )
-			return Wind.xyz * ( 1 + 0.5 * sin( time * sqrt( Gravity * 0.5 / max( dip, 8 ) ) + own * 6.2832 ) );
+			return Wind.xyz * ( 1 + 0.5 * sin( time * sqrt( Gravity * 0.5 / max( deepest, 8 ) ) + own * 6.2832 ) );
 		// A gust comes every 3.5 seconds or so, and lasts 2.5
 		float beat = time / 3.5 + own * 17;
 		float gust = floor( beat ) + own;
@@ -51,8 +52,8 @@ public struct Cables : ISurface
 		float3 down = float3( 0, 0, -1 ) + chord * chord.z;
 		float hang = length( down );
 		if ( dip <= 0.01 || hang < 0.01 ) return 0;
-		// The deepest point is what counts, but this is about as deep as any
-		float3 push = Push( time, v.Chord.w, dip );
+		// All of it swings as its deepest point does
+		float3 push = Push( time, frac( v.Chord.w ), floor( v.Chord.w ) );
 		float3 pull = down + ( push - chord * dot( push, chord ) ) / Gravity;
 		return dip * ( pull * ( hang / max( length( pull ), 0.001 ) ) - down );
 	}
@@ -71,13 +72,14 @@ public struct Cables : ISurface
 		o.TangentU = side;
 		o.TangentV = along;
 		o.Uv = v.Uv;
+		o.VertexTint = v.Light;
 		return o;
 	}
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float4 texel = i.Sample( Color, i.Uv );
-		o.Albedo = texel.rgb;
+		o.Albedo = texel.rgb * SrgbGammaToLinear( i.VertexTint.rgb );
 		o.Opacity = Cutout ? texel.a : 1;
 		o.AlphaTestReference = AlphaReference;
 		o.Unlit = true;

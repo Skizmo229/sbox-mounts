@@ -15,7 +15,7 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 	// The histogram spans these powers of two of brightness
 	const int Buckets = 512;
 	const float Darkest = -14, Brightest = 8;
-	/// <summary>Seconds between measurements, which hold the game up a little. The exposure takes longer to follow, unless the map has it jump.</summary>
+	/// <summary>Seconds between measurements. The exposure takes longer to follow, unless the map has it jump.</summary>
 	float Interval => Rate > 0 ? 0.2f : 0.05f;
 
 	[Property] public float Scale { get; set; } = 1;
@@ -28,29 +28,35 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 	/// <summary>The exposure in use, before the map's scale for its tonemapping curve.</summary>
 	public float Exposure { get; private set; }
 
+	enum Steps { Idle, Counted, Reading, Read }
+
 	static Material material;
-	readonly int[] histogram = new int[Buckets];
-	Texture measured;
+	static ComputeShader counter;
+	readonly uint[] histogram = new uint[Buckets];
+	GpuBuffer<uint> counts;
 	float target;
-	bool isReading, hasMeasured;
-	RealTimeSince sinceReading;
+	bool hasMeasured;
+	volatile Steps step;
+	RealTimeSince sinceCount;
 
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
-		hasMeasured = isReading = false;
+		hasMeasured = false;
+		step = Steps.Idle;
 		Apply( MinimumExposure );
 	}
 
 	protected override void OnDisabled()
 	{
 		base.OnDisabled();
-		measured?.Dispose();
-		measured = null;
+		counts?.Dispose();
+		counts = null;
 	}
 
 	protected override void OnUpdate()
 	{
+		if ( step == Steps.Read ) Judge();
 		if ( !hasMeasured ) return;
 		var goal = target.Clamp( MinimumExposure, Math.Max( MinimumExposure, MaximumExposure ) );
 		Apply( Rate <= 0 ? goal : Exposure.LerpTo( goal, (Time.Delta * Rate * 2).Clamp( 0, 1 ) ) );
@@ -71,7 +77,7 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 		commands.Attributes.GrabFrameTexture( "BloomScene" );
 		commands.Attributes.Set( "BloomExposure", Exposure );
 		commands.Attributes.Set( "BloomScale", Scale );
-		if ( Game.IsPlaying && Camera == Scene.Camera && !isReading && sinceReading > Interval )
+		if ( Game.IsPlaying && Camera == Scene.Camera )
 			Measure( commands );
 		var gathered = commands.GetRenderTarget( "Source bloom", 2, ImageFormat.RGBA16161616F, ImageFormat.None, MultisampleAmount.MultisampleNone, 5 );
 		commands.SetRenderTarget( gathered );
@@ -86,37 +92,38 @@ public sealed class MapBloom : BasePostProcess<MapBloom>
 		InsertCommandList( commands, Stage.BeforePostProcess, 200, "Source bloom" );
 	}
 
+	/// <summary>Has the graphics card count, and fetches the counts a frame later without waiting for them.</summary>
 	void Measure( CommandList commands )
 	{
-		if ( measured is null )
-			measured = Texture.CreateRenderTarget().WithSize( MeasureWidth, MeasureHeight ).WithFormat( ImageFormat.RGBA16161616F ).Create();
-		else
+		if ( step == Steps.Counted )
 		{
-			// What the last measurement drew
-			isReading = true;
-			measured.GetPixelsAsync<Half4>( Read, ImageFormat.RGBA16161616F, (0, 0, MeasureWidth, MeasureHeight), 0, 0 );
+			step = Steps.Reading;
+			counts.GetDataAsync( Fetched );
 		}
-		sinceReading = 0;
-		commands.SetRenderTarget( RenderTarget.From( measured ) );
-		commands.Attributes.Set( "BloomPass", 2 );
-		commands.Blit( material );
-		commands.ClearRenderTarget();
+		if ( step != Steps.Idle || sinceCount < Interval ) return;
+		counter ??= new ComputeShader( "shaders/source1/mcv/measure_light_cs.shader" );
+		counts ??= new( Buckets );
+		commands.Clear( counts, 0 );
+		commands.Attributes.Set( "LightCounts", counts );
+		commands.Attributes.Set( "LightSamples", new Vector2( MeasureWidth, MeasureHeight ) );
+		commands.Attributes.Set( "LightRange", new Vector2( Darkest, Brightest ) );
+		commands.DispatchCompute( counter, MeasureWidth, MeasureHeight, 1 );
+		sinceCount = 0;
+		step = Steps.Counted;
 	}
 
-	readonly record struct Half4( Half R, Half G, Half B, Half A );
-
-	void Read( ReadOnlySpan<Half4> samples )
+	/// <summary>Runs on a worker.</summary>
+	void Fetched( ReadOnlySpan<uint> data )
 	{
-		isReading = false;
-		if ( samples.Length == 0 ) return;
-		Array.Clear( histogram );
-		foreach ( var sample in samples )
-		{
-			var light = (float)sample.R;
-			var bucket = light > 0 ? (MathF.Log2( light ) - Darkest) / (Brightest - Darkest) * Buckets : 0;
-			histogram[(int)bucket.Clamp( 0, Buckets - 1 )]++;
-		}
-		target = Math.Max( BrightTarget / BrighterShare( BrightShare * samples.Length ), MiddleTarget / BrighterShare( 0.5f * samples.Length ) );
+		if ( data.Length == Buckets ) data.CopyTo( histogram );
+		step = data.Length == Buckets ? Steps.Read : Steps.Idle;
+	}
+
+	void Judge()
+	{
+		step = Steps.Idle;
+		const float samples = MeasureWidth * MeasureHeight;
+		target = Math.Max( BrightTarget / BrighterShare( BrightShare * samples ), MiddleTarget / BrighterShare( 0.5f * samples ) );
 		if ( !hasMeasured ) Apply( target.Clamp( MinimumExposure, Math.Max( MinimumExposure, MaximumExposure ) ) );
 		hasMeasured = true;
 	}

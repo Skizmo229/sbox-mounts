@@ -10,7 +10,8 @@ internal readonly record struct BspEntityConnection( string Output, string Targe
 	{
 		if ( name.Equals( "!self", StringComparison.OrdinalIgnoreCase ) || name.Equals( "!caller", StringComparison.OrdinalIgnoreCase ) )
 			return entities.Where( entity => ReferenceEquals( entity, source ) );
-		if ( name.StartsWith( '!' ) )
+		// Shipped maps have outputs without a target, which do nothing.
+		if ( name.StartsWith( '!' ) || string.IsNullOrWhiteSpace( name ) )
 			return [];
 		var pattern = name.Contains( '*' ) ? new Regex( $"^{Regex.Escape( name ).Replace( "\\*", ".*" )}$",
 			RegexOptions.IgnoreCase | RegexOptions.CultureInvariant ) : null;
@@ -23,7 +24,7 @@ internal readonly record struct BspEntityConnection( string Output, string Targe
 	internal static BspEntityConnection Read( string output, string value )
 	{
 		var parts = value.Split( value.Contains( '\x1b' ) ? '\x1b' : ',' );
-		if ( parts.Length is < 2 or > 5 || string.IsNullOrWhiteSpace( parts[0] ) )
+		if ( parts.Length is < 2 or > 5 )
 			throw new InvalidDataException( $"Invalid Source output '{output}': '{value}'." );
 		var delay = 0f;
 		if ( parts.Length > 3 && parts[3].Length > 0

@@ -60,6 +60,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override (float Range, int Layers) SunShadows => (6000, 3);
 	internal override bool FadesDistantProps => true;
 	internal override bool DrawsCablesTogether => true;
+	internal override bool LightsRopes => true;
 	internal override bool HasMapSpotlights => true;
 	/// <summary>
 	/// Measured, not decoded: with every beam rule read from the game in place (texture read raw, brightness from renderamt, colour scale,

@@ -16,7 +16,7 @@ public sealed class MapCables : Component
 		public Vector3 Position;
 		[VertexLayout.Normal]
 		public Vector3 Along;
-		/// <summary>The way from the cable's one end to the other, and a number of its own.</summary>
+		/// <summary>The way from the cable's one end to the other, and how deep it hangs in whole units plus a fraction of its own.</summary>
 		[VertexLayout.Tangent]
 		public Vector4 Chord;
 		[VertexLayout.TexCoord]
@@ -24,6 +24,8 @@ public sealed class MapCables : Component
 		/// <summary>How far to the side of the middle, and how far below the line between the ends.</summary>
 		[VertexLayout.TexCoord( 1 )]
 		public Vector2 Side;
+		[VertexLayout.Color]
+		public Color32 Light;
 	}
 
 	/// <summary>Cables that look alike, and what draws them.</summary>
@@ -96,22 +98,25 @@ public sealed class MapCables : Component
 			var points = cable.DrawTogether();
 			var chord = points[^1] - points[0];
 			var level = chord.WithZ( 0 );
-			var way = new Vector4( chord.Normal, Game.Random.Float() );
+			var dips = points.Select( point => cable.Sways && level.LengthSquared > 1 ? points[0].z + chord.z * (point - points[0]).Dot( level ) / level.LengthSquared - point.z : 0 ).ToArray();
+			var way = new Vector4( chord.Normal, (int)Math.Clamp( dips.Max(), 0, 4095 ) + Game.Random.Float( 0, 0.99f ) );
 			var width = cable.Width;
 			var length = 0f;
+			var whole = 0f;
+			for ( var i = 1; i < points.Count; i++ ) whole += points[i].Distance( points[i - 1] );
 			for ( var i = 0; i < points.Count; i++ )
 			{
 				var point = points[i];
 				if ( i > 0 ) length += point.Distance( points[i - 1] );
-				var dip = cable.Sways && level.LengthSquared > 1 ? points[0].z + chord.z * (point - points[0]).Dot( level ) / level.LengthSquared - point.z : 0;
 				var along = (points[Math.Min( i + 1, points.Count - 1 )] - points[Math.Max( i - 1, 0 )]).Normal;
 				if ( i > 0 )
 				{
 					var at = vertices.Count;
 					indices.AddRange( [at - 2, at - 1, at, at, at - 1, at + 1] );
 				}
+				var light = cable.LightAt( whole > 0 ? length / whole : 0 ).ToColor32();
 				foreach ( var side in (int[])[-1, 1] )
-					vertices.Add( new() { Position = point, Along = along, Chord = way, Uv = new( side < 0 ? 0 : 1, length / cable.TextureLength ), Side = new( side * width, dip ) } );
+					vertices.Add( new() { Position = point, Along = along, Chord = way, Uv = new( side < 0 ? 0 : 1, length / cable.TextureLength ), Side = new( side * width, dips[i] ), Light = light } );
 				bounds = bounds.AddPoint( point );
 			}
 		}

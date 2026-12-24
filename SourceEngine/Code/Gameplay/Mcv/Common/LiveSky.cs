@@ -12,7 +12,9 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 {
 	internal const string SkyShader = "shaders/source1/mcv/live_sky.shader";
 	internal const string CloudShader = "shaders/source1/mcv/live_clouds_cs.shader";
-	const int DomeWidth = 4096, DomeHeight = 1024;
+	const int DomeWidth = 4096, DomeHeight = 1024, DomeBlock = 4;
+	// The dome is refreshed by tiles, those out of view less often
+	const int TileColumns = 32, TileRows = 8, TileBlocks = DomeWidth / DomeBlock / TileColumns, HiddenShare = 8;
 	// The order the game's reconstruction takes the sixteen pixels of a 4x4 block in
 	static readonly int[] BlockOrder = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -112,21 +114,67 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 		lastTime = now;
 		var rate = Math.Clamp( (1 / frameTime - 30) / 30, 0, 1 );
 		attributes.Set( "DomeBlend", 0.25f + 0.75f * (1 - rate * rate * (3 - 2 * rate)) );
-		// The whole dome on the first frame, then one texel of every block a frame. A sky that doesn't move stops once it has settled.
+		// The whole dome on the first frame, then one texel of every block in view a frame. A sky that doesn't move stops once it has settled.
 		if ( frame == 0 )
 		{
 			attributes.Set( "DomeBlock", 1f );
+			attributes.Set( "DomeStart", Vector2.Zero );
 			attributes.Set( "DomeFrame", new Vector4( 0, 0, 0, 1 ) );
 			march.Dispatch( DomeWidth, DomeHeight, 1 );
 		}
-		else if ( Sky.SimulationScale != 0 || frame <= 16 * 32 )
+		else if ( Sky.SimulationScale != 0 || frame <= 16 * 32 * HiddenShare )
 		{
-			var index = BlockOrder[frame % 16];
-			attributes.Set( "DomeBlock", 4f );
-			attributes.Set( "DomeFrame", new Vector4( index % 4, index / 4, frame / 16, 0 ) );
-			march.Dispatch( DomeWidth / 4, DomeHeight / 4, 1 );
+			attributes.Set( "DomeBlock", (float)DomeBlock );
+			var seen = FindSeenTiles();
+			SetRefresh( frame );
+			for ( var row = 0; row < TileRows; row++ )
+				for ( int from = 0, to; from < TileColumns; from = to + 1 )
+				{
+					for ( to = from; to < TileColumns && seen[to, row]; ) to++;
+					Refresh( from, row, to - from, 1 );
+				}
+			SetRefresh( frame / HiddenShare );
+			for ( var column = frame % HiddenShare; column < TileColumns; column += HiddenShare )
+				for ( int from = 0, to; from < TileRows; from = to + 1 )
+				{
+					for ( to = from; to < TileRows && !seen[column, to]; ) to++;
+					Refresh( column, from, 1, to - from );
+				}
 		}
 		frame++;
+
+		void SetRefresh( int turn )
+		{
+			var index = BlockOrder[turn % 16];
+			attributes.Set( "DomeFrame", new Vector4( index % DomeBlock, index / DomeBlock, turn / 16, 0 ) );
+		}
+
+		void Refresh( int column, int row, int columns, int rows )
+		{
+			if ( columns == 0 || rows == 0 ) return;
+			attributes.Set( "DomeStart", new Vector2( column, row ) * TileBlocks );
+			march.Dispatch( columns * TileBlocks, rows * TileBlocks, 1 );
+		}
+	}
+
+	readonly bool[,] seenTiles = new bool[TileColumns, TileRows];
+
+	/// <summary>The tiles of the dome in the player's view. In the editor, where others look too, that is all of them.</summary>
+	bool[,] FindSeenTiles()
+	{
+		var camera = Game.IsPlaying ? Scene.Camera : null;
+		var corner = camera.IsValid() ? camera.WorldRotation.Inverse * camera.ScreenNormalToRay( default ).Forward : default;
+		// Half of the view each way, and as far as a tile reaches from its middle
+		const float reach = MathF.PI * 1.5f / TileColumns;
+		var (across, up) = (MathF.Atan2( MathF.Abs( corner.y ), corner.x ) + reach, MathF.Atan2( MathF.Abs( corner.z ), corner.x ) + reach);
+		for ( var row = 0; row < TileRows; row++ )
+			for ( var column = 0; column < TileColumns; column++ )
+			{
+				var way = Rotation.From( -(row + 0.5f) * 90 / TileRows, (column + 0.5f) * 360 / TileColumns, 0 ).Forward;
+				if ( camera.IsValid() ) way = camera.WorldRotation.Inverse * way;
+				seenTiles[column, row] = corner.x <= 0 || MathF.Abs( MathF.Atan2( way.y, way.x ) ) < across && MathF.Abs( MathF.Atan2( way.z, way.x ) ) < up;
+			}
+		return seenTiles;
 	}
 
 	protected override void OnDestroy()

@@ -1,7 +1,7 @@
 // HEADER: Description = "Military Conflict: Vietnam volumetric clouds, marched into a dome of view directions";
 
 // The game marches these clouds at an eighth of the screen's size and fills in the rest from earlier frames as the camera turns.
-// Here the march fills a dome of directions instead, one texel in sixteen a frame, so the sky reads it from any camera.
+// Here the march fills a dome of directions instead, one texel in sixteen a frame where the player looks, so the sky reads it from any camera.
 
 #include "sbox/pass.slangh"
 
@@ -34,6 +34,7 @@ float4 Ambient < Attribute( "Ambient" ); >;            // c21
 // x, y: this frame's texel in each block; z: how many times the dome has been refreshed; w: 1 when it is filled the first time
 float4 DomeFrame < Attribute( "DomeFrame" ); >;
 float DomeBlock < Attribute( "DomeBlock" ); Default( 4 ); >;
+float2 DomeStart < Attribute( "DomeStart" ); >; // the first of the blocks to refresh
 float DomeBlend < Attribute( "DomeBlend" ); Default( 0.25 ); >;
 
 static const float Bayer[16] = { 0, 0.5, 0.125, 0.625, 0.75, 0.25, 0.875, 0.375, 0.1875, 0.6875, 0.0625, 0.5625, 0.9375, 0.4375, 0.8125, 0.3125 };
@@ -195,7 +196,7 @@ float4 March( float3 dir, int2 texel, float refresh )
 {
 	uint width, height;
 	CloudDome.GetDimensions( width, height );
-	int2 texel = int2( id.xy ) * (int)DomeBlock + int2( DomeFrame.xy );
+	int2 texel = ( int2( id.xy ) + int2( DomeStart ) ) * (int)DomeBlock + int2( DomeFrame.xy );
 	if ( texel.x >= (int)width || texel.y >= (int)height ) return;
 
 	// Each refresh looks through a different point of the texel, so the history also smooths its edges

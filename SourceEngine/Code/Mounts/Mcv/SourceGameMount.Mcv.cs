@@ -134,6 +134,8 @@ public abstract partial class SourceGameMount
 	internal virtual bool FadesDistantProps => false;
 	/// <summary>Draws a map's still cables all at once, and swings them on the graphics card.</summary>
 	internal virtual bool DrawsCablesTogether => false;
+	/// <summary>Ropes have the light of where they hang. Otherwise they are as bright by night as by day.</summary>
+	internal virtual bool LightsRopes => false;
 	/// <summary>Draws the light beams a map places with point_spotlight, such as under hangar lamps.</summary>
 	internal virtual bool HasMapSpotlights => false;
 	/// <summary>How bright those beams come out against Source's rule, where that alone comes out brighter than the game's own pictures.</summary>

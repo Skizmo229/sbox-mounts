@@ -1,5 +1,5 @@
 // Military Conflict: Vietnam's bloom. Light counts by its own brightness when it is gathered and again when it is added, so
-// only bright light spreads. BloomPass 0 gathers the light, 1 adds it to the scene, 2 takes brightness samples for the exposure.
+// only bright light spreads. BloomPass 0 gathers the light and 1 adds it to the scene.
 #include "sbox/pass.slangh"
 #include "sbox/post/shared.slangh"
 
@@ -13,7 +13,6 @@ RenderState( BlendEnable, false );
 Texture2D SceneColor < Attribute( "BloomScene" ); >;
 Texture2D Gathered < Attribute( "BloomGathered" ); >;
 SamplerState LinearClamp < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); >;
-SamplerState PointClamp < Filter( POINT ); AddressU( CLAMP ); AddressV( CLAMP ); >;
 
 int Pass < Attribute( "BloomPass" ); >;
 float Exposure < Attribute( "BloomExposure" ); Default( 1 ); >;
@@ -60,12 +59,6 @@ float3 Level( float2 uv, int level )
 [shader( "pixel" )]
 float4 MainPs( PixelInput i ) : SV_Target0
 {
-	if ( Pass == 2 )
-	{
-		// The game measures the middle of the screen
-		float3 color = SceneColor.SampleLevel( PointClamp, 0.5 + ( i.uv - 0.5 ) * float2( 0.9, 0.85 ), 0 ).rgb;
-		return float4( max( Brightness( color ), 0 ).xxx, 1 );
-	}
 	float4 scene = SceneColor.SampleLevel( LinearClamp, i.uv, 0 );
 	if ( Pass == 0 )
 	{

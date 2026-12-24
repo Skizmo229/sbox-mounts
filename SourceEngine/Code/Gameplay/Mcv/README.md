@@ -36,6 +36,10 @@ A part never names anything of a part that it doesn't build on. Where two of the
 
 To leave a part out, turn it off in `Mounts/Mcv/Gameplay.cs`, or delete its two folders and those of whatever builds on it. The mount has to build and run either way.
 
+## Sides
+
+A player is neutral until they put on a uniform at a locker or take a loadout from a crate. A uniform counts before a loadout, and a loadout counts for as long as the player has one of its weapons. Neutral players can't capture flags, and soldiers leave them alone until they are attacked. `Gameplay/Mcv/Common/Teams.cs` tells who is on which side, and `Gameplay/Mcv/Npcs/Soldier.Sides.cs` whom a soldier fights.
+
 ## Changing shared code
 
 The rest of the Source code serves about twenty other games, and none of them may change because of this one.
@@ -53,6 +57,7 @@ The rest of the Source code serves about twenty other games, and none of them ma
 | A zombie or animal | A row in `Mounts/Mcv/Npcs/Zombies.cs` or `Animals.cs` |
 | An army | An entry in `Army.All`, in `Gameplay/Mcv/Npcs/Army.cs`. Its soldiers, locker and crate follow from that |
 | Something to place by hand | `Objectives()` in `Mounts/Mcv/Objects/Objectives.cs`, and a heading for it in `ListObjects` there |
+| A picture for the spawn menu | `MenuPicture` in `Gameplay/Mcv/Common/MenuPicture.cs` has an angle, a size and a light for each kind of item. An item sets one of them in its `Build` step. Weapons, lockers, soldiers and two zombies have a model of their own for the picture |
 
 The Sandbox game's spawn menu shows all of this in two places. Under Your Spawnlists there is a page for each kind with headings, which every part fills in with its `List...` method (`Mounts/Mcv/Mount.cs` declares them). The Entities tab only has one list in alphabetical order for each game, so titles there start with what a thing is, such as "Tank: T-55".
 
@@ -66,7 +71,6 @@ Players find most of these in the game's settings under Military Conflict: Vietn
 | --- | --- | --- | --- |
 | `mcv_sky_live` | on | Player | Draws the sky live with its clouds. Off shows the game's still picture of it |
 | `r_rainparticledensity` | 1 | Player | How much rain, ash and fog there is, from 0 to 10 |
-| `mcv_team` | `us` | Player | The side you capture flags for: `us` or `vc` |
 | `mcv_menu_names` | on | Player | Shows the names under this mount's icons in the spawn menu, and on an addon's spawnlist that needs this mount |
 | `mcv_own_arms` | off | Server | Weapons show your own player model's arms in first person instead of a soldier's |
 | `mcv_objective_flags` | off | Server | Shows the flags of the conquest and capture the flag modes on maps |

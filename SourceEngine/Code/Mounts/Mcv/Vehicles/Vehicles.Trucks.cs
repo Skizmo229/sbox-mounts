@@ -358,6 +358,7 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleDefinition Zil157Camouflaged => Zil157 with
 	{
 		Name = "truck_zil157_camo",
+		PictureZoom = 1.32f,
 		Title = "ZiL-157 Camouflaged",
 		Shape = Zil157.Shape with
 		{

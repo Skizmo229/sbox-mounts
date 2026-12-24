@@ -98,7 +98,7 @@ public sealed partial class MilitaryConflictVietnam
 	[Entities.Definitions]
 	public static IEnumerable<EntityDefinition> MountedGuns() => !Gameplay.Vehicles ? []
 		// The titles start like this so that these guns stand together in the menu's Entities tab.
-		: Guns().Select( MountedGunDefinition ).Select( entity => entity with { Title = $"Mounted Gun: {entity.Title}" } );
+		: Guns().Select( MountedGunDefinition ).Select( entity => entity with { Title = $"Emplaced Weapon: {entity.Title}" } );
 
 	/// <summary>
 	/// Where the model of a gun as it stands is in the mount, for the spawn menu's picture and the outline shown while placing the gun. The
@@ -137,7 +137,11 @@ public sealed partial class MilitaryConflictVietnam
 		return new( mount, EntityKind.Building, kind.Name, kind.Title, StandingModel( kind ), "idle" )
 		{
 			ModelPath = $"models/weapons/{kind.Model}.mdl",
-			Build = p => BuildMountedGun( p, mount, kind )
+			Build = p =>
+			{
+				BuildMountedGun( p, mount, kind );
+				MenuPicture.Vehicle.Set( p.Root );
+			}
 		};
 	}
 

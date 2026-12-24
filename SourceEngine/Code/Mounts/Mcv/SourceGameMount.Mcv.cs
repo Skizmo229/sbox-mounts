@@ -210,6 +210,11 @@ public abstract partial class SourceGameMount
 	/// Multiplies the brightness of those beams, for a game whose own pictures show them darker than Source's rule makes them.
 	/// </summary>
 	internal virtual float MapSpotlightBeamScale => 1;
+	/// <summary>
+	/// The path of the picture that stands for a map in s&amp;box's menus. Null looks for one beside the map, where Garry's Mod has them.
+	/// </summary>
+	/// <param name="map">The name of the map's file, without its folder and extension.</param>
+	internal virtual string MapPicture( string map ) => null;
 	/// <summary>Whether props move that a map puts on a func_tracktrain, such as a plane that lands in the distance.</summary>
 	internal virtual bool HasMapTrains => false;
 

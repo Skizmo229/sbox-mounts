@@ -253,6 +253,7 @@ public sealed partial class MilitaryConflictVietnam
 		}
 	}, new( 0, 0, 34 ), "85 mm" ) with
 	{
+		PictureZoom = 1.65f,
 		Turret = new()
 		{
 			TurnSpeed = 20,

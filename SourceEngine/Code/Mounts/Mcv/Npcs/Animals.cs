@@ -21,8 +21,10 @@ public static class MilitaryConflictVietnamAnimals
 	/// <param name="body">The width, depth and height of the box that bullets and movement use, in inches.</param>
 	/// <param name="configure">Sets what is different for this animal.</param>
 	/// <param name="facing">Which way the model in the file points, in degrees from ahead.</param>
+	/// <param name="zoom">How large the animal is in the spawn menu's picture. See <see cref="MenuPicture"/>.</param>
 	static EntityDefinition Kind( string name, string title, string description, string model,
-		(string Idle, string Walk, string Run) clips, float health, Vector3 body, Action<Animal> configure, float facing = 0 ) =>
+		(string Idle, string Walk, string Run) clips, float health, Vector3 body, Action<Animal> configure, float facing = 0,
+		float zoom = MenuPicture.BeingZoom ) =>
 		new( Rounds.Mount, EntityKind.Npc, $"animal_{name}", Prefix + title, model, clips.Idle )
 		{
 			Description = description,
@@ -39,7 +41,7 @@ public static class MilitaryConflictVietnamAnimals
 				var senses = p.Root.GetComponent<SensesLayer>( true );
 				senses.SightRange = 1024;
 				p.Root.AddComponent<AnimalInstinct>();
-				if ( facing != 0 ) MenuPicture.Face( p.Root, facing );
+				(MenuPicture.Being with { Zoom = zoom }).Set( p.Root, facing );
 			}
 		};
 
@@ -56,7 +58,7 @@ public static class MilitaryConflictVietnamAnimals
 			chicken.Friendly = true;
 			chicken.Bursts = true;
 			chicken.ShyDistance = 100;
-		} );
+		}, zoom: 1.5f );
 
 		// The rooster isn't alive in the game. Here it has the chicken's ways and voice.
 		yield return Kind( "rooster", "Rooster", "Struts about, runs from gunfire, follows you if you use it",
@@ -67,7 +69,7 @@ public static class MilitaryConflictVietnamAnimals
 			rooster.Friendly = true;
 			rooster.Bursts = true;
 			rooster.ShyDistance = 100;
-		} );
+		}, zoom: 1.43f );
 
 		// The buffalo is a prop in the game. Here it grazes, runs from gunfire and rams whoever hurts it. The
 		// numbers of its health and its ram are ours.
@@ -81,7 +83,7 @@ public static class MilitaryConflictVietnamAnimals
 			buffalo.ShyDistance = 0;
 			buffalo.HearingRange = 2000;
 			buffalo.WanderRadius = 384;
-		} );
+		}, zoom: 1.8f );
 
 		// The rat is MCV's chicken class in its rat mode, with the voice of the zombie rat. Its health is our guess.
 		yield return Kind( "rat", "Rat", "Scurries about and away from anyone who comes near",
@@ -93,7 +95,7 @@ public static class MilitaryConflictVietnamAnimals
 			rat.PassesWires = true;
 			rat.ShyDistance = 180;
 			rat.WanderRadius = 192;
-		}, facing: -90 );
+		}, facing: -90, zoom: 2.15f );
 
 		yield return new( Rounds.Mount, EntityKind.Npc, "animal_fish", Prefix + "Fish", "models/animals/fish01.mdl", "swim" )
 		{
@@ -116,6 +118,7 @@ public static class MilitaryConflictVietnamAnimals
 				// On land, the fish can tumble in every direction.
 				p.Root.GetComponent<Rigidbody>( true ).Locking = default;
 				p.Root.GetComponent<SensesLayer>( true ).SightRange = 256;
+				(MenuPicture.Being with { Zoom = 1.4f }).Set( p.Root );
 			}
 		};
 	}

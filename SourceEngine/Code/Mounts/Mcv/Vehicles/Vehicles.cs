@@ -43,13 +43,11 @@ public sealed partial class MilitaryConflictVietnam
 	/// <summary>Everything to drive or row on water.</summary>
 	static VehicleKind[] Boats => [new( "Boats and Ships", "Boat", [Pbr, Lssc, Sampan, LongTailSampan, CargoShip] )];
 
-	/// <summary>What the vehicles can tow, and a missile launcher, which only stands where it is put.</summary>
-	static VehicleKind[] TowedVehicles =>
-	[
-		new( "Towed Guns", "Towed Gun", [Zis3, M114, Flak52K] ),
-		new( "Missile Launchers", "Launcher", [S125] ),
-		new( "Trailers", "Trailer", [WaterTrailer, BombCart, BombCartLoaded, SemiTrailer] )
-	];
+	/// <summary>A missile launcher, which only stands where it is put.</summary>
+	static VehicleKind HeavyWeapons => new( "Heavy Weapons", "Heavy Weapon", [S125] );
+
+	/// <summary>The guns and trailers that vehicles can tow.</summary>
+	static VehicleKind Towables => new( "Towed", "Towed", [Zis3, M114, Flak52K, WaterTrailer, BombCart, BombCartLoaded, SemiTrailer] );
 
 	partial void ListVehicles( List<SpawnPage> pages )
 	{
@@ -57,8 +55,10 @@ public sealed partial class MilitaryConflictVietnam
 		pages.Add( new( "ground_vehicles", "Ground Vehicles", "Everything to drive on land", "directions_car",
 			[.. GroundVehicles.Select( Of )] ) );
 		pages.Add( new( "boats", "Boats", "Everything to drive or row on water", "directions_boat", [.. Boats.Select( Of )] ) );
-		pages.Add( new( "guns_and_trailers", "Guns and Trailers", "Guns on tripods, and what vehicles tow", "rv_hookup",
-			[Section( "Guns on Tripods", Guns().Select( MountedGunDefinition ) ), .. TowedVehicles.Select( Of )] ) );
+		pages.Add( new( "emplaced_weapons", "Emplaced Weapons", "Guns on tripods, for one person to man", "gps_fixed",
+			[Section( "Emplaced Weapons", Guns().Select( MountedGunDefinition ) )] ) );
+		pages.Add( new( "heavy_weapons", HeavyWeapons.Heading, "Missile launchers", "rocket_launch", [Of( HeavyWeapons )] ) );
+		pages.Add( new( "towed", Towables.Heading, "Guns and trailers that vehicles can tow", "rv_hookup", [Of( Towables )] ) );
 	}
 
 	/// <summary>
@@ -97,7 +97,7 @@ public sealed partial class MilitaryConflictVietnam
 	/// </summary>
 	partial void AddVehicles( MountContext context )
 	{
-		foreach ( var kind in GroundVehicles.Concat( Boats ).Concat( TowedVehicles ) )
+		foreach ( var kind in GroundVehicles.Concat( Boats ).Append( HeavyWeapons ).Append( Towables ) )
 			foreach ( var vehicle in kind.Vehicles )
 				AddVehicle( context, vehicle, kind.Label );
 	}

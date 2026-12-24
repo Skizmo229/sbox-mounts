@@ -255,6 +255,7 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleDefinition Forklift => new()
 	{
 		Name = "forklift",
+		PictureZoom = 1.4f,
 		Title = "Forklift",
 
 		Shape = new()

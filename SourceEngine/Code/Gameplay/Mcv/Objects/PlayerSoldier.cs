@@ -4,8 +4,8 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// A player who is dressed as one of the game's soldiers. The player's own body stays but can't be seen. It goes on holding weapons,
-/// sitting in seats, being hit and falling, and the soldier takes its pose. A player gets this component the first time they dress up.
-/// <see cref="Side"/> is null while they wear their own clothes.
+/// sitting in seats, being hit and falling, and the soldier takes its pose. A player gets this component the first time they dress up or
+/// take a loadout. <see cref="Side"/> is null while they wear their own clothes.
 /// </summary>
 [Title( "MCV Player Soldier" ), Category( "Military Conflict: Vietnam" ), Icon( "military_tech" )]
 public sealed class PlayerSoldier : Component, IUniform, ITeamMember
@@ -19,6 +19,12 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 	/// <summary>What the soldier wears, as an <see cref="Outfit"/> in JSON.</summary>
 	[Sync( SyncFlags.FromHost )] public string Clothes { get; private set; }
 
+	/// <summary>
+	/// The army whose loadout the player carries, by the name that <see cref="Mcv.Army"/> has for it, or null for none. The player has it
+	/// for as long as one of its weapons is left.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public string Loadout { get; private set; }
+
 	/// <summary>The army whose soldier the player is dressed as, or null.</summary>
 	internal Army Army => Side is null ? null : Army.Of( Side );
 	/// <summary>The soldier's body, which is seen in place of the player's once it can be drawn.</summary>
@@ -26,7 +32,8 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 
 	bool IUniform.IsWorn => Army is not null;
 	Color IUniform.Dye => _dress.Dye;
-	Teams.FlagSide? ITeamMember.Team => Army?.Flag;
+	/// <summary>The side of the uniform, or else of the loadout, because the uniform is what others see.</summary>
+	Teams.FlagSide? ITeamMember.Team => (Army ?? (Loadout is null ? null : Army.Of( Loadout )))?.Flag;
 
 	/// <summary>The name of the soldier's object, which a ragdoll's copy has too.</summary>
 	const string Name = "mcv soldier";
@@ -34,6 +41,8 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 	/// When nobody has seen the soldier for this many seconds, the engine may have to get their model ready again before it can draw them.
 	/// </summary>
 	const float Forgotten = 20;
+	/// <summary>On the host: the weapons of the loadout.</summary>
+	BaseInventoryItem[] _arms = [];
 	readonly SoldierDress _dress = new();
 	readonly SoldierReadiness _readiness = new();
 	/// <summary>The model that <see cref="Body"/> was made with.</summary>
@@ -65,12 +74,34 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 	/// <summary>Sets what a player is dressed as, and remembers it for when they come back from the dead. Runs on the host.</summary>
 	internal static void Set( PlayerController player, string side, string face, string clothes )
 	{
+		var soldier = Change( player, soldier => (soldier.Side, soldier.Face, soldier.Clothes) = (side, face, clothes) );
+		PlayerSoldiers.Current?.Remember( player, soldier );
+	}
+
+	/// <summary>Notes that a player has taken an army's loadout. Runs on the host.</summary>
+	/// <param name="arms">The weapons that the player got.</param>
+	internal static void Equip( PlayerController player, Army army, BaseInventoryItem[] arms ) =>
+		Change( player, soldier => (soldier.Loadout, soldier._arms) = (army.Id, arms) );
+
+	/// <summary>Changes the component of a player, who gets one if they have none yet.</summary>
+	static PlayerSoldier Change( PlayerController player, Action<PlayerSoldier> change )
+	{
 		var soldier = player.GetComponent<PlayerSoldier>();
 		var isNew = !soldier.IsValid();
 		if ( isNew ) soldier = player.AddComponent<PlayerSoldier>();
-		(soldier.Side, soldier.Face, soldier.Clothes) = (side, face, clothes);
+		change( soldier );
 		if ( isNew ) player.Network.Refresh( soldier );
-		PlayerSoldiers.Current?.Remember( player, soldier );
+		return soldier;
+	}
+
+	/// <summary>Ends the loadout once the player has none of its weapons left.</summary>
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || Loadout is null ) return;
+		var inventory = GetComponent<BaseInventoryComponent>();
+		foreach ( var weapon in _arms )
+			if ( weapon.IsValid() && inventory.IsValid() && inventory.Items.Contains( weapon ) ) return;
+		(Loadout, _arms) = (null, []);
 	}
 
 	protected override void OnUpdate()

@@ -16,7 +16,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 	[Property] public string MountName { get; set; } = "mcv";
 	/// <summary>The weapon that the crate gives, by the name of its prefab: dynamite or c4.</summary>
 	[Property] public string Weapon { get; set; } = "dynamite";
-	/// <summary>Who can take from the crate (the game's explosive_owner). Players choose their side with mcv_team.</summary>
+	/// <summary>Who can take from the crate (the game's explosive_owner). A player's side is that of their uniform or loadout.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public Sides Side { get; set; }
 	/// <summary>How many one player can take before they have to wait, or 0 for no limit.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 10 ), Step( 1 )] public int MostPerPlayer { get; set; } = 3;
@@ -117,6 +117,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 				p.AddModel( p.Root );
 				p.Model.Collider = p.Root.AddComponent<ModelCollider>();
 				p.Root.AddComponent<DynamiteCrate>().MountName = mount;
+				MenuPicture.Thing.Set( p.Root );
 			}
 		};
 }

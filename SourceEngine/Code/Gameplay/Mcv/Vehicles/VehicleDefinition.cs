@@ -14,6 +14,11 @@ internal sealed partial record VehicleDefinition
 	public required string Title { get; init; }
 	/// <summary>How the vehicle's models are put together, and where everything is on them.</summary>
 	public required VehicleShape Shape { get; init; }
+	/// <summary>
+	/// How much larger the vehicle is in the spawn menu's picture than when the box around its model fills the picture. That box has room
+	/// for a gun or a drawbar to turn, so some vehicles are small in it.
+	/// </summary>
+	public float PictureZoom { get; init; } = MenuPicture.VehicleZoom;
 	/// <summary>Center of mass with nobody aboard, in inches on the vehicle.</summary>
 	public required Vector3 MassCenter { get; init; }
 

@@ -59,9 +59,8 @@ internal interface IPassesWires
 }
 
 /// <summary>
-/// The uniform that makes a player look like one of the game's soldiers. Implemented by PlayerSoldier (Objects). Soldier (Npcs) asks for it
-/// to tell friend from enemy, WeaponViewModel (Weapons) to show the uniform's arms, and GasMaskView (Weapons) because a soldier's body has
-/// a gas mask of its own.
+/// The uniform that makes a player look like one of the game's soldiers. Implemented by PlayerSoldier (Objects). WeaponViewModel (Weapons)
+/// asks for it to show the uniform's arms, and GasMaskView (Weapons) because a soldier's body has a gas mask of its own.
 /// </summary>
 internal interface IUniform
 {

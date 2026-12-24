@@ -23,6 +23,7 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleDefinition Moped => new()
 	{
 		Name = "moped",
+		PictureZoom = 1.32f,
 		Title = "Moped",
 
 		Shape = new()
@@ -139,6 +140,7 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleDefinition Scooter => new()
 	{
 		Name = "scooter",
+		PictureZoom = 1.3f,
 		Title = "Motor Scooter",
 
 		Shape = new()
@@ -237,6 +239,7 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleDefinition Bicycle => new()
 	{
 		Name = "bicycle",
+		PictureZoom = 1.38f,
 		Title = "Bicycle",
 
 		Shape = new()

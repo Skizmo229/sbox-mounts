@@ -25,7 +25,6 @@ public sealed class MineLayer : Tool
 	protected override bool CanUse( bool alternate )
 	{
 		_from = Owner.WorldPosition;
-		Teams.TellHost();
 		return !alternate && Problem() is null;
 	}
 

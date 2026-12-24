@@ -284,8 +284,26 @@ public sealed partial class MilitaryConflictVietnam
 			weapon.HoldType = hold;
 			weapon.AddComponent<WeaponWeight>().Real = print.Data.Mass;
 			weapon.AddComponent<WeaponOptions>();
+			PictureOf( print ).Set( weapon.GameObject );
 			configure( weapon );
-		}, view => ConfigureView( view, print.Data, clips ) );
+		}, view => ConfigureView( view, print.Data, clips ) )
+		.Select( part => part.Kind == EntityKind.Weapon ? part with { PreviewModel = WeaponPictureLoader.PathOf( print.Name ) } : part );
+
+	/// <summary>How the spawn menu takes its picture of a weapon.</summary>
+	static MenuPicture PictureOf( Blueprint print )
+	{
+		if ( print.Name.StartsWith( "dual_", StringComparison.Ordinal ) ) return MenuPicture.Pair;
+		return print.Type switch
+		{
+			"pistol" or "revolver" or "flaregun" => MenuPicture.Pistol,
+			"grenade" or "smokegrenade" or "incendiary" or "c4" or "mine" or "fists" => MenuPicture.Thing,
+			// A mask from the front
+			"equipment" when print.Name.StartsWith( "gasmask", StringComparison.Ordinal ) =>
+				MenuPicture.Thing with { Pitch = 4, Yaw = 195 },
+			"equipment" => MenuPicture.Thing,
+			_ => MenuPicture.Gun
+		};
+	}
 
 	IEnumerable<EntityDefinition> MakeGun( Blueprint print, string hold, WeaponBucket bucket )
 	{
@@ -437,17 +455,8 @@ public sealed partial class MilitaryConflictVietnam
 		weapon.UsesAmmo = weapon.Support != Strike.Kinds.None && !weapon.ChangesStrike;
 	} );
 
-	IEnumerable<EntityDefinition> MakeGasMask( Blueprint print ) => MakeSet<GasMask>( print, WeaponBucket.Equipment, "slam", weapon =>
-	{
-		weapon.UsesAmmo = weapon.PrimaryAutomatic = false;
-		// The picture of the mask shows it from the front and up close. The mask in the model is where a soldier's head would be.
-		var camera = new GameObject( weapon.GameObject, true, "icon" )
-		{
-			LocalPosition = new( 50, 0, 66 ),
-			LocalRotation = Rotation.FromYaw( 180 )
-		};
-		camera.AddComponent<ThumbnailCamera>().FieldOfView = 15;
-	} );
+	IEnumerable<EntityDefinition> MakeGasMask( Blueprint print ) => MakeSet<GasMask>( print, WeaponBucket.Equipment, "slam",
+		weapon => weapon.UsesAmmo = weapon.PrimaryAutomatic = false );
 
 	/// <summary>Has the spawn menu picture a weapon by the game's own icon on a card, if there is a card for it.</summary>
 	IEnumerable<EntityDefinition> WithIconCard( Blueprint print, IEnumerable<EntityDefinition> parts ) => parts.Select( part =>

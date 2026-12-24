@@ -163,12 +163,16 @@ internal sealed record VehicleShape
 	public float RearWheelWidth { get => _rearWheelWidth > 0 ? _rearWheelWidth : WheelWidth; init => _rearWheelWidth = value; }
 	readonly float _rearWheelWidth;
 
-	/// <summary>Center of the steering wheel.</summary>
+	/// <summary>
+	/// Center of the steering wheel. For a trailer, which has none, it is a place where no part of the model is, so that nothing turns.
+	/// </summary>
 	public required Vector3 SteeringWheel { get; init; }
 	/// <summary>Direction of the steering column, away from the driver.</summary>
 	public required Vector3 SteeringColumn { get; init; }
 	/// <summary>Radius of the steering wheel in inches.</summary>
 	public required float SteeringWheelRadius { get; init; }
+	/// <summary>Whether there is a steering wheel. The one of a vehicle without any is as small as a pinhead.</summary>
+	bool HasSteeringWheel => SteeringWheelRadius > 1;
 	/// <summary>
 	/// Whether a tracked vehicle has a steering wheel that can be seen, and so has to turn. Most tracked vehicles have levers.
 	/// </summary>
@@ -200,7 +204,8 @@ internal sealed record VehicleShape
 	];
 
 	/// <summary>Where the bone of the steering wheel rests. It points along the steering column.</summary>
-	internal Transform SteeringRest => new( SteeringWheel, Rotation.LookAt( SteeringColumn, Vector3.Up ) );
+	internal Transform SteeringRest =>
+		new( HasSteeringWheel ? SteeringWheel : Vector3.Zero, Rotation.LookAt( SteeringColumn, Vector3.Up ) );
 
 	/// <summary>
 	/// The bones of the vehicle's model, by the names that the Sandbox game's vehicles have for them. A wheel's bone goes up and down, the

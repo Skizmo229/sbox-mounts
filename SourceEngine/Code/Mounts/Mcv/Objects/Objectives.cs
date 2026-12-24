@@ -8,9 +8,19 @@ namespace Source1.Mcv;
 /// </summary>
 public sealed partial class MilitaryConflictVietnam
 {
-	/// <summary>Registers the models of the loadout crates, which the spawn menu's pictures and the crates themselves use.</summary>
+	/// <summary>
+	/// Registers the models of the loadout crates, which the spawn menu's pictures and the crates themselves use, and those of the
+	/// pictures of the lockers.
+	/// </summary>
 	partial void AddObjectModels( MountContext context )
 	{
+		foreach ( var army in Army.All )
+		{
+			// The assault soldier stands for the armies that have more than one kind.
+			var who = SoldierPicture.All.First( soldier => soldier.Army == army );
+			var loader = new UniformLocker.PictureLoader( who ) { Flags = ResourceFlags.DeveloperOnly };
+			context.Add( ResourceType.Model, UniformLocker.PictureOf( army ), loader );
+		}
 		if ( GetContentPath( LoadoutCrateLoader.Crate ) is null ) return;
 		foreach ( var kind in LoadoutCrate.Kind.All )
 			context.Add( ResourceType.Model, kind.Model, new LoadoutCrateLoader( kind ) { Flags = ResourceFlags.DeveloperOnly } );
@@ -31,7 +41,7 @@ public sealed partial class MilitaryConflictVietnam
 		yield return CaptureFlag.Definition( mount, "capture_flag_pole", "Capture Flag (Pole)",
 			"models/entities/flag_stick.mdl", (0, 1, 2) );
 		foreach ( var army in Army.All )
-			yield return UniformLocker.Definition( mount, army, SoldierPicture.ModelOf( army, army.IsOlder ? null : Loadouts.Roles[0] ) );
+			yield return UniformLocker.Definition( mount, army );
 		foreach ( var kind in LoadoutCrate.Kind.All ) yield return LoadoutCrate.Definition( mount, kind );
 	}
 

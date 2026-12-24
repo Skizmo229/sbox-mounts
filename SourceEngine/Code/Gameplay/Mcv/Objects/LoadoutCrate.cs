@@ -60,6 +60,8 @@ public sealed class LoadoutCrate : SoldierStand
 				p.AddModel( p.Root );
 				p.Model.Collider = p.Root.AddComponent<ModelCollider>();
 				p.Root.AddComponent<LoadoutCrate>().Side = kind.Army.Id;
+				// From higher up, to see the weapon on the lid
+				(MenuPicture.Thing with { Pitch = 30 }).Set( p.Root );
 			}
 		};
 }

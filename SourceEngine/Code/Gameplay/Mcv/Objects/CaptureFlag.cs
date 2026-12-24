@@ -269,7 +269,6 @@ public sealed class CaptureFlag : Component
 
 	protected override void OnUpdate()
 	{
-		TellHost();
 		if ( !InPlay ) return;
 		Dress();
 		if ( Application.IsDedicatedServer ) return;
@@ -359,6 +358,7 @@ public sealed class CaptureFlag : Component
 			States.Blocked => ("CAPTURE BLOCKED", new Color( 1, 0.8f, 0.2f )),
 			States.TooFew => ("NOT ENOUGH PEOPLE", new Color( 1, 0.8f, 0.2f )),
 			_ when Progress > 0 => ("PROGRESS RUNNING BACK", Color.White.WithAlpha( 0.8f )),
+			_ when mine == FlagSide.Neutral => ("You are on no side", Color.White.WithAlpha( 0.8f )),
 			_ when Owner == FlagSide.Neutral => ("Stand by the flag to capture it", Color.White.WithAlpha( 0.8f )),
 			_ => (Owner == mine ? "Held by your side" : "Stand by the flag to take it", Color.White.WithAlpha( 0.8f ))
 		};
@@ -372,7 +372,9 @@ public sealed class CaptureFlag : Component
 		painter.Rect( new Rect( bar.Left, bar.Top, bar.Width * Progress.Clamp( 0, 1 ), bar.Height ) );
 		if ( !inside ) return;
 		painter.TextStyle = new TextStyle { Color = Color.White.WithAlpha( 0.7f ), FontSize = 14 * scale, Alignment = TextFlag.Center };
-		painter.Text( $"You fight for the {NameOf( mine )}  (mcv_team us / vc)",
+		var advice = mine == FlagSide.Neutral ? "Put on a uniform or take a loadout to capture flags"
+			: $"You fight for the {NameOf( mine )}";
+		painter.Text( advice,
 			new Rect( top.x - 190 * scale, top.y + 56 * scale, 380 * scale, 20 * scale ) );
 	}
 
@@ -424,6 +426,7 @@ public sealed class CaptureFlag : Component
 				flag.MountName = mount;
 				flag.Renderer = p.Renderer;
 				(flag.UsSkin, flag.VcSkin, flag.NeutralSkin) = skins;
+				MenuPicture.Thing.Set( p.Root );
 			}
 		};
 }

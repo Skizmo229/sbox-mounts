@@ -101,7 +101,6 @@ public sealed class Mine : Projectile, Component.IDamageable, Component.IPressab
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		Teams.TellHost();
 		if ( !Renderer.IsValid() || Renderer.Model is not { IsError: false } model ) return;
 		if ( model != _dressed )
 		{

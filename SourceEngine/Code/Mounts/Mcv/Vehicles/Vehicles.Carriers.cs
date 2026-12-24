@@ -123,6 +123,7 @@ public sealed partial class MilitaryConflictVietnam
 	static VehicleDefinition Btr152Camouflaged => Btr152Covered with
 	{
 		Name = "apc_btr152_camo",
+		PictureZoom = 1.32f,
 		Title = "BTR-152 Camouflaged",
 		Shape = Btr152Covered.Shape with
 		{

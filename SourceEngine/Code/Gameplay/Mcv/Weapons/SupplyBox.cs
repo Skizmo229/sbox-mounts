@@ -100,6 +100,7 @@ public sealed class SupplyBox : Component, Component.IPressable
 				p.Root.AddComponent<Rigidbody>().EnableImpactDamage = false;
 				p.AddModel( new GameObject( p.Root, true, "Visual" ) );
 				p.Model.Collider = collider;
+				MenuPicture.Thing.Set( p.Root );
 			}
 		};
 

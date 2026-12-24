@@ -17,15 +17,30 @@ public sealed partial class MilitaryConflictVietnam
 	/// <summary>Whether a weapon is pictured by its icon, and the game has that icon.</summary>
 	bool HasIconCard( string name ) => IconCarded.Contains( name ) && GetContentPath( Picture( name ) ) is not null;
 
+	/// <summary>The grenade that is on the muzzle in the picture of a weapon, or null for a weapon that isn't a rifle grenade.</summary>
+	internal string GrenadeOnMuzzle( string name ) =>
+		name.EndsWith( "_riflegrenade", StringComparison.Ordinal ) ? Rounds + RifleGrenade( name ) : null;
+
 	/// <summary>
-	/// Mounts the card with a weapon's icon for the weapons that have one. Returns the path of the icon for the weapon bar, or null for the
-	/// usual picture.
+	/// The game's icon of the strike that binoculars call, or null for anything else. The icon of the binoculars that call more than one
+	/// kind only shows binoculars.
+	/// </summary>
+	internal string StrikeSign( string name ) =>
+		name is "binoculars_artillery" or "binoculars_barrage" or "binoculars_napalm" or "binoculars_phosphorus"
+			&& GetContentPath( Picture( name ) ) is not null ? Picture( name ) : null;
+
+	/// <summary>
+	/// Mounts the model that a weapon's picture shows, and the card with a weapon's icon for the weapons that have one. Returns the path of
+	/// the icon for the weapon bar, or null for the usual picture.
 	/// </summary>
 	private protected override string MountScriptIcon( MountContext context, string script, VmtNode root )
 	{
 		var file = System.IO.Path.GetFileNameWithoutExtension( script ).ToLowerInvariant();
 		var name = file.StartsWith( "weapon_", StringComparison.Ordinal ) ? file["weapon_".Length..] : null;
-		if ( name is null || !HasIconCard( name ) ) return null;
+		if ( name is null ) return null;
+		var picture = new WeaponPictureLoader( name ) { Flags = ResourceFlags.DeveloperOnly };
+		context.Add( ResourceType.Model, WeaponPictureLoader.PathOf( name ), picture );
+		if ( !HasIconCard( name ) ) return null;
 		context.Add( ResourceType.Model, IconCard( name ), new IconCardLoader( Picture( name ) ) { Flags = ResourceFlags.DeveloperOnly } );
 		// The weapon bar shows the icon of the fists as well. That of the morphine is only one that a player can choose in its options.
 		if ( name != "fists" ) return null;

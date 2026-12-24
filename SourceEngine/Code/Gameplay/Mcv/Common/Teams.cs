@@ -13,8 +13,8 @@ public interface ICaptureTeam
 }
 
 /// <summary>
-/// Says which side someone is on. Implemented by Soldier and Zombie (Npcs) and by the uniform of a player, PlayerSoldier (Objects), and
-/// asked for by <see cref="Teams"/> and Soldier (Npcs).
+/// Says which side someone is on. Implemented by Soldier and Zombie (Npcs) and, for the uniform and the loadout of a player, by
+/// PlayerSoldier (Objects). Asked for by <see cref="Teams"/>.
 /// </summary>
 internal interface ITeamMember
 {
@@ -23,8 +23,8 @@ internal interface ITeamMember
 }
 
 /// <summary>
-/// Tells who is on which side: players by the uniform they wear or the side they picked, the game's soldiers and zombies, and any character
-/// with <see cref="ICaptureTeam"/>.
+/// Tells who is on which side: players by the uniform they wear or the loadout they carry, the game's soldiers and zombies, and any
+/// character with <see cref="ICaptureTeam"/>. A player with neither uniform nor loadout is neutral.
 /// </summary>
 [Hide]
 public sealed class Teams : Component
@@ -51,9 +51,6 @@ public sealed class Teams : Component
 	internal static bool AtPeace( FlagSide one, FlagSide other ) => one == other
 		|| one == FlagSide.Soviet && other is FlagSide.US or FlagSide.VC
 		|| other == FlagSide.Soviet && one is FlagSide.US or FlagSide.VC;
-
-	[ConVar( "mcv_team", ConVarFlags.Saved, Help = "The side you capture Military Conflict: Vietnam flags for: us or vc." )]
-	public static string PlayerTeam { get; set; } = "us";
 
 	public static Color ColorOf( FlagSide side ) => side switch
 	{
@@ -106,36 +103,6 @@ public sealed class Teams : Component
 		.Concat( scene.GetAllComponents<ICaptureTeam>().OfType<Component>().Select( x => x.GameObject ) )
 		.Distinct();
 
-	// Players pick a side with mcv_team. The host reads its own setting, and every other machine sends its setting to the host.
-
-	/// <summary>On the host: the side that each other player picked, by their connection.</summary>
-	static readonly Dictionary<Guid, FlagSide> _chosen = [];
-	/// <summary>On other machines: the setting that was last sent, and the host that it was sent to.</summary>
-	static (Guid Host, string Team) _sent;
-
-	/// <summary>Tells the host which side this machine's player picked, unless the host already knows.</summary>
-	internal static void TellHost()
-	{
-		if ( Networking.IsHost || Connection.Host is not { } host || _sent == (host.Id, PlayerTeam) ) return;
-		_sent = (host.Id, PlayerTeam);
-		Choose( PlayerTeam );
-	}
-
-	/// <summary>The side a player is on: that of the uniform they wear, or else the one they picked.</summary>
-	internal static FlagSide OfPlayer( PlayerController player )
-	{
-		if ( player.GetComponent<ITeamMember>()?.Team is { } worn ) return worn;
-		var owner = player.Network.Owner;
-		if ( owner is null || owner == Connection.Local ) return PlayersSide( PlayerTeam );
-		return _chosen.TryGetValue( owner.Id, out var side ) ? side : FlagSide.US;
-	}
-
-	/// <summary>The side that a player's mcv_team stands for: the VC, or the US for anything else.</summary>
-	static FlagSide PlayersSide( string team ) => Parse( team ) is FlagSide.VC ? FlagSide.VC : FlagSide.US;
-
-	[Rpc.Host]
-	static void Choose( string team )
-	{
-		if ( Rpc.Caller is { } caller ) _chosen[caller.Id] = PlayersSide( team );
-	}
+	/// <summary>The side a player is on by their uniform or loadout, or Neutral for a player with neither.</summary>
+	internal static FlagSide OfPlayer( PlayerController player ) => player.GetComponent<ITeamMember>()?.Team ?? FlagSide.Neutral;
 }

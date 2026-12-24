@@ -19,7 +19,10 @@ namespace Source1
 		/// stands as in the first frame of the pose that they hold the weapon in. Everything else goes where the bones that
 		/// it has in common with the soldier are.
 		/// </summary>
-		internal static Model BuildSoldier( MilitaryConflictVietnam mount, SoldierPicture who, string name )
+		/// <param name="at">Where the soldier stands.</param>
+		/// <param name="beside">The path and the place of a model that is in the picture too, or null.</param>
+		internal static Model BuildSoldier( MilitaryConflictVietnam mount, SoldierPicture who, string name, Vector3 at = default,
+			(string Path, Transform Place)? beside = null )
 		{
 			var section = who.Army.Section;
 			var loadouts = mount.UsualLoadoutsOf( who.Army );
@@ -36,7 +39,7 @@ namespace Source1
 			// The places of all vertices, for the size of the model.
 			var bounds = new List<Vector3>();
 			var meshes = new List<Mesh>();
-			var bones = GetBoneTransforms( body.Source.Mdl, pose );
+			Transform[] bones = [.. GetBoneTransforms( body.Source.Mdl, pose ).Select( bone => bone.WithPosition( bone.Position + at ) )];
 			// Where each of the soldier's bones is, by its name.
 			var places = new Dictionary<string, Transform>( StringComparer.OrdinalIgnoreCase );
 			for ( var i = 0; i < bones.Length; i++ ) places.TryAdd( body.Source.Mdl.GetBoneName( i ), bones[i] );
@@ -48,6 +51,12 @@ namespace Source1
 				&& loadouts.HatSkin( section, who.Hat, who.Uniform ) is >= 0 and var skin ) Wear( hat, skin, _ => 0 );
 			if ( weapon?.WorldModel is { } held )
 				Wear( held, weapon.Skin, part => weapon.Parts.GetValueOrDefault( part ) );
+
+			if ( beside is { } thing && mount.GetContentPath( thing.Path ) is not null )
+			{
+				var source = mount.ReadSourceModel( thing.Path );
+				Add( thing.Path, source, RestPose( source, thing.Place ), 0, _ => 0 );
+			}
 
 			var space = BBox.FromPoints( bounds );
 			// The soldier stands on their own feet, even if the soles reach a little below them.
@@ -72,23 +81,6 @@ namespace Source1
 				meshes.AddRange( new SourceModelBuilder( mount, path ).ReadPosed( source, at, skin, choice, bounds ) );
 		}
 
-		/// <summary>Makes one model of meshes that don't move.</summary>
-		private static Model Create( ModelBuilder builder, List<Mesh> meshes, BBox space )
-		{
-			// The engine takes a model to be no bigger than the space between its bones, and draws none of it when that space isn't in
-			// view. So the box's corners get bones too.
-			builder.AddBones( [new( "root", null, Vector3.Zero, Rotation.Identity ),
-				.. space.Corners.Select( ( corner, i ) =>
-					new ModelBuilder.Bone( $"corner_{i + 1}", "root", corner, Rotation.Identity ) )] );
-			foreach ( var mesh in meshes )
-			{
-				mesh.Bounds = space;
-				builder.AddMesh( mesh );
-			}
-			builder.WithViewBounds( space );
-			return builder.Create();
-		}
-
 		/// <summary>
 		/// Finds where the bones of a worn model go: to the wearer's bone of the same name, or else where they are
 		/// at rest relative to their parent bone.
@@ -105,113 +97,6 @@ namespace Source1
 					: merged[parent].ToWorld( rest[parent].ToLocal( rest[i] ) );
 			}
 			return merged;
-		}
-
-		/// <summary>
-		/// Reads the meshes of a model's most detailed form in a pose. They hang on the one bone that the finished model has, so their
-		/// vertices are moved to where the model's own bones would put them.
-		/// </summary>
-		/// <param name="bones">Where the model's own bones are in this pose.</param>
-		/// <param name="skin">The number of the model's skin.</param>
-		/// <param name="choice">Says which choice of a part to take, by the part's name.</param>
-		/// <param name="points">The places of all vertices are added to this.</param>
-		private List<Mesh> ReadPosed( SourceModel source, Transform[] bones, int skin, Func<string, int> choice, List<Vector3> points )
-		{
-			var (mdl, vtx, _) = source.Source;
-			var result = new List<Mesh>();
-			if ( vtx is null ) return result;
-			var skinning = GetPoseSkinning( mdl, bones );
-			var materials = new MaterialSlots( this, mdl, vtx );
-			for ( var part = 0; part < mdl.BodyPartCount; part++ )
-			{
-				var choices = mdl.GetBodyPart( part ).NumModels;
-				if ( choices == 0 ) continue;
-				var chosen = Math.Clamp( choice( mdl.GetBodyPartName( part ) ), 0, choices - 1 );
-				var meshCount = mdl.GetModel( part, chosen ).NumMeshes;
-				for ( var i = 0; i < meshCount; i++ )
-					if ( ReadPosedMesh( mdl, vtx, (part, chosen, i), skinning, materials, skin, points ) is { } mesh ) result.Add( mesh );
-			}
-			return result;
-		}
-
-		/// <summary>How each bone moves the vertices that hang on it, from where the model file has them to a pose.</summary>
-		private static VertexTransform[] GetPoseSkinning( MdlFile mdl, Transform[] bones )
-		{
-			var skinning = new VertexTransform[bones.Length];
-			for ( var i = 0; i < bones.Length; i++ )
-			{
-				var matrix = mdl.Bones[i].PoseToBone;
-				var bone = bones[i];
-				skinning[i] = new VertexTransform(
-					bone.Rotation * new Vector3( matrix.M11, matrix.M21, matrix.M31 ),
-					bone.Rotation * new Vector3( matrix.M12, matrix.M22, matrix.M32 ),
-					bone.Rotation * new Vector3( matrix.M13, matrix.M23, matrix.M33 ),
-					bone.PointToWorld( new Vector3( matrix.M14, matrix.M24, matrix.M34 ) ) );
-			}
-			return skinning;
-		}
-
-		/// <summary>Reads one mesh in a pose, or null if it has no triangles.</summary>
-		private static Mesh ReadPosedMesh( MdlFile mdl, VtxFile vtx, (int Part, int Choice, int Mesh) place, VertexTransform[] skinning,
-			MaterialSlots materials, int skin, List<Vector3> points )
-		{
-			var (part, choice, index) = place;
-			var mesh = mdl.GetMesh( part, choice, index );
-			if ( mesh.NumVertices == 0 ) return null;
-			var indices = new int[vtx.GetIndexCount( part, choice, 0, index )];
-			if ( indices.Length < 3 ) return null;
-			vtx.GetIndices( part, choice, 0, index, indices );
-			// The engine wants the corners of a triangle the other way around.
-			for ( var corner = 0; corner < indices.Length; corner += 3 )
-				(indices[corner + 1], indices[corner + 2]) = (indices[corner + 2], indices[corner + 1]);
-
-			var from = vtx.GetVertices( part, choice, 0, index );
-			var tangents = vtx.GetTangents( part, choice, 0, index );
-			var vertices = new SkinnedVertex[from.Length];
-			var moves = new VertexTransform[from.Length];
-			for ( var v = 0; v < vertices.Length; v++ )
-			{
-				// Every vertex hangs on the finished model's one bone.
-				vertices[v] = new SkinnedVertex( from[v].Position, from[v].Normal, tangents.IsEmpty ? default : tangents[v],
-					new Vector2( from[v].TexCoordX, from[v].TexCoordY ), default, new Color32( 255, 0, 0, 0 ) );
-				moves[v] = GetVertexTransform( from[v].BoneWeights, skinning );
-				points.Add( moves[v].Point( from[v].Position ) );
-			}
-
-			var slot = InSkin( mdl, mesh.Material, skin );
-			var made = new Mesh( materials.Get( slot, 0 ) );
-			const int eyeMesh = 1;
-			if ( mesh.MaterialType == eyeMesh )
-			{
-				var eye = mdl.GetEyeball( part, choice, mesh.MaterialParam );
-				var eyeIndex = mdl.GetModel( part, choice ).EyeBallIndex + mesh.MaterialParam;
-				var eyes = CreateEyeVertices( vertices, eye, mdl.Bones[eye.Bone].PoseToBone, eyeIndex, moves );
-				made.CreateVertexBuffer<EyeVertex>( eyes.Length, eyes );
-			}
-			else if ( materials.UsesShader( slot, 0, "shaders/source1/teeth.shader" ) )
-			{
-				var teeth = CreateTeethVertices( vertices, mdl, moves, skinning );
-				made.CreateVertexBuffer<TeethVertex>( teeth.Length, teeth );
-			}
-			else
-			{
-				for ( var v = 0; v < vertices.Length; v++ ) vertices[v] = TransformVertex( vertices[v], moves[v] );
-				made.CreateVertexBuffer<SkinnedVertex>( vertices.Length, vertices );
-			}
-			made.CreateIndexBuffer( indices.Length, indices );
-			return made;
-		}
-
-		/// <summary>
-		/// Finds the slot that has the same material in the model's first skin as the given slot has in the given skin, because
-		/// <see cref="MaterialSlots"/> goes by the first skin.
-		/// </summary>
-		private static int InSkin( MdlFile mdl, int slot, int skin )
-		{
-			if ( skin <= 0 || skin >= mdl.SkinFamilyCount ) return slot;
-			var material = mdl.GetSkinMaterial( slot, skin );
-			return Enumerable.Range( 0, mdl.SkinReferenceCount )
-				.FirstOrDefault( other => mdl.GetSkinMaterial( other, 0 ) == material, slot );
 		}
 	}
 }

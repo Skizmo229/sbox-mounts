@@ -32,28 +32,40 @@ public sealed class UniformLocker : SoldierStand
 		Aid.PlaySound( "BaseCombatCharacter.AmmoPickup", WorldPosition );
 	}
 
+	/// <summary>The game's model of the locker.</summary>
+	const string Model = "models/props_furniture/barrack_lockers_1.mdl";
+	/// <summary>
+	/// Where that model goes in the entity. Its origin is halfway up the locker's back, and its doors are to the right. This moves the
+	/// locker onto the ground, with the doors toward whoever spawns it.
+	/// </summary>
+	static readonly Transform Place = new( new Vector3( -10, 0, 32.1f ), Rotation.FromYaw( 90 ) );
+
+	/// <summary>The path of the model that the spawn menu shows: the locker and a soldier in one of its uniforms.</summary>
+	internal static string PictureOf( Army army ) => $"models/props_furniture/uniforms_{army.Id.ToLowerInvariant()}_picture";
+
+	/// <summary>Makes that model.</summary>
+	internal sealed class PictureLoader( SoldierPicture soldier ) : ResourceLoader<SourceGameMount>
+	{
+		protected override object Load() => SourceModelBuilder.BuildSoldier( (MilitaryConflictVietnam)Host, soldier, Path,
+			at: new( 0, -34, 0 ), beside: (Model, Place) );
+	}
+
 	/// <summary>A locker for the spawn menu.</summary>
-	/// <param name="picture">The path of the model of a soldier that the spawn menu shows for the locker.</param>
-	internal static EntityDefinition Definition( string mount, Army army, string picture ) =>
-		new( mount, EntityKind.Building, $"uniforms_{army.Id.ToLowerInvariant()}", $"Uniform Locker: {army.Title}", picture, null )
+	internal static EntityDefinition Definition( string mount, Army army ) =>
+		new( mount, EntityKind.Building, $"uniforms_{army.Id.ToLowerInvariant()}", $"Uniform Locker: {army.Title}",
+			PictureOf( army ), null )
 		{
-			ModelPath = "models/props_furniture/barrack_lockers_1.mdl",
+			ModelPath = Model,
 			Description = "Press use to choose a uniform and how you look in it, or to take it off",
 			Build = p =>
 			{
 				p.Root.NetworkMode = NetworkMode.Object;
 				p.Root.Tags.Add( "removable" );
-				// The model has its origin halfway up the locker's back, and its doors to the right. This moves the locker onto
-				// the ground, with the doors toward whoever spawns it. The spawn menu places things by the size of the
-				// picture's model, which stands on the ground.
-				var locker = new GameObject( p.Root, true, "Locker" )
-				{
-					LocalPosition = new( -10, 0, 32.1f ),
-					LocalRotation = Rotation.FromYaw( 90 )
-				};
+				var locker = new GameObject( p.Root, true, "Locker" ) { LocalTransform = Place };
 				p.AddModel( locker );
 				p.Model.Collider = locker.AddComponent<ModelCollider>();
 				p.Root.AddComponent<UniformLocker>().Side = army.Id;
+				(MenuPicture.Being with { Zoom = 1.15f }).Set( p.Root );
 			}
 		};
 }

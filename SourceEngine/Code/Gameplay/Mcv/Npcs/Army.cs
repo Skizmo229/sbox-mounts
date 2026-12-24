@@ -12,7 +12,10 @@ namespace Source1.Mcv;
 /// <param name="File">The game's file that lists what the army's soldiers carry, or null for
 /// <see cref="Soviets"/>, which stands in for one.</param>
 /// <param name="Section">The name of the army's part in that file.</param>
-/// <param name="Friendly">Whether its soldiers are on the player's side unless someone changes that.</param>
+/// <param name="Friendly">
+/// Whether its soldiers are allies in s&amp;box's terms, unless someone changes that: they follow a player who asks, and other games' NPCs
+/// treat them as the player's friends. How they regard a player themselves goes by the player's side.
+/// </param>
 /// <param name="Flag">The side that its soldiers take capture flags for.</param>
 /// <param name="Faces">The models of its soldiers, one for each face.</param>
 /// <param name="Voice">The prefix of its soldiers' voice lines, or null if the voice goes by the soldier's face.</param>

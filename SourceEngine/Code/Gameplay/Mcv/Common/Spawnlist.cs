@@ -62,11 +62,13 @@ public sealed class Spawnlist : GameObjectSystem<Spawnlist>
 		return list;
 	}
 
-	/// <summary>The list with everything. Its headings have the names of the pages in them too.</summary>
+	/// <summary>
+	/// The list with everything. Its headings have the names of the pages in them too, except for a page whose only heading is its name.
+	/// </summary>
 	static JsonObject WriteWhole( List<SpawnPage> pages )
 	{
 		var sections = pages.SelectMany( page => page.Sections
-			.Select( section => section with { Title = $"{page.Title}: {section.Title}" } ) );
+			.Select( section => section.Title == page.Title ? section : section with { Title = $"{page.Title}: {section.Title}" } ) );
 		var whole = new SpawnPage( Whole, "Military Conflict: Vietnam", "Everything that this mount has to spawn", "military_tech",
 			[.. sections] );
 		return Write( whole, order: 40 );

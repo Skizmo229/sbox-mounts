@@ -35,13 +35,29 @@ partial class Soldier
 	{
 		var relation = base.GetRelationship( target );
 		if ( relation.Priority > 0 || !TakesSides || !target.IsValid() || target == GameObject ) return relation;
-		// To a soldier, a player in uniform is a soldier of that army.
-		if ( IUniform.Of( target ) is ITeamMember { Team: { } theirs } )
-			return new( theirs == Team ? Disposition.Friendly : Teams.AtPeace( theirs, Team ) ? Disposition.Neutral : Disposition.Hostile );
+		if ( target.GetComponent<PlayerController>() is { } player ) return RegardOf( player, relation );
 		if ( target.GetComponent<Soldier>() is not { TakesSides: true } other )
 			return relation.Disposition != Disposition.Hostile && IsHostileToUs( target ) ? new( Disposition.Hostile ) : relation;
 		if ( !Teams.AtPeace( other.Team, Team ) ) return new( Disposition.Hostile );
 		return relation.Disposition == Disposition.Hostile ? new( Disposition.Neutral ) : relation;
+	}
+
+	/// <summary>
+	/// How the soldier regards a player. One with a uniform or a loadout is a soldier of that army to them. Soldiers leave any other
+	/// player alone, except that they look after the one they follow, and that a soldier whom someone made friendly or hostile against
+	/// their army's nature stays that way to all players.
+	/// </summary>
+	/// <param name="byFaction">What the soldier's faction makes of players.</param>
+	Relationship RegardOf( PlayerController player, Relationship byFaction )
+	{
+		var side = Teams.OfPlayer( player );
+		if ( side == FlagSide.Neutral )
+		{
+			if ( Leader == player.GameObject ) return new( Disposition.Friendly );
+			return Friendly == Army.Friendly ? new( Disposition.Neutral ) : byFaction;
+		}
+		if ( side == Team ) return new( Disposition.Friendly );
+		return new( Teams.AtPeace( side, Team ) ? Disposition.Neutral : Disposition.Hostile );
 	}
 
 	/// <summary>

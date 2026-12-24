@@ -19,7 +19,8 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 	protected override Texture GetThumbnail()
 	{
 		var name = System.IO.Path.GetFileNameWithoutExtension( FullPath );
-		var image = Host.GetContentPath( $"maps/thumb/{name}.png" )
+		var image = Host.MapPicture( name )
+			?? Host.GetContentPath( $"maps/thumb/{name}.png" )
 			?? Host.GetContentPath( $"maps/{name}.png" );
 		return image is null ? null : Texture.Load( $"{image}.vtex", false );
 	}

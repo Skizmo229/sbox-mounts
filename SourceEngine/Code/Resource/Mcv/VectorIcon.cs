@@ -1,3 +1,5 @@
+using Source1.Mcv;
+
 namespace Source1;
 
 /// <summary>Makes a texture from a picture that a game ships as an SVG file, such as the weapon icons of CS:GO's branch.</summary>
@@ -53,24 +55,10 @@ internal sealed class IconCardLoader( string file ) : ResourceLoader<SourceGameM
 
 	protected override object Load()
 	{
-		var material = Material.Create( $"{Path}.vmat", "shaders/source1/unlitgeneric.shader", anonymous: false );
-		material.SetFeature( "F_ALPHA_TEST", 1 );
-		material.SetFeature( "F_RENDER_BACKFACES", 1 );
-		material.Set( "g_tColor", VectorIconLoader.Draw( Host, file, $"{Path}.vtex" ) );
-
-		// The way that the engine's camera looks at a prefab that has no camera of its own
-		var view = Rotation.From( 20, 225, 0 );
-		SimpleVertex Corner( float right, float up ) => new(
-			view.Right * (right * Half) + view.Up * (up * Half),
-			view.Backward,
-			view.Right,
-			new Vector2( (1 + right) / 2, (1 - up) / 2 ) );
-		SimpleVertex[] vertices = [Corner( -1, 1 ), Corner( -1, -1 ), Corner( 1, -1 ), Corner( 1, 1 )];
-		int[] indices = [0, 1, 2, 2, 3, 0];
-		var bounds = BBox.FromPoints( vertices.Select( vertex => vertex.position ) );
-		var mesh = new Mesh( material ) { Bounds = bounds };
-		mesh.CreateVertexBuffer<SimpleVertex>( vertices.Length, vertices );
-		mesh.CreateIndexBuffer( indices.Length, indices );
-		return Model.Builder.WithName( Path ).AddMesh( mesh ).WithViewBounds( bounds ).Create();
+		var view = Rotation.From( MenuPicture.Thing.Pitch, MenuPicture.Thing.Yaw, 0 );
+		Vector3 Corner( float right, float up ) => view.Right * (right * Half) + view.Up * (up * Half);
+		Vector3[] corners = [Corner( -1, 1 ), Corner( -1, -1 ), Corner( 1, -1 ), Corner( 1, 1 )];
+		var mesh = SourceModelBuilder.CreateCard( Host, file, Path, corners, view );
+		return SourceModelBuilder.Create( Model.Builder.WithName( Path ), [mesh], BBox.FromPoints( corners ) );
 	}
 }

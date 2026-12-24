@@ -165,7 +165,7 @@ internal sealed class Armory
 
 	/// <summary>
 	/// Gives a player all of these weapons with full ammunition, in place of the weapons of this mount that they had. Everything else
-	/// that they carry stays. Runs on the host.
+	/// that they carry stays. The player is on the army's side while they have any of the weapons. Runs on the host.
 	/// </summary>
 	internal async Task Give( PlayerController player, Arms arms )
 	{
@@ -175,16 +175,18 @@ internal sealed class Armory
 		foreach ( var weapon in previous ) inventory.Remove( weapon );
 		await Task.Yield();
 
-		BaseInventoryItem first = null;
+		var given = new List<BaseInventoryItem>();
 		foreach ( var same in Slots.Select( slot => slot.Of( arms ) ).OfType<string>()
 			.GroupBy( name => name, StringComparer.OrdinalIgnoreCase ) )
 		{
 			if ( !inventory.IsValid() ) return;
 			var item = inventory.Pickup( PathOf( same.Key ), -1 );
-			first ??= item;
+			if ( item.IsValid() ) given.Add( item );
 			// The inventory has one item for all grenades of a kind, so two of the same are two rounds.
 			if ( item is GrenadeWeapon { PrimaryAmmoType: { } ammo } ) inventory.SetAmmo( ammo, same.Count() );
 		}
-		if ( first.IsValid() ) inventory.Switch( first );
+		if ( given.Count == 0 || !player.IsValid() ) return;
+		PlayerSoldier.Equip( player, _army, [.. given] );
+		inventory.Switch( given[0] );
 	}
 }

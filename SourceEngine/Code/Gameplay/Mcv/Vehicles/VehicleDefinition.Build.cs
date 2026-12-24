@@ -27,6 +27,7 @@ internal sealed partial record VehicleDefinition
 				FinishBike( p.Root, mount );
 			}
 			else p.Root.AddComponent<Prop>().Model = Model.Load( ModelPath( mount, Shape.Whole.Path ) );
+			(MenuPicture.Vehicle with { Zoom = PictureZoom }).Set( p.Root );
 		}
 	};
 

@@ -40,6 +40,16 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool IsObjectiveFlag( string className ) => className is "vietnam_conquest_point" or "vietnam_ctf_point";
 	internal override bool IsDemolitionObject( string className ) =>
 		className is "vietnam_demolition_target" or "vietnam_demolition_controller";
+	/// <summary>
+	/// The map's picture in the game's own play menu. The game has none for its night maps, so those get the picture of the same place by
+	/// day.
+	/// </summary>
+	internal override string MapPicture( string map )
+	{
+		return Find( map ) ?? Find( map.Replace( "_night_", "_", StringComparison.OrdinalIgnoreCase ) );
+
+		string Find( string name ) => GetContentPath( $"materials/panorama/images/map_icons/playmenu/{name}.png" );
+	}
 	internal override bool HoldsTemplates => true;
 	internal override bool HasLooseDebris => true;
 	internal override bool HasPassableProps => true;
@@ -272,7 +282,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	partial void ListNpcs( List<SpawnPage> pages );
 	/// <summary>Weapons: adds the page of weapons.</summary>
 	partial void ListWeapons( List<SpawnPage> pages );
-	/// <summary>Vehicles: adds the pages of ground vehicles, boats, and guns and trailers.</summary>
+	/// <summary>Vehicles: adds the pages of ground vehicles, boats, emplaced weapons, heavy weapons and what can be towed.</summary>
 	partial void ListVehicles( List<SpawnPage> pages );
 	/// <summary>Objects: adds the page of supplies and things to place.</summary>
 	partial void ListObjects( List<SpawnPage> pages );

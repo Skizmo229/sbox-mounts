@@ -21,18 +21,19 @@ internal readonly record struct MenuPicture( float Pitch, float Yaw, float Roll,
 	internal static readonly MenuPicture Pair = Gun with { Roll = -20, Zoom = 1.15f };
 	/// <summary>Anything that stands or lies, such as grenades and crates.</summary>
 	internal static readonly MenuPicture Thing = new( 16, 222, 0, 1.17f, 1.5f );
+	/// <summary>Medical kits, whose models point the other way than those of other things.</summary>
+	internal static readonly MenuPicture MedicalKit = Thing with { Yaw = Thing.Yaw - 180 };
 	/// <summary>People, zombies and animals.</summary>
 	internal static readonly MenuPicture Being = new( 8, 212, 0, BeingZoom, 0.7f );
-	internal const float BeingZoom = 1.27f;
+	internal const float BeingZoom = 1.15f;
 	/// <summary>Everything to drive, tow or man.</summary>
 	internal static readonly MenuPicture Vehicle = new( 14, 222, 0, VehicleZoom, 0.9f );
 	internal const float VehicleZoom = 1.18f;
 
 	/// <summary>Sets the picture of a prefab.</summary>
-	/// <param name="facing">Which way the model in the file points, in degrees from ahead. The game's animations turn some models.</param>
-	internal void Set( GameObject prefab, float facing = 0 )
+	internal void Set( GameObject prefab )
 	{
-		var icon = new GameObject( prefab, true, "icon" ) { LocalRotation = Rotation.From( Pitch, Yaw + facing, Roll ) };
+		var icon = new GameObject( prefab, true, "icon" ) { LocalRotation = Rotation.From( Pitch, Yaw, Roll ) };
 		var camera = icon.AddComponent<ThumbnailCamera>();
 		// A camera far away with a narrow view, like that of the Sandbox game's own weapons.
 		camera.FieldOfView = 12;

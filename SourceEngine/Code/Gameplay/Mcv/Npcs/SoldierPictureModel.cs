@@ -28,16 +28,12 @@ namespace Source1
 			var loadouts = mount.UsualLoadoutsOf( who.Army );
 			var body = mount.ReadSourceModel( who.Face, animated: true );
 			var weapon = mount.FindWeaponScript( null, null, null, $"weapon_{who.Weapon}" ) as ScriptWeapon;
-			MdlFile.ImportedAnimation Clip( string hold ) => hold is null ? null : body.Animations?.Clips
-				.FirstOrDefault( clip => clip.Name.Equals( $"{hold}_aim_idle", StringComparison.OrdinalIgnoreCase ) );
-			// A frame has the model's own bones first, and behind those some that the animation places the
-			// feet with, which aren't needed here.
-			var pose = (Clip( weapon?.PlayerAnimationExtension ) ?? Clip( "rifle" ))?.ReadFrames().Frames is [var frame, ..]
-				? frame[..body.Source.Mdl.Bones.Length] : null;
+			Transform[] Pose( string hold ) => FirstFrame( body, $"{hold}_aim_idle" );
+			var pose = Pose( weapon?.PlayerAnimationExtension ) ?? Pose( "rifle" );
 
 			var builder = Model.Builder.WithName( name );
 			// The places of all vertices, for the size of the model.
-			var bounds = new List<Vector3>();
+			var points = new List<Vector3>();
 			var meshes = new List<Mesh>();
 			Transform[] bones = [.. GetBoneTransforms( body.Source.Mdl, pose ).Select( bone => bone.WithPosition( bone.Position + at ) )];
 			// Where each of the soldier's bones is, by its name.
@@ -49,6 +45,7 @@ namespace Source1
 				part => part.Equals( "equipment", StringComparison.OrdinalIgnoreCase ) ? equipment : 0 );
 			if ( who.Hat is not null && loadouts?.Hat( section, who.Hat ) is { } hat
 				&& loadouts.HatSkin( section, who.Hat, who.Uniform ) is >= 0 and var skin ) Wear( hat, skin, _ => 0 );
+			var person = BBox.FromPoints( points );
 			if ( weapon?.WorldModel is { } held )
 				Wear( held, weapon.Skin, part => weapon.Parts.GetValueOrDefault( part ) );
 
@@ -58,16 +55,10 @@ namespace Source1
 				Add( thing.Path, source, RestPose( source, thing.Place ), 0, _ => 0 );
 			}
 
-			var space = BBox.FromPoints( bounds );
-			// The soldier stands on their own feet, even if the soles reach a little below them.
-			space.Mins.z = 0;
-			// The spawn menu turns a model that is longer than it is wide, and the soldier would face sideways. So the box is made wider.
-			if ( (space.Size.x - space.Size.y) / 2 + 1 is > 0 and var room )
-			{
-				space.Mins.y -= room;
-				space.Maxs.y += room;
-			}
-			return Create( builder, meshes, space );
+			// All soldiers are the same size in their pictures, no matter how long their weapons are.
+			var space = BBox.FromPoints( points );
+			return Create( builder, meshes, beside is null ? StandingSpace( person, Middle( points, MenuPicture.Being.Yaw ) )
+				: StandingSpace( space, space.Center ) );
 
 			// Adds a model that hangs on the soldier's bones, if the game has it.
 			void Wear( string path, int skin, Func<string, int> choice )
@@ -78,7 +69,7 @@ namespace Source1
 			}
 
 			void Add( string path, SourceModel source, Transform[] at, int skin, Func<string, int> choice ) =>
-				meshes.AddRange( new SourceModelBuilder( mount, path ).ReadPosed( source, at, skin, choice, bounds ) );
+				meshes.AddRange( new SourceModelBuilder( mount, path ).ReadPosed( source, at, skin, choice, points ) );
 		}
 
 		/// <summary>

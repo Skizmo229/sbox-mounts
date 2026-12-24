@@ -46,8 +46,12 @@ public sealed partial class MilitaryConflictVietnam
 	/// <summary>A missile launcher, which only stands where it is put.</summary>
 	static VehicleKind HeavyWeapons => new( "Heavy Weapons", "Heavy Weapon", [S125] );
 
-	/// <summary>The guns and trailers that vehicles can tow.</summary>
-	static VehicleKind Towables => new( "Towed", "Towed", [Zis3, M114, Flak52K, WaterTrailer, BombCart, BombCartLoaded, SemiTrailer] );
+	/// <summary>Everything that vehicles can tow.</summary>
+	static VehicleKind[] Towables =>
+	[
+		new( "Weapons", "Towed Weapon", [Zis3, M114, Flak52K] ),
+		new( "Trailers", "Towed Trailer", [WaterTrailer, BombCart, BombCartLoaded, SemiTrailer] )
+	];
 
 	partial void ListVehicles( List<SpawnPage> pages )
 	{
@@ -58,7 +62,7 @@ public sealed partial class MilitaryConflictVietnam
 		pages.Add( new( "emplaced_weapons", "Emplaced Weapons", "Guns on tripods, for one person to man", "gps_fixed",
 			[Section( "Emplaced Weapons", Guns().Select( MountedGunDefinition ) )] ) );
 		pages.Add( new( "heavy_weapons", HeavyWeapons.Heading, "Missile launchers", "rocket_launch", [Of( HeavyWeapons )] ) );
-		pages.Add( new( "towed", Towables.Heading, "Guns and trailers that vehicles can tow", "rv_hookup", [Of( Towables )] ) );
+		pages.Add( new( "towed", "Towed", "Guns and trailers that vehicles can tow", "rv_hookup", [.. Towables.Select( Of )] ) );
 	}
 
 	/// <summary>
@@ -97,7 +101,7 @@ public sealed partial class MilitaryConflictVietnam
 	/// </summary>
 	partial void AddVehicles( MountContext context )
 	{
-		foreach ( var kind in GroundVehicles.Concat( Boats ).Append( HeavyWeapons ).Append( Towables ) )
+		foreach ( var kind in GroundVehicles.Concat( Boats ).Append( HeavyWeapons ).Concat( Towables ) )
 			foreach ( var vehicle in kind.Vehicles )
 				AddVehicle( context, vehicle, kind.Label );
 	}

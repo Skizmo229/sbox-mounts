@@ -300,6 +300,7 @@ public sealed partial class MilitaryConflictVietnam
 			// A mask from the front
 			"equipment" when print.Name.StartsWith( "gasmask", StringComparison.Ordinal ) =>
 				MenuPicture.Thing with { Pitch = 4, Yaw = 195 },
+			"equipment" when print.Name.StartsWith( "medicbox", StringComparison.Ordinal ) => MenuPicture.MedicalKit,
 			"equipment" => MenuPicture.Thing,
 			_ => MenuPicture.Gun
 		};

@@ -122,12 +122,17 @@ public sealed partial class MilitaryConflictVietnam
 		};
 	}
 
-	/// <summary>Registers the models of the soldiers and of some zombies in the spawn menu's pictures.</summary>
+	/// <summary>Registers the models of the soldiers, zombies and animals in the spawn menu's pictures.</summary>
 	partial void AddNpcModels( MountContext context )
 	{
 		MountSoldierPictures( context );
-		foreach ( var picture in ZombiePicture.All.Where( picture => GetContentPath( picture.Model ) is not null ) )
-			context.Add( ResourceType.Model, picture.Path, new ZombiePicture.Loader( picture ) { Flags = ResourceFlags.DeveloperOnly } );
+		foreach ( var creature in MilitaryConflictVietnamZombies.All().Concat( MilitaryConflictVietnamAnimals.All() ) )
+		{
+			if ( GetContentPath( creature.ModelPath ) is null ) continue;
+			var picture = new CreaturePicture( creature.Name, creature.ModelPath, creature.PreviewSequence );
+			context.Add( ResourceType.Model, CreaturePicture.PathOf( creature.Name ),
+				new CreaturePicture.Loader( picture ) { Flags = ResourceFlags.DeveloperOnly } );
+		}
 	}
 
 	/// <summary>Adds the soldiers to what the mount offers, once the weapons' scripts have been read.</summary>

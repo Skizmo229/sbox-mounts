@@ -62,13 +62,12 @@ public static class MilitaryConflictVietnamZombies
 	/// <param name="configure">Adds what only this kind can do.</param>
 	/// <param name="size">The width and height of the body, in inches.</param>
 	/// <param name="swing">How near the zombie must be to swing, in inches, in place of the setting.</param>
-	/// <param name="facing">Which way the model in the file points, in degrees from ahead.</param>
 	/// <param name="zoom">How large the zombie is in the spawn menu's picture. See <see cref="MenuPicture"/>.</param>
 	static EntityDefinition Kind( string name, string title, string description, string key, string model, string cries,
 		(float Health, float Run, float Walk, float Damage, float Range, float Reach) otherwise,
 		Action<EntityPrefab, Zombie, Settings> configure = null, Vector2? size = null, string attackCry = "Attack",
-		string idle = "idle01", float? swing = null, float facing = 0, float zoom = MenuPicture.BeingZoom ) =>
-		new( Rounds.Mount, EntityKind.Npc, $"zombie_{name}", title, ZombiePicture.ModelFor( $"zombie_{name}", FileOf( model ) ), idle )
+		string idle = "idle01", float? swing = null, float zoom = 1.17f ) =>
+		new( Rounds.Mount, EntityKind.Npc, $"zombie_{name}", title, CreaturePicture.PathOf( $"zombie_{name}" ), idle )
 		{
 			ModelPath = FileOf( model ),
 			Description = description,
@@ -111,7 +110,7 @@ public static class MilitaryConflictVietnamZombies
 				claws.Range = swing ?? settings[$"{attack}attack_range", otherwise.Range];
 				claws.LungeRange = reach;
 				claws.AttackCry = attackCry;
-				(MenuPicture.Being with { Zoom = zoom }).Set( p.Root, facing );
+				(MenuPicture.Being with { Zoom = zoom }).Set( p.Root );
 			}
 		};
 
@@ -165,7 +164,7 @@ public static class MilitaryConflictVietnamZombies
 			zombie.MeleeHitSound = "Vietnam_Zombie_Gunner.GunBash";
 			zombie.AmmoDrop = settings["gun_drop_ammo_chance", 0.5f];
 			p.Root.AddComponent<ZombieGun>().Cooldown = settings["gun_refire_cooldown_time", 5];
-		} );
+		}, zoom: 1.13f );
 
 		yield return Kind( "havoc", "Zombie Havoc", "A giant with a machine gun",
 			key: "havok", model: "us_zombie06", cries: "Havok",
@@ -178,7 +177,7 @@ public static class MilitaryConflictVietnamZombies
 			var gun = p.Root.AddComponent<ZombieGun>();
 			gun.Cooldown = settings["havok_refire_cooldown_time", 6];
 			(gun.Damage, gun.RoundsPerMinute, gun.FireSound) = (5, 450, "Weapon_Turrets_M2Browning.Single");
-		}, size: new( 40, 86 ) );
+		}, size: new( 40, 86 ), zoom: 1.78f );
 
 		yield return Kind( "bloat", "Zombie Bloat", "Throws up and leaves gas behind",
 			key: "bloat", model: "us_zombie04", cries: "Bloat",
@@ -215,7 +214,7 @@ public static class MilitaryConflictVietnamZombies
 			leak.Damage = settings["orange_blob_damage", 15];
 			leak.Lifetime = settings["orange_blob_vaporize_time", 21];
 			p.Wear( "vietnam_zombies_fat_orange_idlestink flag", "vietnam_zombies_fat_orange_idle_barrelleak flag" );
-		}, size: new( 40, 86 ) );
+		}, size: new( 40, 86 ), zoom: 1.08f );
 
 		yield return Kind( "napalm", "Zombie Napalm", "On fire, and sets you on fire",
 			key: "burning", model: "vc_zombie04", cries: "Napalm",
@@ -229,7 +228,7 @@ public static class MilitaryConflictVietnamZombies
 			fire.Interval = settings["burning_flame_damage_interval", 0.2f];
 			fire.BurnTime = settings["burning_ignite_damage_lifetime", 2];
 			p.Wear( "vietnam_zombies_firezombie_smoldering flag" );
-		} );
+		}, zoom: 1.6f );
 
 		yield return Kind( "kamikaze", "Zombie Kamikaze", "Lights its dynamite and runs at you",
 			key: "bomber", model: "vc_zombie05", cries: "Kamikaze",
@@ -249,7 +248,7 @@ public static class MilitaryConflictVietnamZombies
 			zombie.MeleeRange = settings["slasher_attack_range_melee", 72];
 			zombie.MeleeHitSound = "Vietnam_Zombie_Slasher.SlashHit";
 			zombie.MeleeMissSound = "Vietnam_Zombie_Slasher.SlashMiss";
-		} );
+		}, zoom: 1.49f );
 
 		yield return Kind( "screamer", "Zombie Screamer", "Its scream hurts everyone around",
 			key: "screamer", model: "vc_zombie07", cries: "Screamer",
@@ -260,7 +259,7 @@ public static class MilitaryConflictVietnamZombies
 			scream.Radius = settings["screamer_scream_radius", 320];
 			scream.Interval = settings["screamer_scream_interval_damage", 0.2f];
 			scream.Length = settings["screamer_scream_duration_damage", 2.5f];
-		}, attackCry: "AttackShort" );
+		}, attackCry: "AttackShort", zoom: 1.1f );
 
 		// The animals of the zombie mode. Their clips have the same names as those of the human zombies, so the claws, the flinches and the
 		// climbing out of the ground work for them too.
@@ -274,7 +273,7 @@ public static class MilitaryConflictVietnamZombies
 			zombie.MeleeHitSound = "Vietnam_Zombie_Dog.Bite";
 			// One skin has fur and the other is bald.
 			zombie.Skins = [0, 1];
-		}, size: new( 36, 40 ), idle: "idle", facing: -90, zoom: 1.65f, swing: 20 );
+		}, size: new( 36, 40 ), idle: "idle", zoom: 2.23f, swing: 20 );
 
 		yield return Kind( "hound_burning", "Zombie Burning Hound", "A hound on fire, which sets you on fire",
 			key: "dog_burning", model: $"{Critters}zombie_dog", cries: "Dog",
@@ -289,7 +288,7 @@ public static class MilitaryConflictVietnamZombies
 			fire.Damage = settings["dog_burning_flame_damage", 3];
 			fire.Interval = settings["dog_burning_flame_damage_interval", 0.2f];
 			fire.BurnTime = settings["dog_burning_ignite_damage_lifetime", 4];
-		}, size: new( 36, 40 ), idle: "idle", facing: -90, zoom: 1.65f, swing: 20 );
+		}, size: new( 36, 40 ), idle: "idle", zoom: 2.23f, swing: 20 );
 
 		yield return Kind( "buffalo", "Zombie Buffalo", "Gores whoever it reaches, and charges from afar",
 			key: "buffalo", model: $"{Critters}zombie_buffalo", cries: "Buffalo",
@@ -301,7 +300,7 @@ public static class MilitaryConflictVietnamZombies
 			zombie.EyeHeight = 52;
 			zombie.MeleeHitSound = "Vietnam_Zombie_Buffalo.Ram";
 			zombie.MeleeHullHalfSize = new( 20, 20, 24 );
-		}, size: new( 60, 64 ), idle: "idle", facing: -90, zoom: 1.75f );
+		}, size: new( 60, 64 ), idle: "idle", zoom: 2.32f );
 
 		yield return Kind( "rat", "Zombie Rat", "Small and quick; it bursts after a while",
 			key: "rat", model: $"{Critters}zombie_rat", cries: "Rat",
@@ -313,7 +312,7 @@ public static class MilitaryConflictVietnamZombies
 			zombie.MeleeHullHalfSize = new( 8, 8, 8 );
 			zombie.Skins = [0, 1];
 			p.Root.AddComponent<ZombieFuse>().Delay = settings["rat_explode_time", 45];
-		}, size: new( 14, 14 ), idle: "idle", facing: -90, zoom: 2.15f, swing: 16 );
+		}, size: new( 14, 14 ), idle: "idle", zoom: 4.05f, swing: 16 );
 
 		yield return Kind( "elephant", "Zombie Elephant", "Slow and huge; it gives birth to rats",
 			key: "elephant", model: $"{Critters}zombie_elephant", cries: "Elephant",
@@ -325,6 +324,6 @@ public static class MilitaryConflictVietnamZombies
 			zombie.StaggerShare = 1;
 			zombie.Topples = true;
 			p.Root.AddComponent<ZombieBirth>().Interval = settings["elephant_spawn_rat_timer", 3.5f];
-		}, size: new( 110, 112 ), idle: "idle", facing: -90, zoom: 1.95f );
+		}, size: new( 110, 112 ), idle: "idle", zoom: 1.7f );
 	}
 }

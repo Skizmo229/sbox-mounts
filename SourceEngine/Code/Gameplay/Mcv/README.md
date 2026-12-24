@@ -57,7 +57,7 @@ The rest of the Source code serves about twenty other games, and none of them ma
 | A zombie or animal | A row in `Mounts/Mcv/Npcs/Zombies.cs` or `Animals.cs` |
 | An army | An entry in `Army.All`, in `Gameplay/Mcv/Npcs/Army.cs`. Its soldiers, locker and crate follow from that |
 | Something to place by hand | `Objectives()` in `Mounts/Mcv/Objects/Objectives.cs`, and a heading for it in `ListObjects` there |
-| A picture for the spawn menu | `MenuPicture` in `Gameplay/Mcv/Common/MenuPicture.cs` has an angle, a size and a light for each kind of item. An item sets one of them in its `Build` step. Weapons, lockers, soldiers and two zombies have a model of their own for the picture |
+| A picture for the spawn menu | `MenuPicture` in `Gameplay/Mcv/Common/MenuPicture.cs` has an angle, a size and a light for each kind of item. An item sets one of them in its `Build` step. Weapons, lockers and NPCs have a model of their own for the picture |
 
 The Sandbox game's spawn menu shows all of this in two places. Under Your Spawnlists there is a page for each kind with headings, which every part fills in with its `List...` method (`Mounts/Mcv/Mount.cs` declares them). The Entities tab only has one list in alphabetical order for each game, so titles there start with what a thing is, such as "Tank: T-55".
 

@@ -15,9 +15,67 @@ internal sealed partial class SourceModelBuilder
 		return [.. GetBoneTransforms( source.Source.Mdl, source.ReferencePose ).Select( bone => place.ToWorld( bone ) )];
 	}
 
+	/// <summary>
+	/// The first frame of one of the model's animations, with each bone in the space of its parent. Null if there is no such animation.
+	/// </summary>
+	private static Transform[] FirstFrame( SourceModel source, string animation )
+	{
+		var clip = source.Animations?.Clips.FirstOrDefault( clip => clip.Name.Equals( animation, StringComparison.OrdinalIgnoreCase ) );
+		// A frame has the model's own bones first, and behind those some that the animation places the feet with, which aren't needed here.
+		return clip?.ReadFrames().Frames is [var frame, ..] ? frame[..source.Source.Mdl.Bones.Length] : null;
+	}
+
+	/// <summary>
+	/// The middle of a body in the spawn menu's picture, by where most of its outline is. The menu by itself only goes by how far a
+	/// body reaches to each side, and a rifle would push the soldier behind it out of the middle.
+	/// </summary>
+	/// <param name="points">The places of the vertices.</param>
+	/// <param name="yaw">Which way the picture's camera looks, in degrees.</param>
+	private static Vector3 Middle( List<Vector3> points, float yaw )
+	{
+		var space = BBox.FromPoints( points );
+		var right = Rotation.FromYaw( yaw ).Right;
+		// The outline, cut into flat rows. Each reaches from its leftmost vertex to its rightmost one.
+		const int count = 32;
+		var rows = Enumerable.Repeat( (From: float.MaxValue, To: float.MinValue), count ).ToArray();
+		foreach ( var point in points )
+		{
+			ref var row = ref rows[Math.Clamp( (int)((point.z - space.Mins.z) / space.Size.z * count), 0, count - 1 )];
+			var side = point.Dot( right );
+			row = (Math.Min( row.From, side ), Math.Max( row.To, side ));
+		}
+		float width = 0, moment = 0;
+		foreach ( var (from, to) in rows )
+		{
+			if ( to <= from ) continue;
+			width += to - from;
+			moment += (to - from) * (from + to) / 2;
+		}
+		var center = space.Center;
+		return width > 0 ? center + right * (moment / width - center.Dot( right )) : center;
+	}
+
+	/// <summary>
+	/// The box around a person or an animal who faces ahead. The spawn menu has the middle of the box in the middle of its picture.
+	/// </summary>
+	/// <param name="space">What has to be in the box.</param>
+	/// <param name="middle">What is to be in the middle from left to right. The height doesn't matter.</param>
+	private static BBox StandingSpace( BBox space, Vector3 middle )
+	{
+		// They stand on their own feet, even if the soles reach a little below them. A fish is as far below its origin as above it.
+		if ( space.Mins.z > space.Size.z * -0.1f ) space.Mins.z = 0;
+		// The menu also counts the box that they move in, which is wider than a person with their arms down. It mustn't stick out here.
+		var least = space.Size.z * 0.3f;
+		var length = Math.Max( Math.Max( space.Maxs.x - middle.x, middle.x - space.Mins.x ), least );
+		// The menu turns a model that is longer than it is wide, and they would face sideways.
+		var width = Math.Max( Math.Max( space.Maxs.y - middle.y, middle.y - space.Mins.y ), length + 1 );
+		return new( new Vector3( middle.x - length, middle.y - width, space.Mins.z ),
+			new Vector3( middle.x + length, middle.y + width, space.Maxs.z ) );
+	}
+
 	/// <summary>Makes one model of meshes that don't move.</summary>
 	/// <param name="space">
-	/// The box around everything in the meshes. The engine also counts the model's origin as a part of the model.
+	/// The box around the model, which thin things such as a rifle may stick out of. The engine also counts the model's origin.
 	/// </param>
 	internal static Model Create( ModelBuilder builder, List<Mesh> meshes, BBox space )
 	{

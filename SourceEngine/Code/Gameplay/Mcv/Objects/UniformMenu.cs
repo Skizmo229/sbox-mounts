@@ -3,7 +3,8 @@ using Sandbox.UI;
 namespace Source1.Mcv;
 
 /// <summary>
-/// The menu of a <see cref="UniformLocker"/>: the kinds of things to wear, what there is of the one they look at, and a soldier who has it all on.
+/// The menu of a <see cref="UniformLocker"/>. It has a list of the kinds of things to wear, a list of what there is of the open kind, and a
+/// soldier who wears everything that is chosen.
 /// </summary>
 [Hide]
 public sealed class UniformMenu : StandMenu
@@ -19,27 +20,39 @@ public sealed class UniformMenu : StandMenu
 
 	UniformLocker _locker;
 	Wardrobe _wardrobe;
+	/// <summary>What is chosen now.</summary>
 	Look _look;
 	ChoiceLists<Look> _lists;
+	/// <summary>The panel with the soldier.</summary>
 	Panel _frame;
 	SoldierPreview _preview;
 
 	private protected override string Style => ChoiceLists<Look>.Style + Picture;
 	private protected override string Heading => $"{_locker.Army.Title} Uniforms";
 
-	private protected override bool Prepare( SoldierStand stand ) => (_locker = stand as UniformLocker) is not null && (_wardrobe = Wardrobe.Of( stand.Army )) is not null;
+	private protected override bool Prepare( SoldierStand stand ) =>
+		(_locker = stand as UniformLocker) is not null && (_wardrobe = Wardrobe.Of( stand.Army )) is not null;
 
-	/// <summary>What they have on if it's of this army, then what they last wore of it, and else as one of the game's bots would.</summary>
-	Look Start() => PlayerSoldier.Of( Player.GameObject ) is { } soldier && soldier.Side == _locker.Side && Look.Read( soldier.Face, soldier.Clothes ) is { } worn ? worn
-		: Look.Read( Game.Cookies.GetString( $"{Saved}.face", null ), Game.Cookies.GetString( $"{Saved}.clothes", null ) ) ?? _wardrobe.Random( _locker.Role );
+	/// <summary>
+	/// What the menu starts with: what the player wears if it is of this army, or else what they last wore of it, or else something
+	/// that one of the game's bots could wear.
+	/// </summary>
+	Look Start()
+	{
+		if ( PlayerSoldier.Of( Player.GameObject ) is { } soldier && soldier.Side == _locker.Side
+			&& Look.Read( soldier.Face, soldier.Clothes ) is { } worn ) return worn;
+		return Look.Read( Game.Cookies.GetString( $"{Saved}.face", null ), Game.Cookies.GetString( $"{Saved}.clothes", null ) )
+			?? _wardrobe.Random( _locker.Role );
+	}
 
-	/// <summary>A locker that is set to a class has its own.</summary>
+	/// <summary>The name of the cookies that the player's last look is saved in. A locker that is set to a class has its own.</summary>
 	string Saved => _locker.Role is { } role ? $"mcv.uniform.{_locker.Side}.{role}" : $"mcv.uniform.{_locker.Side}";
 
 	private protected override void Build( Panel middle )
 	{
 		_look = _wardrobe.Fit( Start() );
-		if ( _wardrobe.Shelves( _look ).Any() ) _lists = new( middle ) { Chosen = Try, Opened = shelf => _preview.Frame( shelf.OnHead ) };
+		if ( _wardrobe.Shelves( _look ).Any() )
+			_lists = new( middle ) { Chosen = Try, Opened = shelf => _preview.Frame( shelf.OnHead ) };
 		else Write( middle, "only", "The game has one soldier for this army, in one uniform." );
 		_frame = new( middle, "look loading" );
 		Write( _frame, "wait", "Getting dressed..." );
@@ -52,7 +65,7 @@ public sealed class UniformMenu : StandMenu
 		Try( _look );
 	}
 
-	/// <summary>Shows a look on the soldier, and what there is to change about it.</summary>
+	/// <summary>Shows a look on the soldier and in the lists, or the nearest one that the game allows.</summary>
 	void Try( Look look )
 	{
 		_look = _wardrobe.Fit( look );
@@ -60,6 +73,7 @@ public sealed class UniformMenu : StandMenu
 		_lists?.Show( _wardrobe.Shelves( _look ), _look );
 	}
 
+	/// <summary>Saves the look, puts it on and closes the menu.</summary>
 	void Wear()
 	{
 		var clothes = Json.Serialize( _look.Clothes );

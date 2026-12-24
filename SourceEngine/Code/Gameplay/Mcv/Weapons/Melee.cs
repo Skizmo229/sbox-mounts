@@ -3,9 +3,10 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Blades, tools and fists: a quick swing on attack1 and a slower, harder one that reaches further on attack2. A knife's or a sword's
-/// harder one is a stab, deadly in the back. A shovel's or a machete's is wound up while attack2 is held, and lands when it is let go.
-/// The katana's quick swings come in threes, each its own way. The two knives made for it can be thrown, with the reload key.
+/// Blades, tools and fists. Attack1 is a quick swing, and attack2 a slower, harder one that reaches further. With a bayonet or a katana the
+/// hard one is a stab, which is deadly in the back. With a shovel or a machete the player winds up while they hold attack2, and strikes
+/// when they let go. The katana's quick swings come in threes, each in its own direction. The two knives that are made for it can be
+/// thrown, with the reload key.
 /// </summary>
 public sealed partial class Melee : MeleeWeapon
 {
@@ -33,7 +34,7 @@ public sealed partial class Melee : MeleeWeapon
 		base.OnControl();
 	}
 
-	// The other hand waits for a fist that's drawn back.
+	// With a fist drawn back, the other hand doesn't punch.
 	protected override bool WantsPrimaryAttack() => _fistHeld is null && base.WantsPrimaryAttack();
 
 	readonly FirstDraw _firstDraw = new();
@@ -48,16 +49,16 @@ public sealed partial class Melee : MeleeWeapon
 		if ( LocalPlayer && CanThrow && !_explained )
 		{
 			_explained = true;
-			WeaponCards.Explain( this, $"Press {Input.GetButtonOrigin( "reload" )?.ToUpperInvariant()} to throw knife" );
+			WeaponCards.Explain( this, $"Press {WeaponKeys.KeyName( "reload" )} to throw knife" );
 		}
 	}
 
 	protected override void OnHolstered()
 	{
 		_pace.Restore();
-		_wound = null;
+		_sinceWindUp = null;
 		_combo = 0;
-		(_drawn, _leaves) = (null, null);
+		(_sinceReload, _leaves) = (null, null);
 		ReleaseFists();
 		_lean.Stop();
 		HumanWeaponPose.Choose( this, Holder?.Renderer, _hard = false );
@@ -71,26 +72,33 @@ public sealed partial class Melee : MeleeWeapon
 		base.OnDisabled();
 	}
 
-	// A blade has no muzzle, so anyone but a player swings it from the eyes.
-	public override Transform GetMuzzleTransform() => Holder is Sandbox.Npcs.BaseNpc npc ? new( npc.EyePosition, npc.WorldRotation ) : base.GetMuzzleTransform();
+	// Blades have no muzzle to strike from, so an NPC strikes from the eyes.
+	public override Transform GetMuzzleTransform() =>
+		Holder is Sandbox.Npcs.BaseNpc npc ? new( npc.EyePosition, npc.WorldRotation ) : base.GetMuzzleTransform();
 
-	// Looking straight ahead, a soldier would swing over the head of anyone a little shorter.
+	// If a soldier struck straight ahead, they would miss anyone a little shorter. So they strike at the nearest part of their enemy.
 	public override Ray AimRay => Holder is IFighter { Foe: { IsValid: true } foe } soldier
 		? new( soldier.EyePosition, (Spot( soldier.EyePosition, foe ) - soldier.EyePosition).Normal ) : base.AimRay;
 
-	/// <summary>The nearest part of someone below the top of their head.</summary>
+	/// <summary>The point of someone's body that is nearest to an eye, but not in the top fifth of the body.</summary>
 	static Vector3 Spot( Vector3 eye, GameObject target )
 	{
 		var body = CombatNpc.Body( target );
 		return body.ClosestPoint( eye.WithZ( Math.Min( eye.z, body.Maxs.z - body.Size.z * 0.2f ) ) );
 	}
 
-	/// <summary>Whether a quick swing from here would reach someone.</summary>
+	/// <summary>Whether a quick swing from an eye would reach someone.</summary>
 	internal bool Reaches( Vector3 eye, GameObject target ) =>
 		Spot( eye, target ).Distance( eye ) < Reach( Script?.MeleeRange ?? 0 ) - 2;
 
-	// Soldiers stop a little short of whoever they run up to, where the shortest blades wouldn't reach.
+	/// <summary>
+	/// How much farther a soldier's weapon reaches, in units. Soldiers stop a little short of whoever they run up to, where the shortest
+	/// blades wouldn't reach.
+	/// </summary>
 	const float SoldierReach = 16;
+
+	/// <summary>How far a swing reaches, in units. A script without a reach leaves it to the shared code.</summary>
+	/// <param name="range">The reach in the weapon's script.</param>
 	float Reach( float range ) => (range > 0 ? range : Range) + (Holder is IFighter ? SoldierReach : 0);
 
 	public override void PrimaryAttack()
@@ -100,7 +108,8 @@ public sealed partial class Melee : MeleeWeapon
 		(Holder as IFighter)?.Swing();
 	}
 
-	public override bool CanSecondaryAttack() => !IsDeploying && NextSecondaryFire <= 0 && NextPrimaryFire <= 0 && Script is { AlternateDamage: > 0 };
+	public override bool CanSecondaryAttack() =>
+		!IsDeploying && NextSecondaryFire <= 0 && NextPrimaryFire <= 0 && Script is { AlternateDamage: > 0 };
 	public override bool HasSecondaryAmmo() => true;
 	public override void SecondaryAttack()
 	{
@@ -108,13 +117,18 @@ public sealed partial class Melee : MeleeWeapon
 		else Swing( true );
 	}
 
+	/// <summary>
+	/// The ways of fighting that the game has. Blades stab with attack2, swung tools are wound up, and fists punch. Anything else has a
+	/// hard swing.
+	/// </summary>
 	enum Kinds { Other, Blade, Swung, Fists }
 
-	/// <summary>Which of the game's own ways of hitting it has.</summary>
+	/// <summary>The way of fighting with this weapon.</summary>
 	Kinds Kind => Script?.ClassName?.ToLowerInvariant() switch
 	{
 		{ } name when name.Contains( "bayonet" ) || name.Contains( "katana" ) => Kinds.Blade,
-		{ } name when name.Contains( "shovel" ) || name.Contains( "crowbar" ) || name.Contains( "sickle" ) || name.Contains( "m1942" ) => Kinds.Swung,
+		{ } name when name.Contains( "shovel" ) || name.Contains( "crowbar" )
+			|| name.Contains( "sickle" ) || name.Contains( "m1942" ) => Kinds.Swung,
 		{ } name when name.Contains( "fists" ) => Kinds.Fists,
 		_ => Kinds.Other
 	};
@@ -123,31 +137,36 @@ public sealed partial class Melee : MeleeWeapon
 	internal bool Stabs => Kind == Kinds.Blade;
 	internal bool IsFists => Kind == Kinds.Fists;
 
+	/// <summary>Seconds that it takes to draw the weapon back for a hard swing.</summary>
 	const float WindUpTime = 0.3f;
-	TimeSince? _wound;
+	/// <summary>The time since the player began to wind up, or null while they don't.</summary>
+	TimeSince? _sinceWindUp;
+	/// <summary>Whether the weapon is all the way back.</summary>
 	bool _drawnBack;
 
+	/// <summary>Begins to draw the weapon back for a hard swing.</summary>
 	void WindUp()
 	{
-		if ( _wound.HasValue ) return;
-		_wound = 0;
+		if ( _sinceWindUp.HasValue ) return;
+		_sinceWindUp = 0;
 		_drawnBack = false;
 		Pose( "ACT_VM_FISTS_CHARGE_START" );
 	}
 
+	/// <summary>Runs each frame: swings once the weapon is all the way back and the player has let go of attack2.</summary>
 	void UpdateWindUp()
 	{
-		if ( _wound is not { } wound ) return;
+		if ( _sinceWindUp is not { } held ) return;
 		if ( !HasOwner || Owner.IsProxy || !IsActive )
 		{
-			_wound = null;
+			_sinceWindUp = null;
 			return;
 		}
 		SetNextFire( 0.05f );
-		if ( wound < WindUpTime ) return;
+		if ( held < WindUpTime ) return;
 		if ( !Input.Down( "attack2" ) )
 		{
-			_wound = null;
+			_sinceWindUp = null;
 			Swing( true );
 		}
 		else if ( !_drawnBack )
@@ -157,101 +176,25 @@ public sealed partial class Melee : MeleeWeapon
 		}
 	}
 
+	/// <summary>Whether this player has been told that a knife can be thrown.</summary>
 	static bool _explained;
 	bool LocalPlayer => HasOwner && !Owner.IsProxy;
-	bool Has( string activity ) => Setup.ViewModel is { } model && WeaponViewModel.Clip( ModelSequences.Of( model ), activity ) is not null;
 
-	/// <summary>Of all the blades with a clip for it, the game lets only these be thrown.</summary>
-	internal bool CanThrow => Script?.ClassName?.ToLowerInvariant() is "weapon_ak47_bayonet" or "weapon_m7_bayonet";
 
-	// A tap throws. Held this long it is drawn back first, and leaves when let go.
-	const float HoldFor = 0.25f, DrawTime = 0.3f, TapLeaves = 0.16666f, HeldLeaves = 0.06666f;
-	const float ThrowSpeed = 1000, ThrowLift = 100;
-	TimeSince? _drawn;
-	TimeUntil? _leaves;
-	int _drawing;
-
-	void UpdateThrow()
-	{
-		if ( !LocalPlayer || !IsActive || !CanThrow ) return;
-		if ( _leaves is { } leaves )
-		{
-			SetNextFire( 0.4f );
-			if ( leaves > 0 ) return;
-			_leaves = null;
-			Release( Owner.EyeTransform.ForwardRay.Forward );
-			return;
-		}
-		if ( _drawn is not { } drawn )
-		{
-			if ( !Input.Pressed( "reload" ) || Input.Down( "use" ) || IsDeploying || NextPrimaryFire > 0 ) return;
-			_drawn = 0;
-			_drawing = 0;
-			SetNextFire( 0.1f );
-			return;
-		}
-		SetNextFire( 0.1f );
-		if ( _drawing == 0 && Input.Down( "reload" ) )
-		{
-			if ( drawn < HoldFor ) return;
-			_drawing = 1;
-			Pose( "ACT_VM_THROW_START" );
-			return;
-		}
-		if ( _drawing == 1 && drawn >= HoldFor + DrawTime )
-		{
-			_drawing = 2;
-			Pose( "ACT_VM_THROW_LOOP" );
-		}
-		// Let go too soon, it is still drawn all the way back first.
-		if ( Input.Down( "reload" ) || _drawing == 1 ) return;
-		_drawn = null;
-		var held = _drawing == 2;
-		_leaves = held ? HeldLeaves : TapLeaves;
-		Pose( held ? "ACT_VM_THROW_END" : "ACT_VM_THROW" );
-	}
-
-	Vector3? _thrown;
-
-	/// <summary>The knife itself goes, for whoever finds it.</summary>
-	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Release( Vector3 forward )
-	{
-		if ( !CanThrow || !HasOwner || !Inventory.IsValid() || Inventory.ActiveItem != this ) return;
-		var thrower = Owner.GameObject;
-		_thrown = forward.Normal * ThrowSpeed + Vector3.Up * ThrowLift + Owner.Velocity * 0.5f;
-		var from = Owner.EyeTransform.Position + forward.Normal * 5;
-		var mount = MountContent.OfWeapon( this );
-		Inventory.Drop( this );
-		if ( _thrown is not { } velocity || HasOwner )
-		{
-			_thrown = null;
-			return;
-		}
-		_thrown = null;
-		WorldPosition = from;
-		WorldRotation = Rotation.LookAt( velocity );
-		Transform.ClearInterpolation();
-		if ( GetComponent<Rigidbody>( true ) is { } body )
-		{
-			body.EnhancedCcd = true;
-			body.Velocity = velocity;
-			body.AngularVelocity = WorldRotation.Right * -ThrownKnife.Tumble.DegreeToRadian();
-		}
-		GetOrAddComponent<ThrownKnife>().Begin( thrower, mount );
-	}
-
+	/// <summary>Plays the clip for an activity in the holder's view, if the viewmodel has one.</summary>
 	void Pose( string activity )
 	{
-		if ( Setup.ViewModel is { } model && WeaponViewModel.Clip( ModelSequences.Of( model ), activity ) is { } clip && WeaponModel is ViewModel view ) view.OnThrow( clip );
+		if ( WeaponViewModel.Clip( this, activity ) is { } clip && WeaponModel is ViewModel view ) view.OnThrow( clip );
 	}
 
-	// The walk is in the viewmodel's own clips.
+	// The viewmodel's own clips show the weapon swinging with each step, so the shared code adds no bob.
 	internal override ViewModelMotion.Settings MotionSettings => base.MotionSettings with { BobCycle = 0 };
 
 	readonly StrafeLean _lean = new();
 	internal override global::Transform ViewModelOffset( ViewModel model ) => _lean.Offset( Owner );
 
+	/// <summary>Swings or stabs, and hurts what is in the way.</summary>
+	/// <param name="hard">Whether it's the hard swing or stab of attack2.</param>
 	void Swing( bool hard )
 	{
 		if ( Script is not { } script ) return;
@@ -260,39 +203,54 @@ public sealed partial class Melee : MeleeWeapon
 		var trace = Sweep( AimRay, Reach( hard ? script.AlternateRange : script.MeleeRange ) );
 		var combo = NextInCombo( hard );
 		var clip = combo is null ? Clip( hard, trace.Hit ) : WeaponViewModel.Clip( ModelSequences.Of( Setup.ViewModel ), combo );
-		SetNextFire( kind switch
-		{
-			_ when combo is not null => _combo switch { 1 => 0.5f, 2 => 0.2f, _ => 0.4f },
-			// The katana's stab takes as long as its clip.
-			Kinds.Blade when hard && IsKatana && Setup.ViewModel is { } model && WeaponClips.Duration( model, clip ) is > 0 and var length => length,
-			Kinds.Blade => (hard, trace.Hit) switch { (true, true) => 1.1f, (true, false) => 1, (false, true) => 0.5f, _ => 0.4f },
-			Kinds.Swung when hard => 1,
-			// A quick swing of these takes as long as its clip.
-			Kinds.Swung when Setup.ViewModel is { } model && WeaponClips.Duration( model, clip ) is > 0 and var length => length,
-			_ => hard ? PrimaryDelay * 2 : PrimaryDelay
-		} );
+		SetNextFire( Pause( kind, hard, trace.Hit, combo is not null, clip ) );
 		if ( hard != _hard ) ShowHard( hard );
 		MeleeSwingEffects( trace.StartPosition, trace.EndPosition, alternate: false, playSound: true, clip: clip );
 		if ( HasOwner ) KickView( Firearm.Jolt( script ) );
 		if ( !trace.Hit ) return;
 		damage = Strength( kind, hard, trace, damage );
-		MeleeHit( trace, damage, damage * DamageForce.ImpulsePerDamage, (hard, Npcs.IsCharacter( trace.GameObject )) switch
-		{
-			(true, true) => "special1",
-			(true, false) => "special2",
-			(false, true) => "melee_hit",
-			_ => "melee_hit_world"
-		} );
+		MeleeHit( trace, damage, damage * DamageForce.ImpulsePerDamage, HitSound( hard, trace.GameObject ) );
 	}
+
+	/// <summary>Seconds from a swing until the next one can start.</summary>
+	float Pause( Kinds kind, bool hard, bool hit, bool isInCombo, string clip )
+	{
+		if ( isInCombo ) return _combo switch { 1 => 0.5f, 2 => 0.2f, _ => 0.4f };
+
+		// The katana's stab takes as long as its clip, and so do the quick swings of the weapons that are wound up.
+		var lastsClip = kind == Kinds.Blade ? hard && IsKatana : kind == Kinds.Swung && !hard;
+		if ( lastsClip && Setup.ViewModel is { } model && WeaponClips.Duration( model, clip ) is > 0 and var length ) return length;
+
+		return kind switch
+		{
+			Kinds.Blade => (hard, hit) switch { (true, true) => 1.1f, (true, false) => 1, (false, true) => 0.5f, _ => 0.4f },
+			Kinds.Swung when hard => 1,
+			_ => hard ? PrimaryDelay * 2 : PrimaryDelay
+		};
+	}
+
+	/// <summary>The name in the weapon's script of the sound of a hit, on a person or on anything else.</summary>
+	static string HitSound( bool hard, GameObject target ) => (hard, Npcs.IsCharacter( target )) switch
+	{
+		(true, true) => "special1",
+		(true, false) => "special2",
+		(false, true) => "melee_hit",
+		_ => "melee_hit_world"
+	};
 
 	bool IsKatana => Script?.ClassName?.Contains( "katana", StringComparison.OrdinalIgnoreCase ) == true;
 
+	/// <summary>The activities of the katana's three quick swings, in their order.</summary>
 	static readonly string[] Combo = ["ACT_VM_PRIMARYATTACK", "ACT_VM_SECONDARYATTACK", "ACT_VM_HITCENTER"];
 	/// <summary>How many of the three have been swung.</summary>
 	int _combo;
+	/// <summary>When it's too late to go on with the three.</summary>
 	TimeUntil _comboEnds;
 
-	/// <summary>The katana's next quick swing. One that comes too late starts the three again, and so does a stab.</summary>
+	/// <summary>
+	/// The activity of the katana's next quick swing, or null for a stab or another weapon. If the player waits too long or stabs, the
+	/// three swings start again.
+	/// </summary>
 	string NextInCombo( bool hard )
 	{
 		if ( hard || !HasOwner || Setup.ViewModel is null || !IsKatana )
@@ -305,31 +263,45 @@ public sealed partial class Melee : MeleeWeapon
 		return Combo[_combo++];
 	}
 
-	/// <summary>A line first, then a body's width around it. Hitboxes tell a head from a limb.</summary>
+	/// <summary>
+	/// What a swing hits: first along a line, and if there is nothing, within the width of a body around it. The line meets hitboxes, which
+	/// tell a head from a limb.
+	/// </summary>
 	SceneTraceResult Sweep( Ray aim, float range )
 	{
 		var trace = Scene.Trace.Ray( aim, range ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).AsBullet();
 		var line = trace.Run();
 		if ( line.Hit ) return line;
 		var wide = trace.Size( new BBox( new Vector3( -16, -16, -18 ), new Vector3( 16, 16, 18 ) ) ).Run();
-		// Beside a wall the sweep begins inside it.
-		if ( !wide.Hit || !wide.GameObject.IsValid() || (wide.StartedSolid && !Npcs.IsCharacter( wide.GameObject )) ) return line;
+		// Beside a wall, the wide trace starts inside the wall. That doesn't count as a hit.
+		if ( !wide.Hit || !wide.GameObject.IsValid() ) return line;
+		if ( wide.StartedSolid && !Npcs.IsCharacter( wide.GameObject ) ) return line;
 		return wide;
 	}
 
-	// How much more a run puts behind a punch or a shovel's or a machete's swing.
+	/// <summary>
+	/// The speeds between which running makes a punch or a swing of a wound-up weapon harder, in units a second, and the share it adds at
+	/// the most.
+	/// </summary>
 	const float RunFrom = 215, RunTo = 268.5f, RunBonus = 0.5f;
 	float RunStrength => 1 + RunBonus * MathX.LerpInverse( Owner.Velocity.Length, RunFrom, RunTo );
-	// The cosine of how squarely a stab must come from behind.
+	/// <summary>
+	/// How far from behind a stab has to come to be deadly. It is the least cosine of the angle between the way from the attacker to the
+	/// victim and the way the victim looks.
+	/// </summary>
 	const float Behind = 0.475f;
 
-	/// <summary>What a hit does, by where it lands.</summary>
+	/// <summary>The damage of a hit, by the weapon and by the part of the body it lands on.</summary>
+	/// <param name="kind">The way of fighting.</param>
+	/// <param name="hard">Whether it's a hard swing or a stab.</param>
+	/// <param name="hit">Where it lands.</param>
+	/// <param name="damage">The damage in the weapon's script.</param>
 	float Strength( Kinds kind, bool hard, in SceneTraceResult hit, float damage )
 	{
 		if ( kind == Kinds.Other || !Npcs.IsCharacter( hit.GameObject ) ) return damage;
 		var part = hit.Hitbox?.Tags;
 		var head = part?.Has( "head" ) == true;
-		var limb = part is not null && (part.Has( "arm" ) || part.Has( "leg" ) || part.Has( "hitgroup_4" ) || part.Has( "hitgroup_5" ) || part.Has( "hitgroup_6" ) || part.Has( "hitgroup_7" ));
+		var limb = part is not null && (part.Has( "arm" ) || part.Has( "leg" ) || IsLimbHitgroup( part ));
 		if ( kind == Kinds.Swung && HasOwner )
 			damage *= RunStrength;
 		else if ( kind == Kinds.Blade && hard )
@@ -337,16 +309,24 @@ public sealed partial class Melee : MeleeWeapon
 			if ( head ) return 150;
 			var victim = hit.GameObject.GetComponentInParent<IDamageable>() as Component;
 			var toward = (victim.WorldPosition - AimRay.Position).WithZ( 0 ).Normal;
-			var facing = victim.GetComponent<PlayerController>() is { } player ? player.EyeAngles.WithPitch( 0 ).Forward : victim.WorldRotation.Forward;
+			var facing = victim.GetComponent<PlayerController>() is { } player
+				? player.EyeAngles.WithPitch( 0 ).Forward : victim.WorldRotation.Forward;
 			if ( toward.Dot( facing ) > Behind ) damage = IsKatana ? 190 : 180;
 		}
 		if ( head ) return hard ? damage + 150 : damage * 1.5f;
 		return limb ? damage * 0.75f : damage;
 	}
 
+	/// <summary>
+	/// Whether a part of a body is an arm or a leg by the numbers that Source has for hitboxes: 4 and 5 for the arms, 6 and 7 for the legs.
+	/// </summary>
+	internal static bool IsLimbHitgroup( ITagSet part ) =>
+		part.Has( "hitgroup_4" ) || part.Has( "hitgroup_5" ) || part.Has( "hitgroup_6" ) || part.Has( "hitgroup_7" );
+
+	/// <summary>Whether the holder's body is set to show a hard swing for the next attack.</summary>
 	bool _hard;
 
-	/// <summary>Everyone sees a stab as one on the holder's body.</summary>
+	/// <summary>Has everyone see the next attack on the holder's body as a stab, or as a quick swing again.</summary>
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void ShowHard( bool hard )
 	{
@@ -354,6 +334,7 @@ public sealed partial class Melee : MeleeWeapon
 		HumanWeaponPose.Choose( this, Holder?.Renderer, hard );
 	}
 
+	/// <summary>The viewmodel's clip for a swing, or null if it has none. If the first choice is missing, the next one is taken.</summary>
 	string Clip( bool hard, bool hit )
 	{
 		if ( Setup.ViewModel is not { } model ) return null;
@@ -366,66 +347,5 @@ public sealed partial class Melee : MeleeWeapon
 			_ => ["ACT_VM_MISSCENTER", "ACT_VM_MISSCENTER1", "ACT_VM_PRIMARYATTACK"]
 		};
 		return activities.Select( activity => WeaponViewModel.Clip( sequences, activity ) ).FirstOrDefault( clip => clip is not null );
-	}
-}
-
-/// <summary>
-/// A knife in the air. It hurts the first person it meets while it is still fast, more in the head and less in a limb, and falls at their feet.
-/// </summary>
-[Hide]
-public sealed class ThrownKnife : Component
-{
-	/// <summary>Degrees it turns end over end each second.</summary>
-	internal const float Tumble = 330;
-	const float Fast = 400, Longest = 5, Past = 16;
-	GameObject _thrower;
-	string _mount;
-	Vector3 _last, _speed;
-	TimeSince _age;
-
-	internal void Begin( GameObject thrower, string mount )
-	{
-		(_thrower, _mount, _last, _age) = (thrower, mount, WorldPosition, 0);
-		_speed = GetComponent<Rigidbody>( true )?.Velocity ?? default;
-		Enabled = true;
-	}
-
-	protected override void OnFixedUpdate()
-	{
-		if ( !Networking.IsHost || GetComponent<Rigidbody>() is not { } body || GetComponent<Weapon>() is not { HasOwner: false } || _age > Longest )
-		{
-			Destroy();
-			return;
-		}
-		// By its speed a moment ago, and a little past where that took it: someone's outer shape may have turned the body away already.
-		var (from, speed) = (_last, _speed);
-		(_last, _speed) = (WorldPosition, body.Velocity);
-		if ( speed.Length < Fast )
-		{
-			if ( _age > 0.2f ) Destroy();
-			return;
-		}
-		var next = from + speed * Time.Delta;
-		var trace = Scene.Trace.Ray( from, next ).Radius( 2 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "projectile", "playerclip" );
-		if ( _thrower.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( _thrower );
-		var hit = trace.FromTo( from, next + speed.Normal * Past ).AsBullet().Run();
-		// Touching someone's outer shape is enough for the game, which takes that for the body.
-		if ( !hit.Hit ) hit = trace.Run();
-		if ( !hit.Hit || !Npcs.IsCharacter( hit.GameObject ) ) return;
-		var part = hit.Hitbox?.Tags;
-		var limb = part is not null && (part.Has( "hitgroup_4" ) || part.Has( "hitgroup_5" ) || part.Has( "hitgroup_6" ) || part.Has( "hitgroup_7" ));
-		var damage = part?.Has( "head" ) == true ? 120 : limb ? 40 : 60;
-		BaseCombatWeapon.ShootBullet( hit, damage, damage * DamageForce.ImpulsePerDamage, _thrower.IsValid() ? _thrower : null, GameObject, [DamageTags.Melee], false );
-		Struck( hit.HitPosition, _mount );
-		body.Velocity = Vector3.Zero;
-		body.AngularVelocity = Vector3.Zero;
-		WorldPosition = hit.HitPosition + hit.Normal * 4;
-		Destroy();
-	}
-
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	static void Struck( Vector3 position, string mount )
-	{
-		if ( !Application.IsDedicatedServer && Sounds.Sound( "Flesh.BulletImpact", mount ) is { } sound ) Sound.Play( sound, position );
 	}
 }

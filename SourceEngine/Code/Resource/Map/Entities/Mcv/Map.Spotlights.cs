@@ -1,7 +1,9 @@
 namespace Source1;
 
+// Lamps with visible beams.
 partial class MapLoader
 {
+	/// <summary>Loads point_spotlight, a lamp with a visible beam of light.</summary>
 	private sealed class SpotlightLoader : EntityLoader
 	{
 		public override void Load( EntityBuilder builder, MapEntity entity ) => builder.BuildSpotlight( entity );
@@ -23,7 +25,7 @@ partial class MapLoader
 			beam.Width = entity.Number( "spotlightwidth", 50 );
 			var tint = entity.Vector( "rendercolor", new Vector3( 255 ) ) / 255f;
 			beam.Tint = new Color( tint.x, tint.y, tint.z ) * entity.Number( "HDRColorScale", 1 );
-			// Military Conflict: Vietnam gives the beam the entity's renderamt as its brightness
+			// Military Conflict: Vietnam takes the beam's brightness from the entity's renderamt
 			beam.Brightness = entity.Number( "renderamt", 255 ) / 255f * owner.Host.MapSpotlightBeamScale;
 			beam.StartOn = (entity.Integer( "spawnflags" ) & 1) != 0;
 			beam.IgnoreSolid = entity.Integer( "IgnoreSolid" ) != 0;

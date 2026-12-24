@@ -4,166 +4,132 @@ using Sandbox.Npcs;
 namespace Source1.Mcv;
 
 /// <summary>
-/// The frame of a vehicle with two wheels in a line. Everything is where it is on the vehicle, as in <see cref="VehicleShape"/>. The wheels are at the
-/// shape's front and rear wheel, in the middle, and the Sandbox game's vehicle has two contacts on the ground for each, that far to either side.
-/// </summary>
-internal sealed record BikeShape
-{
-	/// <summary>A piece that the model has somewhere else than it should be for riding, such as a stand that is down: what lies wholly in the box turns about the axis.</summary>
-	public readonly record struct Fold( BBox Box, Vector3 Pivot, Vector3 Axis, float Degrees );
-
-	/// <summary>A point on the axis that the handlebars, fork and front wheel turn about, and which way that goes up.</summary>
-	public required Vector3 Head { get; init; }
-	public required Vector3 HeadAxis { get; init; }
-	/// <summary>What lies wholly in one of these turns with the handlebars: the fork, its mudguard and lamp, and the bars themselves.</summary>
-	public required BBox[] Fork { get; init; }
-	/// <summary>Where the hands go on the handlebars, the left one first.</summary>
-	public required Vector3 LeftGrip { get; init; }
-	public required Vector3 RightGrip { get; init; }
-	/// <summary>How far each tyre's space reaches to either side, which takes in its hub and sprocket but not the frame beside it.</summary>
-	public float HalfWidth { get; init; } = 4.5f;
-	/// <summary>The middle of the pedal cranks, and what turns with them. The pedals themselves stay level.</summary>
-	public Vector3? Crank { get; init; }
-	public BBox[] Cranks { get; init; } = [];
-	/// <summary>The left pedal and the right one.</summary>
-	public BBox[] Pedals { get; init; } = [];
-	/// <summary>How far the cranks are turned from where the model has them, with nobody pedalling, in degrees forward.</summary>
-	public float CrankTurn { get; init; }
-	public Fold[] Folded { get; init; } = [];
-	/// <summary>For a tyre of which only the lower part is there, as one hidden in a body: what lies wholly in one of these is made whole, so that it can turn.</summary>
-	public BBox[] Halves { get; init; } = [];
-	/// <summary>What its fuel does when it goes up, and how far that reaches.</summary>
-	public float Blast { get; init; }
-	public float BlastRadius { get; init; }
-
-	internal const string FrontWheel = "front_wheel", RearWheel = "rear_wheel", CrankBone = "crank";
-
-	internal static string PedalBone( int side ) => side == 0 ? "crank_pedal_l" : "crank_pedal_r";
-
-	/// <summary>Where a pedal is in the model.</summary>
-	public Vector3 Pedal( int side ) => Pedals[side].Center;
-
-	/// <summary>The wheels, the fork and the cranks, and the four that the Sandbox game's vehicle needs, which carry nothing to see.</summary>
-	public VehicleShape.Bone[] Bones( VehicleShape shape )
-	{
-		const string Body = VehicleShape.Body;
-		var (front, rear) = (shape.FrontWheel, shape.RearWheel);
-		var bones = new List<VehicleShape.Bone>
-		{
-			new( Body, null, Transform.Zero ), new( VehicleShape.Steering, Body, new( Head ) ),
-			new( FrontWheel, VehicleShape.Steering, new( front.WithY( 0 ) ) ), new( RearWheel, Body, new( rear.WithY( 0 ) ) )
-		};
-		foreach ( var (name, center, steers) in new[] { ("wheel_fl", front, true), ("wheel_fr", front.WithY( -front.y ), true), ("wheel_rl", rear, false), ("wheel_rr", rear.WithY( -rear.y ), false) } )
-		{
-			bones.Add( new( name, Body, new( center ) ) );
-			if ( steers ) bones.Add( new( $"{name}_steer", name, new( center ) ) );
-			bones.Add( new( $"{name}_spin", steers ? $"{name}_steer" : name, new( center ) ) );
-		}
-		if ( Crank is { } crank && Pedals.Length == 2 )
-		{
-			bones.Add( new( CrankBone, Body, new( crank ) ) );
-			for ( var side = 0; side < 2; side++ ) bones.Add( new( PedalBone( side ), CrankBone, new( Pedal( side ) ) ) );
-		}
-		return [.. bones];
-	}
-
-	/// <summary>The space that a tyre turns in, with its hub.</summary>
-	public VehicleShape.Round Wheel( VehicleShape shape, bool isFront ) =>
-		new( isFront ? FrontWheel : RearWheel, (isFront ? shape.FrontWheel : shape.RearWheel).WithY( 0 ), Vector3.Left, shape.WheelRadius + 0.25f, HalfWidth );
-}
-
-/// <summary>
-/// Rides a vehicle with two wheels in a line on the Sandbox game's four-wheeled one, as its port of FUEL does with motorcycles. That one has two
-/// contacts on the ground for each wheel, a little apart, which hold it up and grip. While anybody is aboard, its rider keeps its body upright,
-/// and what can be seen of it leans into turns as far as a real one would have to. Nobody holds up one that is left, so it falls over, and a crash
-/// or a blast knocks it over with whoever is on it. It also turns what the Sandbox game doesn't: the wheels, which hang off its fork and frame, and
-/// the pedals, with the rider's feet on them.
+/// Rides a vehicle with two wheels in a line on the Sandbox game's vehicle, which has four, as that game's port of FUEL does with
+/// motorcycles. The four-wheeled vehicle touches the ground at two points for each wheel of the bike, a little apart, which hold the bike
+/// up and grip. While anybody is aboard, the rider keeps the bike's body upright, and what can be seen of it leans into turns as far as a
+/// real one would have to. Nobody holds up a bike that is left, so it falls over, and a crash or a blast knocks it over with whoever is on
+/// it. This component also turns what the Sandbox game doesn't: the wheels, which hang from the fork and the frame, and the pedals, with
+/// the rider's feet on them.
 /// </summary>
 [Title( "Vehicle Bike" )]
 [Category( "Military Conflict: Vietnam" )]
 public sealed class VehicleBike : Component
 {
-	/// <summary>The part of the Sandbox game that drives.</summary>
+	/// <summary>The component of the Sandbox game that drives the bike.</summary>
 	[Property] public Component Vehicle { get; set; }
+	/// <summary>Who sits where on the bike.</summary>
 	[Property] public VehicleCrew Crew { get; set; }
+	/// <summary>The bike's model, whose bones are moved.</summary>
 	[Property] public SkinnedModelRenderer Body { get; set; }
-	/// <summary>The axis that the fork turns about, going up.</summary>
+	/// <summary>Direction of the axis that the fork turns about, going up.</summary>
 	[Property] public Vector3 HeadAxis { get; set; } = Vector3.Up;
-	/// <summary>How high its weight is with nobody aboard, in inches.</summary>
+	/// <summary>Height of the center of mass above the ground with nobody aboard, in inches.</summary>
 	[Property] public float Height { get; set; } = 20;
-	/// <summary>The most that it leans in a turn, and the little that it leans onto the rider's foot when it stands, in degrees.</summary>
+	/// <summary>The most that the bike leans in a turn, in degrees.</summary>
 	[Property] public float MaxLean { get; set; } = 40;
+	/// <summary>How far the bike leans onto the rider's foot when it stands, in degrees.</summary>
 	[Property] public float RestLean { get; set; } = 5;
-	/// <summary>How far apart its wheels are, and the sideways pull that its tyres hold in a turn, as a share of gravity.</summary>
+	/// <summary>Distance between the centers of the wheels, in inches.</summary>
 	[Property] public float Wheelbase { get; set; }
+	/// <summary>The sideways pull that the tires hold in a turn, as a share of gravity.</summary>
 	[Property] public float Cornering { get; set; } = 0.45f;
 
-	/// <summary>What it weighs on the Sandbox game's vehicle with nobody aboard, without its wheels, and where that weight is.</summary>
+	/// <summary>
+	/// Mass that the bike's body has in the Sandbox game's vehicle with nobody aboard, in kilograms. The wheels aren't part of it.
+	/// </summary>
 	[Property] public float Mass { get; set; }
+	/// <summary>Center of this mass on the bike.</summary>
 	[Property] public Vector3 MassCenter { get; set; }
-	/// <summary>What each rider adds, in kilograms.</summary>
+	/// <summary>Mass that each rider adds, in kilograms.</summary>
 	[Property] public float RiderMass { get; set; } = 75;
 
-	/// <summary>Whether its rider turns the pedals, and how many times the cranks go round for each time that the rear wheel does.</summary>
+	/// <summary>Whether the rider turns the pedals to drive the bike.</summary>
 	[Property] public bool IsPedalled { get; set; }
+	/// <summary>How many times the cranks go around for each turn of the rear wheel.</summary>
 	[Property] public float CrankRatio { get; set; } = 1;
 	/// <summary>
-	/// What its rider's legs add to an engine, in watts, for a moped. Its pedals and its engine turn the same wheel, so both can at once, and a rider
-	/// helps a small engine along that way as it pulls away and uphill.
+	/// Power that the rider's legs add to the engine of a moped, in watts. Its pedals and its engine turn the same wheel, so both can at
+	/// once, and a rider helps a small engine along that way as it pulls away and uphill.
 	/// </summary>
 	[Property] public float PedalPower { get; set; }
-	/// <summary>In inches, for how fast the pedals go round.</summary>
+	/// <summary>Radius of the wheels in inches. The speed of the pedals depends on it.</summary>
 	[Property] public float WheelRadius { get; set; } = 15;
-	/// <summary>Whether its rider helps the engine along just now.</summary>
+	/// <summary>Whether the rider is helping the engine along with the pedals.</summary>
 	[Sync( SyncFlags.FromHost )] public bool IsPedalling { get; private set; }
-	/// <summary>How far the cranks are turned from where the model has them, in degrees forward, with nobody pedalling.</summary>
+	/// <summary>Degrees that the cranks are turned forward from where the game's model has them while nobody pedals.</summary>
 	[Property] public float CrankTurn { get; set; }
+	/// <summary>Center of the pedal cranks on the bike.</summary>
 	[Property] public Vector3 Crank { get; set; }
-	/// <summary>Where the pedals are in the model, the left one first, and the rider's feet: on them, or on a floor or pegs that don't move.</summary>
+	/// <summary>Centers of the pedals in the game's model, the left one first.</summary>
 	[Property] public List<Vector3> Pedals { get; set; } = [];
+	/// <summary>Where the rider's left ankle is: on the pedal, or on a floor or a peg that doesn't move.</summary>
 	[Property] public GameObject LeftFoot { get; set; }
+	/// <summary>Where the rider's right ankle is: on the pedal, or on a floor or a peg that doesn't move.</summary>
 	[Property] public GameObject RightFoot { get; set; }
-	/// <summary>Where the left foot goes on the ground when it stands, as high as an ankle.</summary>
+	/// <summary>Where the left ankle goes when the rider puts a foot on the ground.</summary>
 	[Property] public Vector3 FootDown { get; set; }
 
-	/// <summary>Knocked over: nobody holds it up until somebody gets on again.</summary>
+	/// <summary>Whether the bike has been knocked over. Nobody holds it up then until somebody gets on again.</summary>
 	[Sync( SyncFlags.FromHost )] public bool IsDown { get; set; }
 	/// <summary>The lean that can be seen, in degrees, positive to the right.</summary>
 	public float Lean { get; private set; }
 
+	/// <summary>Gravity in inches per second squared, and one mile per hour in inches per second.</summary>
 	const float Gravity = 386.1f, Mph = 17.6f;
-	/// <summary>How fast the rider takes away its roll, per second, and how fast they lift it up again, in radians a second.</summary>
+	/// <summary>
+	/// The share of the bike's roll that the rider takes away in a second, and the fastest that they lift up a bike that lies, in radians
+	/// per second.
+	/// </summary>
 	const float UprightRate = 10, LiftRate = 1.6f;
-	/// <summary>How fast the lean follows the turn, per second, and the fastest that it changes, in degrees a second.</summary>
+	/// <summary>
+	/// The share of the way to the lean of a turn that the bike goes in a second, and the fastest that its lean changes, in degrees per
+	/// second.
+	/// </summary>
 	const float LeanRate = 6, LeanSpeed = 80;
-	/// <summary>A sideways speed that changes by this much at once is a crash that throws the rider off, in inches a second, as is a blast of this much damage.</summary>
+	/// <summary>
+	/// What throws the rider off: a sideways speed that changes by this much at once, in inches per second, or a blast of this much damage.
+	/// </summary>
 	const float Throw = 12 * Mph, BlastThrow = 10;
-	/// <summary>More roll than this, in degrees, and the rider can't hold it any more. Lying, it is that far over.</summary>
+	/// <summary>The most roll that the rider can hold, and the roll of a bike that lies on the ground, in degrees.</summary>
 	const float MostRoll = 55, Lying = 70;
-	/// <summary>In seconds: how long it lies before somebody can lift it up again.</summary>
+	/// <summary>How long the bike lies before somebody can lift it up again, in seconds.</summary>
 	const float DownTime = 1.5f;
-	/// <summary>In newtons at the wheel: a rider who stands on the pedals. In turns a minute: where their legs begin to be too slow for the pedals, and where they are.</summary>
-	const float HardestPedalling = 110, EasyCadence = 80, MostCadence = 110;
+	/// <summary>The push at the wheel of a rider who stands on the pedals, in newtons.</summary>
+	const float HardestPedalling = 110;
+	/// <summary>
+	/// Turns of the cranks per minute from which the rider's legs begin to be too slow for the pedals, and at which they are too slow.
+	/// </summary>
+	const float EasyCadence = 80, MostCadence = 110;
 	const float InchesPerMeter = 39.37f;
-	/// <summary>Slower than this, in miles per hour, the rider has a foot down.</summary>
+	/// <summary>Speed below which the rider has a foot on the ground, in miles per hour.</summary>
 	const float Standing = 2;
 
+	/// <summary>Which seats were taken when the masses were last set, as one bit for each seat. -1 before the first time.</summary>
 	int _riders = -1;
+	/// <summary>Speed that the steering was last set for, in miles per hour.</summary>
 	float _steeringSpeed;
+	/// <summary>Velocity in the last tick.</summary>
 	Vector3 _velocity;
 	TimeSince _sinceDown;
+	/// <summary>Side that the bike falls to: 1 for the right, and -1 for the left.</summary>
 	int _fallSide = -1;
-	/// <summary>Whether its rider has it upright, since they got on.</summary>
+	/// <summary>Whether the rider has got the bike upright since they got on.</summary>
 	bool _isUp;
 
+	/// <summary>All that leans with the bike, and where it is while the bike is upright.</summary>
 	List<(GameObject Child, Vector3 Position, Rotation Rotation)> _leaners;
 	Rotation _lastRotation;
 	Vector3 _lastPosition;
 	bool _haveLast;
+	/// <summary>How far the front and the rear wheel have turned, in degrees.</summary>
 	readonly float[] _spin = new float[2];
+	/// <summary>How far the front and the rear wheel are up, in inches.</summary>
 	readonly float[] _travel = new float[2];
-	float _crank, _footDown;
-	/// <summary>Where the feet are on a floor, for one without pedals.</summary>
+	/// <summary>How far the pedals have turned the cranks, in degrees.</summary>
+	float _crank;
+	/// <summary>How far the left foot is on its way to the ground, from 0 to 1.</summary>
+	float _footDown;
+	/// <summary>Where the feet rest on a bike without pedals.</summary>
 	(Vector3 Left, Vector3 Right)? _feet;
 
 	bool IsAboard => Crew.IsValid() && Crew.IsAnybodyAboard;
@@ -171,14 +137,14 @@ public sealed class VehicleBike : Component
 	protected override void OnStart()
 	{
 		if ( GetComponent<Prop>() is not { } prop ) return;
-		// A blast that hurts it throws whoever is on it off, and it with them.
+		// A blast that hurts the bike throws off whoever is on it.
 		prop.OnPropTakeDamage += hit =>
 		{
 			if ( Networking.IsHost && hit.Tags.Has( DamageTags.Explosion ) && hit.Damage >= BlastThrow ) KnockDown( hit.Position );
 		};
 	}
 
-	/// <summary>Its roll, in degrees, positive to the right, and how fast a turn about its length puts it back upright.</summary>
+	/// <summary>The bike's roll in degrees, positive to the right.</summary>
 	float Roll => -MathF.Asin( Vector3.Cross( WorldRotation.Up, Vector3.Up ).Dot( WorldRotation.Forward ).Clamp( -1, 1 ) ).RadianToDegree();
 
 	protected override void OnFixedUpdate()
@@ -191,53 +157,58 @@ public sealed class VehicleBike : Component
 		_velocity = velocity;
 
 		var aboard = IsAboard;
-		// Whoever gets on picks it up, and only then can they lose it again.
+		// Whoever gets on picks the bike up. Only then can they lose it again.
 		if ( IsDown && aboard && _sinceDown > DownTime ) IsDown = false;
 		var roll = MathF.Abs( Roll );
 		_isUp = aboard && !IsDown && (_isUp || roll < MostRoll / 2);
 		if ( _isUp && (jolt.Length > Throw || roll > MostRoll) )
 		{
-			// It goes over away from what pushed it.
+			// The bike goes over away from what pushed it.
 			KnockDown( WorldPosition - (jolt.Length > Throw ? jolt : WorldRotation.Right * Roll) );
 			return;
 		}
-		IsPedalling = aboard && !IsDown && PedalPower > 0 && Read<bool>( "ThrottleDown" ) && !Read<bool>( "Reversing" ) && Pedal( body );
+		IsPedalling = aboard && !IsDown && PedalPower > 0
+			&& Vehicle.Read<bool>( "ThrottleDown" ) && !Vehicle.Read<bool>( "Reversing" ) && Pedal( body );
 		if ( aboard && !IsDown ) Hold( body );
 		else if ( !aboard ) Fall( body );
 	}
 
-	/// <summary>Turns its roll away, as its rider does, and lifts it up again if it lies.</summary>
+	/// <summary>Takes the bike's roll away, as its rider does, and lifts it up again if it lies on the ground.</summary>
 	void Hold( Rigidbody body )
 	{
 		var forward = WorldRotation.Forward;
 		var fix = Vector3.Cross( WorldRotation.Up, Vector3.Up ).Dot( forward );
 		if ( WorldRotation.Up.z < 0 ) fix = MathF.Sign( fix ) is 0 ? 1 : MathF.Sign( fix );
 		var spin = body.AngularVelocity;
-		// Riding, it stays as good as upright, though the tyres pull its feet out from under its weight in a turn. Lying, it comes up slowly.
+		// While it is ridden, the bike stays nearly upright, though in a turn the tires pull its bottom out from under its weight. One that
+		// lies on the ground comes up slowly.
 		var rate = fix * UprightRate;
 		if ( MathF.Abs( Roll ) > MostRoll / 2 ) rate = rate.Clamp( -LiftRate, LiftRate );
 		body.AngularVelocity = spin + forward * (rate - spin.Dot( forward ));
 	}
 
 	/// <summary>
-	/// Pushes it along as hard as its rider can at the speed that it goes, and says whether they can. The pedals of a moped are geared to pull away, so
-	/// above some 15 miles an hour nobody's legs keep up with them.
+	/// Pushes the bike along as hard as its rider can at this speed. The pedals of a moped are geared to pull away, so above some 15 miles
+	/// per hour nobody's legs keep up with them.
 	/// </summary>
+	/// <returns>Whether the rider can push at this speed, with the rear wheel on the ground.</returns>
 	bool Pedal( Rigidbody body )
 	{
 		var speed = MathF.Max( body.Velocity.Dot( WorldRotation.Forward ) / InchesPerMeter, 0 );
 		var cadence = speed * InchesPerMeter / (WheelRadius * MathF.Tau) * 60 * CrankRatio;
 		if ( cadence >= MostCadence ) return false;
 		var hub = WorldTransform.PointToWorld( new Vector3( -Wheelbase / 2, 0, WheelRadius ) );
-		if ( !Scene.Trace.Ray( hub, hub - WorldRotation.Up * (WheelRadius + 5) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playerclip" ).Run().Hit ) return false;
+		var isOnGround = Scene.Trace.Ray( hub, hub - WorldRotation.Up * (WheelRadius + 5) )
+			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playerclip" ).Run().Hit;
+		if ( !isOnGround ) return false;
 		var force = MathF.Min( HardestPedalling, PedalPower / MathF.Max( speed, 0.1f ) ) * cadence.Remap( EasyCadence, MostCadence, 1, 0 );
 		body.ApplyForce( WorldRotation.Forward * (force * InchesPerMeter) );
 		return true;
 	}
 
 	/// <summary>
-	/// With nobody to hold it, it goes over to the side that it leans to, as one balanced on a line of two wheels does. The Sandbox game's contacts, a
-	/// little to either side, would hold it up.
+	/// With nobody to hold the bike, it goes over to the side that it leans to, as something balanced on two wheels in a line does. The
+	/// Sandbox game's vehicle would hold it up, as it touches the ground a little to either side.
 	/// </summary>
 	void Fall( Rigidbody body )
 	{
@@ -249,7 +220,7 @@ public sealed class VehicleBike : Component
 		body.AngularVelocity += WorldRotation.Forward * (_fallSide * pull * Time.Delta);
 	}
 
-	/// <summary>Everybody comes off, and it goes over away from what hit it.</summary>
+	/// <summary>Throws everybody off the bike, and has it fall over away from the point that it was hit from.</summary>
 	void KnockDown( Vector3 from )
 	{
 		if ( IsDown ) return;
@@ -265,14 +236,16 @@ public sealed class VehicleBike : Component
 	}
 
 	/// <summary>
-	/// A rider turns the bars no further than the tyres hold at the speed they go. The Sandbox game's vehicle goes in a straight line from all the way
-	/// round when slow to the least when fast, which is more in between than a bike's tyres hold, and it would slide round. So the fast end is where it
-	/// is now.
+	/// A rider turns the bars no further than the tires hold at the bike's speed. The Sandbox game's vehicle steers all the way at its slow
+	/// speed, the least at its fast speed, and in a straight line between the two. That line is above what a bike's tires hold, so the bike
+	/// would slide around. This moves the fast end of the line to the speed that the bike has.
 	/// </summary>
 	void LimitSteering( Rigidbody body )
 	{
-		if ( Wheelbase <= 0 || !Vehicle.IsValid() || Game.TypeLibrary.GetPropertyValue( Vehicle, "Steering" ) is not { } steering ) return;
-		if ( Game.TypeLibrary.GetPropertyValue( steering, "SpeedSlow" ) is not float slow || Game.TypeLibrary.GetPropertyValue( steering, "DegreesSlow" ) is not float most ) return;
+		if ( Wheelbase <= 0 || !Vehicle.IsValid() ) return;
+		if ( Game.TypeLibrary.GetPropertyValue( Vehicle, "Steering" ) is not { } steering ) return;
+		if ( Game.TypeLibrary.GetPropertyValue( steering, "SpeedSlow" ) is not float slow ) return;
+		if ( Game.TypeLibrary.GetPropertyValue( steering, "DegreesSlow" ) is not float most ) return;
 		var speed = MathF.Max( MathF.Abs( body.Velocity.Dot( WorldRotation.Forward ) ) / Mph, slow + 0.5f );
 		if ( MathF.Abs( speed - _steeringSpeed ) < 0.25f ) return;
 		_steeringSpeed = speed;
@@ -284,8 +257,7 @@ public sealed class VehicleBike : Component
 	}
 
 	/// <summary>
-	/// Riders weigh as much as the bike and more, so the Sandbox game's vehicle carries them: it is told of its new weight, and sets itself up
-	/// again with that.
+	/// Adds the mass of the riders, who weigh as much as the bike or more, to the Sandbox game's vehicle, and has it set itself up again.
 	/// </summary>
 	void Carry()
 	{
@@ -297,21 +269,21 @@ public sealed class VehicleBike : Component
 		var tuning = Game.TypeLibrary.GetPropertyValue( Vehicle, "Body" );
 		if ( tuning is null ) return;
 		var mass = Mass + seats.Length * RiderMass;
-		// Somebody's weight is a little above their hips. But it stays upright, so that high up the tyres' pull in a turn would roll it over, where a
-		// real one leans into the turn. What can be seen of it leans instead, and the weight is as low as its own.
+		// Somebody's center of mass is a little above their hips. But the bike's body stays upright, so with their mass that high, the pull
+		// of the tires in a turn would roll it over, where a real bike leans into the turn. What can be seen of the bike leans instead, and
+		// the center of mass is no higher than the bike's own.
 		var center = seats.Aggregate( MassCenter * Mass, ( sum, seat ) => sum + (seat.Hips + Vector3.Up * 8) * RiderMass ) / mass;
 		center.z = MathF.Min( center.z, MassCenter.z );
 		Game.TypeLibrary.SetProperty( tuning, "MassOverride", mass );
 		Game.TypeLibrary.SetProperty( tuning, "MassCenterOverride", center );
-		// Changing one of the settings that players can change has it read all of them again.
-		if ( Game.TypeLibrary.GetPropertyValue( Vehicle, "TopSpeed" ) is float top ) Game.TypeLibrary.SetProperty( Vehicle, "TopSpeed", top );
+		// The vehicle reads all of its settings again when one of those that players can change is set.
+		if ( Game.TypeLibrary.GetPropertyValue( Vehicle, "TopSpeed" ) is float top )
+			Game.TypeLibrary.SetProperty( Vehicle, "TopSpeed", top );
 	}
 
-	T Read<T>( string name ) => Vehicle.IsValid() && Game.TypeLibrary.GetPropertyValue( Vehicle, name ) is T value ? value : default;
-
 	/// <summary>
-	/// Called after the Sandbox game's vehicle has put its bones where they rest, and before the rider is posed on it, who reaches for where the
-	/// grips and pedals are then.
+	/// Moves the bones and leans the bike. It is called after the Sandbox game's vehicle has put its bones where they rest, and before it
+	/// poses the rider, who then reaches for where the grips and pedals are.
 	/// </summary>
 	internal void Pose()
 	{
@@ -320,8 +292,25 @@ public sealed class VehicleBike : Component
 		_leaners ??= [.. GameObject.Children.Select( child => (child, child.LocalPosition, child.LocalRotation) )];
 		PoseWheels( model, dt );
 		PoseCranks( model, dt );
+		UpdateLean( dt );
+		PoseFeet();
 
-		// How fast it turns and goes, from how it moved since the last frame, so that everybody sees the same.
+		// The bike leans about the line on the ground through its middle.
+		var lean = Rotation.FromAxis( Vector3.Forward, Lean );
+		foreach ( var (child, position, rotation) in _leaners )
+		{
+			if ( !child.IsValid() ) continue;
+			child.LocalPosition = lean * position;
+			child.LocalRotation = lean * rotation;
+		}
+	}
+
+	/// <summary>
+	/// Has the lean follow the turn, and the left foot go to the ground when the bike stands. How fast the bike turns and goes comes from
+	/// how it has moved since the last frame, so that everybody sees the same.
+	/// </summary>
+	void UpdateLean( float dt )
+	{
 		var target = 0f;
 		var speed = 0f;
 		if ( _haveLast )
@@ -338,33 +327,27 @@ public sealed class VehicleBike : Component
 		target = ridden ? target.Clamp( -MaxLean, MaxLean ) - RestLean * _footDown : 0;
 		var step = (target - Lean) * MathF.Min( 1, LeanRate * dt );
 		Lean += step.Clamp( -LeanSpeed * dt, LeanSpeed * dt );
-		PoseFeet();
-
-		// About its length, on the ground in the middle.
-		var lean = Rotation.FromAxis( Vector3.Forward, Lean );
-		foreach ( var (child, position, rotation) in _leaners )
-		{
-			if ( !child.IsValid() ) continue;
-			child.LocalPosition = lean * position;
-			child.LocalRotation = lean * rotation;
-		}
 	}
 
-	GameObject Bone( Model model, string name ) => model.Bones.HasBone( name ) ? Body.GetBoneObject( model.Bones.GetBone( name ).Index ) : null;
+	GameObject Bone( Model model, string name ) =>
+		model.Bones.HasBone( name ) ? Body.GetBoneObject( model.Bones.GetBone( name ).Index ) : null;
 
-	/// <summary>Where a bone rests on the one that it hangs from. The model has it from its root.</summary>
+	/// <summary>Where a bone rests on the bone that it hangs from. The model has it from the root.</summary>
 	static Transform Rest( Model model, string name )
 	{
 		var bone = model.Bones.GetBone( name );
 		return bone.Parent is { } parent ? parent.LocalTransform.ToLocal( bone.LocalTransform ) : bone.LocalTransform;
 	}
 
-	/// <summary>Both wheels roll as fast as the Sandbox game's do, and go up and down with them: the front one along the fork.</summary>
+	/// <summary>
+	/// Rolls both wheels as fast as the Sandbox game's, and moves them up and down with those. The front wheel moves along the fork.
+	/// </summary>
 	void PoseWheels( Model model, float dt )
 	{
-		var spins = Read<Vector4>( "WheelAngularVelocity" );
-		var travels = Read<Vector4>( "SuspensionTravel" );
+		var spins = Vehicle.Read<Vector4>( "WheelAngularVelocity" );
+		var travels = Vehicle.Read<Vector4>( "SuspensionTravel" );
 		var fork = HeadAxis.Normal;
+		// The last number is that of the Sandbox game's wheel that this one goes by.
 		foreach ( var (i, name, contact) in new[] { (0, BikeShape.FrontWheel, 0), (1, BikeShape.RearWheel, 2) } )
 		{
 			if ( Bone( model, name ) is not { IsValid: true } wheel ) continue;
@@ -377,11 +360,13 @@ public sealed class VehicleBike : Component
 		}
 	}
 
-	/// <summary>The cranks go round with the rear wheel while the rider pedals, and stand still while it rolls on. The pedals stay level.</summary>
+	/// <summary>
+	/// Turns the cranks with the rear wheel while the rider pedals. They stand still while the bike rolls on. The pedals stay level.
+	/// </summary>
 	void PoseCranks( Model model, float dt )
 	{
-		if ( IsPedalling || IsPedalled && Read<bool>( "ThrottleDown" ) && !Read<bool>( "Reversing" ) )
-			_crank = (_crank + Read<Vector4>( "WheelAngularVelocity" ).z.RadianToDegree() * CrankRatio * dt) % 360;
+		if ( IsPedalling || IsPedalled && Vehicle.Read<bool>( "ThrottleDown" ) && !Vehicle.Read<bool>( "Reversing" ) )
+			_crank = (_crank + Vehicle.Read<Vector4>( "WheelAngularVelocity" ).z.RadianToDegree() * CrankRatio * dt) % 360;
 		if ( Bone( model, BikeShape.CrankBone ) is not { IsValid: true } crank ) return;
 		var turn = Rotation.FromAxis( Vector3.Left, CrankTurn + _crank );
 		crank.Flags |= GameObjectFlags.ProceduralBone;
@@ -394,22 +379,29 @@ public sealed class VehicleBike : Component
 		}
 	}
 
-	/// <summary>The feet go round on the pedals, or stay on the floor, and the left one goes down to the ground while it stands.</summary>
+	/// <summary>
+	/// Moves the feet around with the pedals, or keeps them on the floor of the bike. The left foot goes to the ground when the bike
+	/// stands.
+	/// </summary>
 	void PoseFeet()
 	{
 		if ( !LeftFoot.IsValid() || !RightFoot.IsValid() ) return;
 		_feet ??= (LeftFoot.LocalPosition, RightFoot.LocalPosition);
 		var turn = Rotation.FromAxis( Vector3.Left, CrankTurn + _crank );
-		Vector3 On( int side ) => Pedals.Count < 2 ? side == 0 ? _feet.Value.Left : _feet.Value.Right : Crank + turn * (Pedals[side] - Crank) + Vector3.Up * 3;
-		RightFoot.LocalPosition = On( 1 );
+		Vector3 OnBike( int side )
+		{
+			if ( Pedals.Count < 2 ) return side == 0 ? _feet.Value.Left : _feet.Value.Right;
+			return Crank + turn * (Pedals[side] - Crank) + Vector3.Up * 3;
+		}
+		RightFoot.LocalPosition = OnBike( 1 );
 		var down = _footDown * _footDown * (3 - 2 * _footDown);
-		LeftFoot.LocalPosition = Vector3.Lerp( On( 0 ), FootDown, down ) + Vector3.Up * (MathF.Sin( down * MathF.PI ) * 4);
+		LeftFoot.LocalPosition = Vector3.Lerp( OnBike( 0 ), FootDown, down ) + Vector3.Up * (MathF.Sin( down * MathF.PI ) * 4);
 	}
 }
 
 /// <summary>
-/// Leans the bikes and turns their wheels and pedals first thing in the stage in which bones are posed: after the Sandbox game's vehicles have put
-/// their bones where they rest, and before they pose their riders.
+/// Leans the bikes and turns their wheels and pedals at the start of the stage in which bones are posed: after the Sandbox game's vehicles
+/// have put their bones where they rest, and before they pose their riders.
 /// </summary>
 public sealed class VehicleBikePoses : GameObjectSystem<VehicleBikePoses>
 {

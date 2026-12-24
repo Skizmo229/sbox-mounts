@@ -5,24 +5,28 @@ using Sandbox.Npcs.Layers;
 namespace Source1.Mcv;
 
 /// <summary>
-/// What an <see cref="Animal"/> does by itself. Calm, it stands about, pecks or grazes and now and then wanders off a little. Shots
-/// within its hearing, and whoever hurts it, send it running the other way until it has heard nothing for a while; a shy one also
-/// keeps a few steps from anyone who comes near. One that <see cref="Animal.Charges"/> runs at whoever hurt it and rams them instead.
-/// A led one follows its leader. MCV's chicken listens for shots and bullet impacts the same way (its weapon_fire and bullet_impact
-/// events); the distances and times are ours.
+/// What an <see cref="Animal"/> does by itself. A calm animal stands around, pecks or grazes, and now and then wanders off a little. It
+/// runs away from shots that it hears and from whoever hurts it, until it has heard nothing for a while. A shy one also keeps a few steps
+/// away from anyone who comes near. One that <see cref="Animal.Charges"/> runs at whoever hurt it and rams them instead. One that a player
+/// leads follows that player. MCV's chicken listens for shots and bullet impacts in the same way (the game's events weapon_fire and
+/// bullet_impact); the distances and times are ours.
 /// </summary>
 [Hide]
 public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 {
+	/// <summary>What the animal is doing: grazing, moving off from someone too near, fleeing, or attacking whoever hurt it.</summary>
 	enum Mood { Calm, Shy, Panic, Charge }
 
-	// How often it looks about and finds a new way; how long a charge goes on and how often it rams.
+	// In seconds: how often the animal looks for people near it and for a new way to go, how long a charge
+	// lasts, and the time between two rams.
 	const float LookInterval = 0.4f, PathInterval = 0.5f, ChargeTime = 8, RamInterval = 1.5f;
-	// A shot whose bullet lands this near frightens it from however far off it was fired.
+	// A bullet that lands this near scares the animal however far away it was fired, in inches.
 	const float ImpactRange = 300;
 
 	Mood _mood;
+	// The place it wanders around, and what it runs from.
 	Vector3 _home, _danger;
+	// Who it is charging.
 	GameObject _foe;
 	TimeUntil _calm, _nextWander, _nextCall, _nextLook;
 	TimeSince _path = 10, _rammed = 10, _charging;
@@ -40,6 +44,7 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		_nextWander = Game.Random.Float( 1, 6 );
 	}
 
+	/// <summary>The animal's walking and running speeds, in inches a second.</summary>
 	float Walk => Animal.WalkSpeed > 0 ? Animal.WalkSpeed : Npc.PaceFor( false );
 	float Run => Animal.RunSpeed > 0 ? Animal.RunSpeed : Npc.PaceFor( true );
 
@@ -83,13 +88,13 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 	{
 		_mood = Mood.Calm;
 		_foe = null;
-		// It calms down where it fled to, and wanders about there from now on.
+		// The animal calms down where it fled to, and wanders around that place from here on.
 		_home = WorldPosition;
 		_nextWander = Game.Random.Float( 2, 6 );
 		Npc.Movement?.Stop();
 	}
 
-	/// <summary>Something to run from: a shot, a blast or whoever hurt it.</summary>
+	/// <summary>Makes the animal flee from a shot, a blast or whoever hurt it. One that is charging doesn't let itself be scared.</summary>
 	void Frighten( Vector3 from )
 	{
 		if ( _mood == Mood.Charge ) return;
@@ -100,14 +105,18 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		_path = PathInterval;
 	}
 
-	/// <summary>Someone too near: it hurries off a few steps, but doesn't panic or cry out.</summary>
+	/// <summary>
+	/// Looks for someone who is too near. The animal hurries off a few steps from them, but doesn't panic
+	/// or cry out. True if there is anyone.
+	/// </summary>
 	bool LookAbout()
 	{
 		if ( Animal.ShyDistance <= 0 || _nextLook > 0 ) return false;
 		_nextLook = LookInterval;
 		var near = Scene.FindInPhysics( new Sphere( WorldPosition, Animal.ShyDistance ) )
-			.Select( thing => thing.GetComponentInParent<PlayerController>()?.GameObject ?? thing.GetComponentInParent<BaseNpc>()?.GameObject )
-			.Where( who => who.IsValid() && who != GameObject && who != Npc.Leader && who.GetComponent<Animal>() is null && who.GetComponent<Fish>() is null && Npcs.HealthOf( who ) is { Health: > 0 } )
+			.Select( Characters.Of )
+			.Where( who => who.IsValid() && who != GameObject && who != Npc.Leader
+				&& who.GetComponent<Animal>() is null && who.GetComponent<Fish>() is null && Npcs.HealthOf( who ) is { Health: > 0 } )
 			.OrderBy( who => who.WorldPosition.DistanceSquared( WorldPosition ) ).FirstOrDefault();
 		if ( !near.IsValid() ) return false;
 		_danger = near.WorldPosition;
@@ -117,7 +126,7 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		return true;
 	}
 
-	/// <summary>Away from the danger, turning aside where the way straight on is blocked.</summary>
+	/// <summary>Runs away from the danger, and turns aside where the straight way is blocked.</summary>
 	void Flee( MovementLayer mover, float speed )
 	{
 		if ( _path < PathInterval ) return;
@@ -128,22 +137,25 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		foreach ( var turn in new[] { 0f, 35, -35, 70, -70, 110, -110 } )
 		{
 			var spot = WorldPosition + Rotation.FromYaw( turn + Game.Random.Float( -15, 15 ) ) * away * reach;
-			if ( mover.ProjectPoint( spot ) is not { } point || MathF.Abs( point.z - WorldPosition.z ) > 96 || point.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) < reach * 0.4f ) continue;
+			if ( mover.ProjectPoint( spot ) is not { } point || MathF.Abs( point.z - WorldPosition.z ) > 96
+				|| point.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) < reach * 0.4f ) continue;
 			mover.MoveTo( point, 16, speed );
 			return;
 		}
 	}
 
+	/// <summary>Now and then walks to a random spot near the animal's home.</summary>
 	void Wander( MovementLayer mover )
 	{
 		if ( _nextWander > 0 ) return;
 		_nextWander = Game.Random.Float( 4, 12 );
-		// Most of the time it ambles off; otherwise it stays where it is a while longer.
+		// Six times out of ten the animal walks off. Otherwise it stays where it is for a while longer.
 		if ( Game.Random.Float() > 0.6f ) return;
 		var spot = _home + Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * Game.Random.Float( 32, Animal.WanderRadius );
 		if ( mover.ProjectPoint( spot ) is { } point && MathF.Abs( point.z - _home.z ) < 64 ) mover.MoveTo( point, 16, Walk );
 	}
 
+	/// <summary>Keeps near the player who leads the animal, and runs to catch up.</summary>
 	void Follow( MovementLayer mover, GameObject leader )
 	{
 		_home = leader.WorldPosition;
@@ -154,6 +166,7 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		else if ( mover.MoveTarget is not null ) mover.Stop();
 	}
 
+	/// <summary>Runs at whoever hurt the animal, and rams them once in reach.</summary>
 	void Charge( MovementLayer mover )
 	{
 		var body = Npc.Renderer?.Model?.Bounds ?? BBox.FromPositionAndSize( 0, 32 );
@@ -176,7 +189,8 @@ public sealed class AnimalInstinct : CreatureBehaviour, INpcPart
 		_rammed = 0;
 		var damage = Animal.RamDamage;
 		var at = CombatNpc.Body( _foe ).Center;
-		Npc.Damage( _foe, WorldPosition + Vector3.Up * 24, at, "melee", damage, impulse: (toward + Vector3.Up * 0.4f).Normal * DamageForce.FromDamage( damage ) * 2 );
+		var impulse = (toward + Vector3.Up * 0.4f).Normal * DamageForce.FromDamage( damage ) * 2;
+		Npc.Damage( _foe, WorldPosition + Vector3.Up * 24, at, "melee", damage, impulse: impulse );
 		if ( Npcs.IsPlayer( _foe ) ) CreatureNpc.KnockbackPlayer( _foe, toward * 420 + Vector3.Up * 220 );
 		Animal.Call( "Moo" );
 	}

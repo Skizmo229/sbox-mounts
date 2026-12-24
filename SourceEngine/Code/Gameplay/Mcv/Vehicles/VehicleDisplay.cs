@@ -4,33 +4,38 @@ using Sandbox.UI;
 namespace Source1.Mcv;
 
 /// <summary>
-/// What whoever is aboard sees of the vehicle, in the corner of their own screen: how fast it goes, how much it can still take, and for a while
-/// after they first get in, what the real one was like.
+/// What somebody aboard sees of the vehicle, in the corner of their own screen: how fast it goes, how much damage it can still take, and
+/// for a while after they first get in, what the real vehicle was like.
 /// </summary>
 [Title( "Vehicle Display" )]
 [Category( "Military Conflict: Vietnam" )]
 public sealed class VehicleDisplay : Component
 {
-	/// <summary>The part of the Sandbox game that drives.</summary>
+	/// <summary>The component of the Sandbox game that drives the vehicle.</summary>
 	[Property] public Component Vehicle { get; set; }
+	/// <summary>Who is aboard.</summary>
 	[Property] public VehicleCrew Crew { get; set; }
+	/// <summary>How much damage the vehicle can still take.</summary>
 	[Property] public VehicleHealth Health { get; set; }
+	/// <summary>Name of the vehicle.</summary>
 	[Property] public string Name { get; set; }
-	/// <summary>What there is to know about the real one, in the order that it is shown in.</summary>
+	/// <summary>What there is to know about the real vehicle, in the order that it is shown in.</summary>
 	[Property] public Dictionary<string, string> Facts { get; set; } = [];
+	/// <summary>Engine speed at which the bar for it is full, in turns per minute.</summary>
 	[Property] public float MaxRpm { get; set; }
-	/// <summary>The bar for the engine's speed is red above this.</summary>
+	/// <summary>Engine speed above which the bar for it is red, in turns per minute.</summary>
 	[Property] public float RedLine { get; set; }
-	/// <summary>For a boat, whose speed is in knots and which has no gears.</summary>
+	/// <summary>What drives the vehicle on water. A boat's speed is in knots, and it has no gears.</summary>
 	[Property] public VehicleHull Hull { get; set; }
 
-	/// <summary>Does nothing else in a seat.</summary>
+	/// <summary>The button that opens and closes the facts. It does nothing else in a seat.</summary>
 	const string FactsAction = "Duck";
-	/// <summary>In seconds.</summary>
+	/// <summary>How long the facts are open when somebody first gets in, in seconds.</summary>
 	const float Introduction = 12;
-	/// <summary>Inches per second in a mile per hour.</summary>
+	/// <summary>One mile per hour and one knot in inches per second.</summary>
 	const float Mph = 17.6f, Knot = 20.254f;
 
+	/// <summary>What the display looks like.</summary>
 	const string Style = """
 		.vehicle { position: absolute; right: 38px; bottom: 38px; flex-direction: column; align-items: flex-end; font-family: Poppins; color: white; }
 		.box { flex-direction: column; width: 270px; margin-top: 10px; padding: 12px 20px 16px 20px; background-color: rgba( 0, 0, 0, 0.6 ); border-radius: 10px; }
@@ -62,11 +67,19 @@ public sealed class VehicleDisplay : Component
 		.key { padding: 2px 8px; margin-right: 8px; font-weight: 700; border-radius: 4px; background-color: rgba( 255, 255, 255, 0.2 ); }
 		""";
 
+	/// <summary>The object of the display while it is on the screen.</summary>
 	GameObject _screen;
+	/// <summary>The box of the facts, that of the health and the bar in it, and the bar for the engine speed.</summary>
 	Panel _facts, _health, _healthFill, _revs;
+	/// <summary>
+	/// The texts that change: speed, gear, health in its own box and among the facts, what kind of seat the player is in, and its number.
+	/// </summary>
 	Label _speed, _gear, _amount, _condition, _seat, _seatNumber;
+	/// <summary>The squares of the seats.</summary>
 	Panel[] _seats;
+	/// <summary>Whether the player has been in the vehicle before, and whether the facts are open.</summary>
 	bool _met, _isFactsOpen;
+	/// <summary>When the facts close by themselves.</summary>
 	TimeUntil _factsClose;
 
 	protected override void OnUpdate()
@@ -105,19 +118,35 @@ public sealed class VehicleDisplay : Component
 
 	protected override void OnDisabled() => Hide();
 
+	/// <summary>Shows the speed, the gear and the engine speed.</summary>
 	void ShowSpeed()
 	{
 		var isBoat = Hull.IsValid() && !Hull.IsAmphibious;
-		var speed = Read<float>( "Speed" ) / (isBoat ? Knot : Mph);
+		var speed = Vehicle.Read<float>( "Speed" ) / (isBoat ? Knot : Mph);
 		_speed.Text = $"{MathF.Abs( speed ):0}";
-		var isPulling = Read<bool>( "ThrottleDown" );
-		if ( isBoat ) _gear.Text = !isPulling || Read<bool>( "WheelsLocked" ) ? "N" : Read<bool>( "Reversing" ) ? "R" : "F";
-		else _gear.Text = Read<bool>( "Reversing" ) || speed < -1 ? "R" : speed < 1 && !isPulling ? "N" : $"{Read<int>( "Gear" ) + 1}";
-		var rpm = isBoat ? Hull.Rpm : Read<float>( "SoundRpm" );
+		_gear.Text = GearText( isBoat, speed );
+		var rpm = isBoat ? Hull.Rpm : Vehicle.Read<float>( "SoundRpm" );
 		Fill( _revs, rpm / MaxRpm );
 		_revs.SetClass( "red", rpm > RedLine );
 	}
 
+	/// <summary>
+	/// The gear: its number, R for reverse or N for neutral. A boat only has F for ahead, R for astern and N for neither.
+	/// </summary>
+	string GearText( bool isBoat, float speed )
+	{
+		var isPulling = Vehicle.Read<bool>( "ThrottleDown" );
+		var isReversing = Vehicle.Read<bool>( "Reversing" );
+		if ( isBoat )
+		{
+			if ( !isPulling || Vehicle.Read<bool>( "WheelsLocked" ) ) return "N";
+			return isReversing ? "R" : "F";
+		}
+		if ( isReversing || speed < -1 ) return "R";
+		return speed < 1 && !isPulling ? "N" : $"{Vehicle.Read<int>( "Gear" ) + 1}";
+	}
+
+	/// <summary>Shows how much damage the vehicle can still take.</summary>
 	void ShowHealth()
 	{
 		var (health, most) = (Health.Health, MathF.Max( Health.MaxHealth, 1 ));
@@ -128,6 +157,7 @@ public sealed class VehicleDisplay : Component
 		_health.SetClass( "hurt", health <= most * 0.5f && health > most * 0.2f );
 	}
 
+	/// <summary>Shows who sits where, and the player's own seat.</summary>
 	void ShowSeats()
 	{
 		var mine = Crew.LocalSeat;
@@ -139,35 +169,65 @@ public sealed class VehicleDisplay : Component
 			_seats[i].SetClass( "soldier", !rider.IsValid() && seat.IsOccupied );
 		}
 		var inside = Crew.Inside.IndexOf( mine );
-		_seat.Text = mine == Crew.Driver ? "DRIVER" : mine.Aims.IsValid() ? "GUNNER" : inside >= 0 ? "INSIDE" : "PASSENGER";
-		_seatNumber.Text = inside >= 0 ? $"Seat {inside + 1} of {Crew.Inside.Count}" : $"Seat {Crew.Seats.TakeWhile( seat => seat != mine ).Count() + 1} of {_seats.Length}";
+		_seat.Text = SeatText( mine );
+		_seatNumber.Text = inside >= 0
+			? $"Seat {inside + 1} of {Crew.Inside.Count}"
+			: $"Seat {Crew.Seats.TakeWhile( seat => seat != mine ).Count() + 1} of {_seats.Length}";
 	}
 
+	/// <summary>What kind of seat this is.</summary>
+	string SeatText( VehicleSeat seat )
+	{
+		if ( seat == Crew.Driver ) return "DRIVER";
+		if ( seat.Aims.IsValid() ) return "GUNNER";
+		return Crew.Inside.Contains( seat ) ? "INSIDE" : "PASSENGER";
+	}
+
+	/// <summary>Fills a bar up to a share of it.</summary>
 	static void Fill( Panel bar, float share ) => bar.Style.Width = Length.Percent( share.Clamp( 0, 1 ) * 100 );
 
-	T Read<T>( string name ) => Vehicle.IsValid() && Game.TypeLibrary.GetPropertyValue( Vehicle, name ) is T value ? value : default;
+	/// <summary>
+	/// Whether the Sandbox game hides its own health display, which this one goes with. Anything in that game can hide it, such as the
+	/// camera that takes pictures. The game is asked by the names of its type and method, as other games don't have them.
+	/// </summary>
+	internal static bool IsHudHidden
+	{
+		get
+		{
+			var method = Game.TypeLibrary.GetType( "Hud" )?.Methods.FirstOrDefault( other => other.Name == "IsVisible" );
+			if ( method is not { IsStatic: true, Parameters: [{ ParameterType.IsEnum: true } element] } isVisible ) return false;
+			return Enum.TryParse( element.ParameterType, "Vitals", out var vitals ) && !isVisible.InvokeWithReturn<bool>( null, [vitals] );
+		}
+	}
 
-	/// <summary>Anything in the Sandbox game can hide its own health display, the camera that takes pictures for one. This goes with it.</summary>
-	internal static bool IsHudHidden => Game.TypeLibrary.GetType( "Hud" )?.Methods.FirstOrDefault( method => method.Name == "IsVisible" ) is { IsStatic: true, Parameters: [{ ParameterType.IsEnum: true } element] } isVisible
-		&& Enum.TryParse( element.ParameterType, "Vitals", out var vitals ) && !isVisible.InvokeWithReturn<bool>( null, [vitals] );
-
+	/// <summary>Takes the display off the screen.</summary>
 	void Hide()
 	{
 		_screen?.Destroy();
 		_screen = null;
 	}
 
+	/// <summary>Puts the display on the screen.</summary>
 	void Show()
 	{
 		_screen = new GameObject( Scene, true, "MCV vehicle display" ) { NetworkMode = NetworkMode.Never };
 		_screen.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		var screen = _screen.AddComponent<ScreenPanel>();
-		// Below the game's own menus.
+		// The display is below the game's own menus.
 		screen.ZIndex = 10;
 		var overlay = screen.AddOverlay();
 		overlay.StyleSheet.Parse( Style );
 		var column = Add( overlay, "vehicle" );
 
+		AddFacts( column );
+		AddSeats( column );
+		AddHealth( column );
+		AddSpeed( column );
+	}
+
+	/// <summary>Adds the box of what the real vehicle was like.</summary>
+	void AddFacts( Panel column )
+	{
 		_facts = Add( column, "box facts" );
 		Write( _facts, "name", Name );
 		Write( _facts, "about", "What the real one could do" );
@@ -179,28 +239,42 @@ public sealed class VehicleDisplay : Component
 		foot = Add( _facts, "foot" );
 		Write( foot, "key", $"1 - {Math.Min( Crew.Seats.Count(), 10 ) % 10}" );
 		Write( foot, "", "or the mouse wheel changes seats" );
+	}
 
+	/// <summary>Adds the box of the seats.</summary>
+	void AddSeats( Panel column )
+	{
 		var seats = Add( column, "box" );
 		var line = Add( seats, "line" );
 		_seat = Write( line, "heading", "" );
 		_seatNumber = Write( line, "amount", "" );
 		var row = Add( seats, "seats" );
 		_seats = [.. Crew.Seats.Select( ( _, i ) => Write( row, "seat", $"{i + 1}" ) )];
+	}
 
+	/// <summary>Adds the box of the vehicle's health.</summary>
+	void AddHealth( Panel column )
+	{
 		_health = Add( column, "box health" );
-		line = Add( _health, "line" );
+		var line = Add( _health, "line" );
 		Write( line, "heading", "HEALTH" );
 		_amount = Write( line, "amount", "" );
 		_healthFill = Add( Add( _health, "bar" ), "fill" );
+	}
 
+	/// <summary>Adds the box of the speed.</summary>
+	void AddSpeed( Panel column )
+	{
 		var speed = Add( column, "box" );
-		line = Add( speed, "line" );
+		var line = Add( speed, "line" );
 		_gear = Write( line, "gear", "" );
 		_speed = Write( line, "speed", "" );
 		Write( line, "unit", Hull.IsValid() && !Hull.IsAmphibious ? "KNOTS" : "MPH" );
 		_revs = Add( Add( speed, "bar" ), "fill" );
 	}
 
+	/// <summary>Adds a line to the facts.</summary>
+	/// <returns>The text of its value.</returns>
 	Label AddFact( string fact, string value )
 	{
 		var line = Add( _facts, "line" );
@@ -208,8 +282,10 @@ public sealed class VehicleDisplay : Component
 		return Write( line, "value", value );
 	}
 
+	/// <summary>Adds a panel with some classes of the style.</summary>
 	static Panel Add( Panel parent, string classes ) => new( parent, classes );
 
+	/// <summary>Adds a text with some classes of the style.</summary>
 	static Label Write( Panel parent, string classes, string text )
 	{
 		var label = new Label { Parent = parent, Text = text };

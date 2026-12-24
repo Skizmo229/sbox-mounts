@@ -2,8 +2,10 @@ using System;
 
 namespace Source1;
 
+// The post-processing that a map gets beyond the exposure and bloom of every map, and what else MapLoader builds only for some mounts.
 partial class MapLoader
 {
+	/// <summary>Limits the distance of the sun's live shadows, and builds the detail sprites.</summary>
 	private void BuildExtras( BspFile bsp, GameObject world, GameObject geometry )
 	{
 		if ( Host.SunShadows.Range > 0 ) world.AddComponent<MapShadowRange>().Distance = Host.SunShadows.Range;
@@ -12,7 +14,9 @@ partial class MapLoader
 
 	private sealed partial class EntityBuilder
 	{
-		/// <summary>What the whole map is seen with, beside the exposure and bloom every map gets.</summary>
+		/// <summary>Adds the effects that the whole map is seen through, next to the exposure and bloom that every map gets.</summary>
+		/// <param name="controller">The map's env_tonemap_controller, or null.</param>
+		/// <param name="target">The map's exposure and bloom.</param>
 		private void AddGlobalEffects( MapEntity controller, (Tonemapping Tonemapping, Bloom Bloom) target )
 		{
 			var volume = target.Tonemapping.GameObject;
@@ -26,7 +30,7 @@ partial class MapLoader
 				AddAmbientOcclusion( volume );
 		}
 
-		/// <summary>MapBloom takes the place of s&box's bloom and sets the exposure.</summary>
+		/// <summary>Adds <see cref="MapBloom"/>, which takes the place of s&amp;box's bloom and sets the exposure.</summary>
 		private void AddWeightedBloom( MapEntity entity, (Tonemapping Tonemapping, Bloom Bloom) target )
 		{
 			var bloom = target.Tonemapping.GameObject.AddComponent<MapBloom>();
@@ -36,15 +40,17 @@ partial class MapLoader
 			bloom.Rate = target.Tonemapping.Rate;
 			bloom.Tonemapping = target.Tonemapping;
 			target.Tonemapping.Rate = 0;
-			// Still there at no strength: it overrides the bloom a player's camera brings along
+			// s&box's bloom stays, at a strength of 0, because it overrides the bloom that a player's camera brings along
 			target.Bloom.Strength = 0;
 			if ( entity is not null && tonemapControllers.TryGetValue( entity, out var controller ) )
 				controller.WeightedBlooms.Add( bloom );
 		}
 
+		/// <summary>Adds <see cref="MapSunShafts"/>, if the map's light_environment has volumetrics on and the map has a sun.</summary>
 		private void AddSunShafts( GameObject go )
 		{
-			var entity = bsp.Entities.FirstOrDefault( entity => string.Equals( entity.Get( "classname" ), "light_environment", StringComparison.OrdinalIgnoreCase )
+			var entity = bsp.Entities.FirstOrDefault( entity =>
+				string.Equals( entity.Get( "classname" ), "light_environment", StringComparison.OrdinalIgnoreCase )
 				&& entity.Integer( "volumetrics" ) == 1 );
 			if ( entity is null || bsp.ImportedSunIndex is not (>= 0 and var sun) ) return;
 			var shafts = go.AddComponent<MapSunShafts>();
@@ -59,8 +65,8 @@ partial class MapLoader
 		}
 
 		/// <summary>
-		/// The game's ambient occlusion, faded into the map's fog. s&box's own stays there at no strength: it overrides the ambient occlusion a
-		/// player's camera brings along.
+		/// Adds the game's ambient occlusion, which fades into the map's fog. s&amp;box's own is added too, at a strength of 0, because it
+		/// overrides the ambient occlusion that a player's camera brings along.
 		/// </summary>
 		private void AddAmbientOcclusion( GameObject go )
 		{
@@ -75,7 +81,9 @@ partial class MapLoader
 
 internal sealed partial class SourcePostProcessing
 {
-	/// <summary>Takes each controller's own tonemapping curve, for a game whose controllers have them.</summary>
+	/// <summary>
+	/// Reads the tonemapping curve that each env_tonemap_controller picks, for a game with <see cref="SourceGameMount.HasTonemapCurves"/>.
+	/// </summary>
 	internal void ReadCurves()
 	{
 		foreach ( var (controller, settings) in Controllers )
@@ -84,8 +92,9 @@ internal sealed partial class SourcePostProcessing
 
 	internal sealed partial class TonemapSettings
 	{
+		/// <summary>The controller's tonemapping curve.</summary>
 		public Tonemapping.TonemappingMode Curve { get; private set; } = Tonemapping.TonemappingMode.Linear;
-		/// <summary>The curve's input is this many times the exposed picture.</summary>
+		/// <summary>What the exposed picture is multiplied by before it goes into the curve.</summary>
 		public float CurveScale { get; private set; } = 1;
 
 		internal void ReadCurve( MapEntity controller )
@@ -105,8 +114,10 @@ internal sealed partial class SourcePostProcessing
 
 public sealed partial class MapTonemapController
 {
+	/// <summary>The components that set the exposure on a map with <see cref="SourceGameMount.HasWeightedBloom"/>.</summary>
 	[Property] public List<MapBloom> WeightedBlooms { get; set; } = [];
 
+	/// <summary>Makes a change to each of <see cref="WeightedBlooms"/>, for an input that the map sends to this controller.</summary>
 	void EachWeighted( Action<MapBloom> change )
 	{
 		foreach ( var bloom in WeightedBlooms.Where( x => x.IsValid() ) )

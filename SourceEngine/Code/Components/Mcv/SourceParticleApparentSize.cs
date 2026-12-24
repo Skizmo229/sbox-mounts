@@ -6,7 +6,7 @@ namespace Source1;
 [Category( "Source 1" )]
 public sealed class SourceParticleApparentSize : ParticleController
 {
-	/// <summary>The least and the most a sprite's radius may be, as shares of its distance from the camera.</summary>
+	/// <summary>The smallest and the largest radius that a sprite may have, as shares of its distance from the camera.</summary>
 	[Property] public Vector2 Limits { get; set; }
 
 	protected override void OnAfterStep( float delta )

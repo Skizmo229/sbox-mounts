@@ -4,8 +4,8 @@ using Sandbox.UI;
 namespace Source1.Mcv;
 
 /// <summary>
-/// The menu of a <see cref="SoldierStand"/>, on the screen of the player who opened it. It closes when they walk away, and nobody else sees any of
-/// it before they have chosen.
+/// The menu of a <see cref="SoldierStand"/>, on the screen of the player who opened it. It closes when they walk away. Nobody else sees
+/// anything of it before the player has made a choice.
 /// </summary>
 [Hide]
 public abstract class StandMenu : Component
@@ -25,13 +25,16 @@ public abstract class StandMenu : Component
 		.button.main:hover { background-color: #dce5b4; }
 		""";
 
+	/// <summary>The menu that is open on this screen, or null.</summary>
 	static StandMenu _current;
 
 	SoldierStand _stand;
+	/// <summary>The row of buttons.</summary>
 	Panel _bottom;
+	/// <summary>The player at this screen.</summary>
 	private protected PlayerController Player { get; private set; }
 
-	/// <summary>Opens a menu for the player at this screen, or closes it if it's the one that is open.</summary>
+	/// <summary>Opens a menu for the player at this screen. If the menu of this stand is open already, it is closed instead.</summary>
 	internal static void Toggle<T>( SoldierStand stand, PlayerController player ) where T : StandMenu, new()
 	{
 		var last = _current.IsValid() ? _current._stand : null;
@@ -42,7 +45,7 @@ public abstract class StandMenu : Component
 		var go = new GameObject( stand.Scene, true, "MCV menu" ) { NetworkMode = NetworkMode.Never };
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		var screen = go.AddComponent<ScreenPanel>();
-		// Over the weapon cards and the player's own display.
+		// This is above the weapon cards and the player's own display.
 		screen.ZIndex = 50;
 		var menu = go.AddComponent<T>();
 		(menu._stand, menu.Player) = (stand, player);
@@ -64,10 +67,12 @@ public abstract class StandMenu : Component
 		menu.Build( middle );
 	}
 
-	/// <summary>Reads what there is to choose from. False without the game.</summary>
+	/// <summary>Reads what there is to choose from. False if the game isn't mounted.</summary>
 	private protected abstract bool Prepare( SoldierStand stand );
 	private protected abstract string Heading { get; }
+	/// <summary>The style sheet of what <see cref="Build"/> makes.</summary>
 	private protected abstract string Style { get; }
+	/// <summary>Fills the menu between its heading and its buttons.</summary>
 	private protected abstract void Build( Panel middle );
 
 	private protected Label AddButton( string title, Action press )
@@ -77,6 +82,7 @@ public abstract class StandMenu : Component
 		return button;
 	}
 
+	/// <summary>Adds a line of text with a class of the style sheet to a panel.</summary>
 	internal static Label Write( Panel parent, string classes, string text )
 	{
 		var label = new Label { Parent = parent, Text = text };

@@ -3,31 +3,41 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Bare fists. Attack1 punches with one hand and attack2 with the other, when it's let go, each at its own pace. Attack2 held for a
-/// moment draws that fist back for a punch that hurts far more and knocks the gun out of someone's hands.
+/// Bare fists. Attack1 punches with one hand, and attack2 with the other when the player lets go of it. Each hand has its own pace. If the
+/// player holds attack2 for a moment, that fist is drawn back for a punch that hurts far more and knocks the gun out of someone's hands.
 /// </summary>
 public sealed partial class Melee
 {
+	/// <summary>The punch of attack1, the punch of attack2, and the one with the fist drawn back.</summary>
 	public enum Punches { First, Other, Power }
 
-	// Held this long the fist is drawn back, and this much later it's ready.
+	/// <summary>Seconds that attack2 is held before the fist starts to go back, and seconds until it is ready then.</summary>
 	const float DrawBackAfter = 0.25f, DrawBackTime = 0.3f;
-	// The game's code has these instead of the script's reach.
+	/// <summary>How far a punch reaches, and half its width, in units. The game's code has these and ignores the script's reach.</summary>
 	const float PunchReach = 48, PunchWidth = 2;
+	/// <summary>
+	/// The damage of a punch with the fist drawn back, the seconds until the next punch after it, and the seconds that any other punch
+	/// takes longer when it hits.
+	/// </summary>
 	const float PowerDamage = 50, PowerRest = 1, HitRest = 0.3f;
-	// The blow is heard a little after the punch starts.
+	/// <summary>Seconds from the start of a punch until the blow is heard.</summary>
 	const float PunchLands = 0.075f;
 
+	/// <summary>The time since attack2 was pressed, or null while it isn't held.</summary>
 	TimeSince? _fistHeld;
+	/// <summary>When the fist is all the way back, and whether it is.</summary>
 	TimeUntil _fistReady;
 	bool _fistPowered;
+	/// <summary>When the blow of the last punch is heard, or null if there is none to hear, and its sound.</summary>
 	TimeUntil? _punchLands;
 	string _punchSound;
 
-	/// <summary>Whether the fist is drawn back, for everyone who sees it.</summary>
+	/// <summary>Whether the fist is drawn back or on its way, for everyone who sees the body.</summary>
 	[Sync] public bool FistDrawn { get; set; }
+	/// <summary>How far the fist on the body is drawn back, from 0 to 1.</summary>
 	float _fistPose;
 
+	/// <summary>Runs each frame: draws the fist back while attack2 is held, and punches when the player lets go.</summary>
 	void UpdateFists()
 	{
 		if ( !Input.Down( "attack2" ) )
@@ -58,6 +68,7 @@ public sealed partial class Melee
 		}
 	}
 
+	/// <summary>Ends drawing the fist back, whether it was ready or not.</summary>
 	void LowerFist()
 	{
 		_fistHeld = null;
@@ -65,6 +76,7 @@ public sealed partial class Melee
 		if ( !IsProxy ) FistDrawn = false;
 	}
 
+	/// <summary>Punches, and hurts what is in the way.</summary>
 	void Punch( Punches punch )
 	{
 		if ( Script is not { } script ) return;
@@ -86,19 +98,20 @@ public sealed partial class Melee
 			_ => "ACT_VM_FISTS_CHARGE_END"
 		};
 		ShowPunch( punch );
-		// The clips have the sound of the swing in them.
-		MeleeSwingEffects( hit.StartPosition, hit.EndPosition, alternate: false, playSound: false, clip: Setup.ViewModel is { } model ? WeaponViewModel.Clip( ModelSequences.Of( model ), clip ) : null );
+		var viewClip = WeaponViewModel.Clip( this, clip );
+		// The sound of the swing is in the clips themselves.
+		MeleeSwingEffects( hit.StartPosition, hit.EndPosition, alternate: false, playSound: false, clip: viewClip );
 		if ( HasOwner ) KickView( Firearm.Jolt( script ) );
 		if ( !hit.Hit ) return;
-		var someone = Npcs.IsCharacter( hit.GameObject );
 		var power = punch == Punches.Power;
 		_punchLands = PunchLands;
-		_punchSound = (power, someone) switch { (true, true) => "special1", (true, false) => "special2", (false, true) => "melee_hit", _ => "melee_hit_world" };
+		_punchSound = HitSound( power, hit.GameObject );
 		var damage = power ? PowerDamage : Damage * (HasOwner ? RunStrength : 1);
 		MeleeHit( hit, damage, damage * DamageForce.ImpulsePerDamage, "" );
 		if ( power && hit.GameObject.GetComponentInParent<PlayerController>() is { } victim ) Disarm( victim );
 	}
 
+	/// <summary>Plays the sound of the blow when its time has come.</summary>
 	void UpdatePunch()
 	{
 		if ( _punchLands is not { } lands || lands > 0 ) return;
@@ -109,15 +122,16 @@ public sealed partial class Melee
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void PunchLanded( string sound ) => Sounds.PlayWeaponSound( this, sound );
 
-	/// <summary>Only guns are knocked away. What else someone may hold stays in their hands.</summary>
+	/// <summary>On the host: knocks a gun out of someone's hands. Anything else they may hold stays there.</summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void Disarm( PlayerController victim )
 	{
-		if ( Kind != Kinds.Fists || !HasOwner || !victim.IsValid() || victim.WorldPosition.Distance( Owner.WorldPosition ) > PunchReach * 3 ) return;
+		if ( Kind != Kinds.Fists || !HasOwner || !victim.IsValid() ) return;
+		if ( victim.WorldPosition.Distance( Owner.WorldPosition ) > PunchReach * 3 ) return;
 		if ( victim.GetComponent<BaseInventoryComponent>() is { ActiveItem: Firearm gun } inventory ) inventory.Drop( gun );
 	}
 
-	/// <summary>Everyone sees the fist it's thrown with.</summary>
+	/// <summary>Shows everyone the punch on the holder's body, with the right hand for it.</summary>
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void ShowPunch( Punches punch ) => HumanWeaponPose.ChooseSwing( this, Holder?.Renderer, (int)punch );
 
@@ -129,6 +143,7 @@ public sealed partial class Melee
 		body.Animation.Parameters.TrySet( "holdtype_pose", _fistPose );
 	}
 
+	/// <summary>Forgets everything about punches, for when the fists are put away.</summary>
 	void ReleaseFists()
 	{
 		LowerFist();

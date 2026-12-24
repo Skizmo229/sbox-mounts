@@ -1,9 +1,9 @@
 namespace Source1.Mcv;
 
-/// <summary>A gun whose model comes in more than one skin, which use and attack2 change between.</summary>
+/// <summary>A gun whose model comes in more than one skin. The player changes the skin with use and attack2.</summary>
 public partial class Firearm : ISkinChoice
 {
-	/// <summary>The skin it was changed to, or less than nothing for the one its script gives.</summary>
+	/// <summary>The number of the skin that the player chose, or -1 for the one that the gun's script gives it.</summary>
 	[Sync] public int SkinChoice { get; set; } = -1;
 
 	int ISkinChoice.ChosenSkin => SkinChoice >= 0 ? SkinChoice : Script?.Skin ?? 0;

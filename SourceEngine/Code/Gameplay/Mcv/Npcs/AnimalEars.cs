@@ -2,20 +2,25 @@ using System;
 
 namespace Source1.Mcv;
 
-/// <summary>What an animal hears of the guns in the scene: shots fired within its hearing, and bullets landing beside it.</summary>
-/// <param name="impactRange">A shot whose bullet lands this near frightens it from however far off it was fired.</param>
+/// <summary>Tells an animal about the shots in the scene that it can hear, and about bullets that land beside it.</summary>
+/// <param name="listener">The animal's component that listens.</param>
+/// <param name="impactRange">A bullet that lands this near scares the animal however far away it was fired, in inches.</param>
+/// <param name="frightened">What to do about a shot, given the place that it was fired from.</param>
 sealed class AnimalEars( Component listener, float impactRange, Action<Vector3> frightened )
 {
-	// How often it looks for new guns, and how far off a blade is heard.
+	// Seconds between searches for new guns, and how far away a blade is heard, in inches.
 	const float ListenInterval = 1, BladeRange = 300;
 
 	TimeSince _listened = 10;
 	readonly Dictionary<Weapon, Action<BaseCombatWeapon.ShotEffect>> _heard = [];
 
-	/// <summary>How far off a shot is heard.</summary>
+	/// <summary>How far away a shot is heard, in inches.</summary>
 	internal float Range { get; set; }
 
-	/// <summary>Picks up the guns in the scene as they come, so that it hears them fire.</summary>
+	/// <summary>
+	/// Finds the guns that have come into the scene since the last search, so that their shots are heard. Runs
+	/// every frame, and searches once a second.
+	/// </summary>
 	internal void Listen()
 	{
 		if ( _listened < ListenInterval ) return;
@@ -34,12 +39,13 @@ sealed class AnimalEars( Component listener, float impactRange, Action<Vector3> 
 	{
 		if ( !Networking.IsHost || !listener.IsValid() || !weapon.IsValid() ) return;
 		var from = shot.Origin ?? weapon.WorldPosition;
-		// A blade's stroke ends where it starts, and is heard only close by.
+		// The stroke of a blade hits something close to where it starts, and is only heard close by.
 		var range = shot.Hit && from.Distance( shot.HitPosition ) < 120 ? Math.Min( BladeRange, Range ) : Range;
 		var at = listener.WorldPosition;
 		if ( from.Distance( at ) <= range || shot.Hit && shot.HitPosition.Distance( at ) <= impactRange ) frightened( from );
 	}
 
+	/// <summary>Stops listening to every gun.</summary>
 	internal void Close()
 	{
 		foreach ( var (weapon, heard) in _heard )

@@ -2,26 +2,36 @@ using Sandbox.Rendering;
 
 namespace Source1;
 
-/// <summary>The haze of sunlight in the air that a light_environment with volumetrics draws over the scene.</summary>
+/// <summary>
+/// The haze of sunlight in the air that a light_environment with volumetrics draws over the scene. The defaults are those of the entity's
+/// vol_* keys.
+/// </summary>
 [Title( "Source Sun Shafts" ), Category( "Source Engine" )]
 public sealed class MapSunShafts : BasePostProcess<MapSunShafts>
 {
-	/// <summary>The sun's light, as the map bakes it.</summary>
+	/// <summary>Color and intensity of the sun's light, as the map's lighting has it.</summary>
 	[Property] public Vector3 SunColor { get; set; }
-	/// <summary>Towards the sun.</summary>
+	/// <summary>Direction from the ground toward the sun.</summary>
 	[Property] public Vector3 SunDirection { get; set; } = Vector3.Up;
+	/// <summary>Brightness of the haze (vol_brightness).</summary>
 	[Property] public float Brightness { get; set; } = 1;
+	/// <summary>How much light the air swallows with each step away from the viewer (vol_extinction).</summary>
 	[Property] public float Extinction { get; set; } = 0.005f;
+	/// <summary>How much light the air scatters toward the viewer (vol_scattering).</summary>
 	[Property] public float Scattering { get; set; } = 0.5f;
+	/// <summary>How strongly the haze gathers around the sun: 0 is even in all directions, 1 only straight at the sun (vol_mie).</summary>
 	[Property] public float Mie { get; set; } = 0.5f;
+	/// <summary>The distance in inches that the haze is limited to (vol_drawdist).</summary>
 	[Property] public float DrawDistance { get; set; } = 4096;
+	/// <summary>How many steps each ray from the viewer takes through the air (vol_samples).</summary>
 	[Property] public int Samples { get; set; } = 16;
 
-	/// <summary>The game scales the shafts' light by this, measured from its pictures.</summary>
+	/// <summary>What the game multiplies the light of the shafts by, measured from pictures of the game.</summary>
 	[Property] public float Strength { get; set; } = 4 / 255f;
+	/// <summary>Multiplies the scattering.</summary>
 	[Property] public float Density { get; set; } = 1;
 
-	/// <summary>The shader marches no further than this.</summary>
+	/// <summary>The most steps that the shader takes, however many are asked for.</summary>
 	internal const int MaximumSamples = 64;
 
 	static Material material;

@@ -4,7 +4,8 @@ using FlagSide = Source1.Mcv.Teams.FlagSide;
 
 namespace Source1.Mcv;
 
-// What the other parts of the game's gameplay know of a soldier, and what a soldier does with them when they're there.
+// What the other parts of the mount see of a soldier, through the interfaces in Common/Links.cs, and what a soldier does with the flags
+// if the objects are part of the mount.
 partial class Soldier : IFighter, ITeamMember, IRidesAlong, IBlindInSmoke
 {
 	GameObject IFighter.Foe => Foe;
@@ -19,8 +20,10 @@ partial class Soldier : IFighter, ITeamMember, IRidesAlong, IBlindInSmoke
 
 	FlagSide? ITeamMember.Team => Team is not FlagSide.Neutral and var team ? team : null;
 
-	/// <summary>Has someone who was only passing the time go to a flag.</summary>
+	/// <summary>
+	/// Sends a soldier with nothing better to do to a flag. Soldier.Flags.cs has the body. Without the objects this does nothing.
+	/// </summary>
 	partial void SeekFlag();
-	/// <summary>What to do about a flag that needs them, if there is one.</summary>
+	/// <summary>Chooses a schedule for a flag that needs the soldier, if there is one. Soldier.Flags.cs has the body.</summary>
 	partial void SelectCapture( ref BaseSchedule schedule );
 }

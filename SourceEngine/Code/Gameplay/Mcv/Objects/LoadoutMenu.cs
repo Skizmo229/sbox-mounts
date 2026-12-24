@@ -3,8 +3,8 @@ using Sandbox.UI;
 namespace Source1.Mcv;
 
 /// <summary>
-/// The menu of a <see cref="LoadoutCrate"/>: the classes and the slots of the chosen one, what can go in the slot they look at, and what the game
-/// says about the weapon in it. Every class keeps what was last taken for it.
+/// The menu of a <see cref="LoadoutCrate"/>. It has lists of the classes, of the slots of the chosen class and of what can go in the open
+/// slot, and shows what the game says about the weapon in that slot. Every class remembers what the player last took for it.
 /// </summary>
 [Hide]
 public sealed class LoadoutMenu : StandMenu
@@ -15,18 +15,24 @@ public sealed class LoadoutMenu : StandMenu
 
 	LoadoutCrate _crate;
 	Armory _armory;
+	// What is chosen now, and the panel about the weapon in the open slot.
 	Arms _arms;
 	ChoiceLists<Arms> _lists;
 	Panel _about;
+	/// <summary>The script name of the weapon that the panel is about.</summary>
 	string _described;
 
 	private protected override string Style => ChoiceLists<Arms>.Style + WeaponCard.FactsStyle + About;
-	private protected override string Heading => $"{_crate.Army.Title} Loadout{(_crate.Role is { } role ? $": {_armory.ClassOf( role )}" : "")}";
+	private protected override string Heading =>
+		$"{_crate.Army.Title} Loadout{(_crate.Role is { } role ? $": {_armory.ClassOf( role )}" : "")}";
 
-	private protected override bool Prepare( SoldierStand stand ) => (_crate = stand as LoadoutCrate) is not null && (_armory = Armory.Of( stand.Army )) is not null;
+	private protected override bool Prepare( SoldierStand stand ) =>
+		(_crate = stand as LoadoutCrate) is not null && (_armory = Armory.Of( stand.Army )) is not null;
 
+	/// <summary>The name of the cookies that this army's choices are saved in.</summary>
 	string Saved => $"mcv.loadout.{_crate.Side}";
 
+	/// <summary>What the player last took for a class, or null.</summary>
 	Arms Last( string role ) => Arms.Read( Game.Cookies.GetString( $"{Saved}.{role}", null ) );
 
 	private protected override void Build( Panel middle )
@@ -38,18 +44,20 @@ public sealed class LoadoutMenu : StandMenu
 		Try( Last( _crate.Role ?? Game.Cookies.GetString( Saved, Loadouts.Roles[0] ) ) );
 	}
 
+	/// <summary>Shows a choice in the lists, or the nearest one that the game allows.</summary>
 	void Try( Arms arms )
 	{
-		// What they had chosen for the class before is still there when they come back to it.
+		// What the player had chosen for another class is still there when they come back to that class.
 		if ( _arms is not null && arms?.Role != _arms.Role ) _tried[_arms.Role] = _arms;
 		_arms = _armory.Fit( arms, _crate.Role );
 		_lists.Show( _armory.Shelves( _arms, _crate.Role, role => _tried.GetValueOrDefault( role ) ?? Last( role ) ), _arms );
 		Describe();
 	}
 
+	/// <summary>What was chosen for the other classes since the menu was opened.</summary>
 	readonly Dictionary<string, Arms> _tried = [];
 
-	/// <summary>Shows the weapon in the slot that is open.</summary>
+	/// <summary>Shows the weapon in the slot that is open. Does nothing if that is the weapon shown already.</summary>
 	void Describe()
 	{
 		var name = Armory.In( _arms, _lists.Open.Title );
@@ -57,9 +65,11 @@ public sealed class LoadoutMenu : StandMenu
 		_described = name;
 		_about.DeleteChildren( true );
 		if ( _armory.Script( name ) is not { } script || WeaponOptions.Facts is not { } facts ) return;
-		WeaponCard.Describe( _about, facts.Icon( script ), _armory.NameOf( name ), facts.About( script ), MilitaryConflictVietnam.IsGun( script ) ? script : null );
+		var gun = MilitaryConflictVietnam.IsGun( script ) ? script : null;
+		WeaponCard.Describe( _about, facts.Icon( script ), _armory.NameOf( name ), facts.About( script ), gun );
 	}
 
+	/// <summary>Saves the choice, takes the weapons and closes the menu.</summary>
 	void Equip()
 	{
 		var arms = Json.Serialize( _arms );

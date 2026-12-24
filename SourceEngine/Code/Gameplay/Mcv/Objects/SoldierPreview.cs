@@ -3,15 +3,23 @@ using Sandbox.UI;
 
 namespace Source1.Mcv;
 
-/// <summary>A soldier on a panel, in a small world of their own. Dragging turns them, and the wheel brings them closer.</summary>
+/// <summary>
+/// A panel that shows a soldier in a small scene of its own. Dragging turns the soldier, and the mouse wheel brings them closer.
+/// </summary>
 internal sealed class SoldierPreview : ScenePanel
 {
+	// In degrees: the camera's field of view, how far the soldier is turned at first, and how far a pixel of dragging turns them. Then the
+	// share of the way to the head that a notch of the wheel moves the camera, and how fast the camera gets there.
 	const float FieldOfView = 24, Turned = 20, TurnPerPixel = 0.5f, ZoomPerNotch = 0.2f, ZoomRate = 8;
-	/// <summary>Where the camera looks, and from how far: at all of them, and at their head.</summary>
+	/// <summary>
+	/// In inches. For all of the soldier: how high the camera is and how far away. For the head: how far
+	/// above and in front of it the camera is.
+	/// </summary>
 	const float Middle = 37, Away = 205, AboveHead = 3, Near = 62;
 
 	readonly CameraComponent _camera;
 	readonly SoldierFigure _figure;
+	// Where the camera should be and where it is: 0 shows all of the soldier, 1 shows the head.
 	float _zoom, _zoomed;
 	bool _isTurning;
 
@@ -27,12 +35,13 @@ internal sealed class SoldierPreview : ScenePanel
 
 		new GameObject( true, "Fill" ).AddComponent<AmbientLight>().Color = new Color( 0.45f, 0.47f, 0.5f );
 		Light( new( -1, 0.6f, -0.7f ), new Color( 1, 0.96f, 0.9f ) * 2, true );
-		// From behind, so that dark hair and gear stand out from the dark.
+		// This light comes from behind, so that dark hair and gear stand out from the dark background.
 		Light( new( 1, -0.8f, -0.4f ), new Color( 0.6f, 0.7f, 0.85f ) * 1.5f, false );
 
 		_figure = new GameObject( true, "Soldier" ).AddComponent<SoldierFigure>();
 		_figure.WorldRotation = Rotation.FromYaw( Turned );
 
+		// Adds a light to the scene.
 		static void Light( Vector3 direction, Color color, bool shadows )
 		{
 			var light = new GameObject( true, "Light" ).AddComponent<DirectionalLight>();
@@ -41,12 +50,13 @@ internal sealed class SoldierPreview : ScenePanel
 		}
 	}
 
-	/// <summary>Whether they are there to be seen.</summary>
+	/// <summary>Whether the soldier can be seen, with everything that they wear.</summary>
 	internal bool IsReady => _figure.IsReady;
 
+	/// <summary>Shows a soldier of an army in this look.</summary>
 	internal void Show( Army army, Look look ) => (_figure.Army, _figure.Look) = (army, look);
 
-	/// <summary>Moves in on the head, or away to all of them.</summary>
+	/// <summary>Moves the camera to the head, or back to show all of the soldier.</summary>
 	internal void Frame( bool head ) => _zoom = head ? 1 : 0;
 
 	public override void Tick()
@@ -66,58 +76,4 @@ internal sealed class SoldierPreview : ScenePanel
 	}
 
 	public override void OnMouseWheel( Vector2 value ) => _zoom = Math.Clamp( _zoom - value.y * ZoomPerNotch, 0, 1 );
-}
-
-/// <summary>The soldier in a <see cref="SoldierPreview"/>, who stands about as in the game's own menus.</summary>
-[Hide]
-public sealed class SoldierFigure : Component
-{
-	const string Stance = "noweapon_menu";
-	const string HeadBone = "ValveBiped.Bip01_Head1";
-
-	internal Army Army { get; set; }
-	internal Look Look { get; set; }
-	internal bool IsReady { get; private set; }
-	/// <summary>Where their head is.</summary>
-	internal Vector3 Head { get; private set; } = new( 0, 0, 64 );
-
-	readonly SoldierDress _dress = new();
-	readonly SoldierReadiness _readiness = new();
-	AnimationPlayer _animation = new();
-	SkinnedModelRenderer _body;
-	string _face, _clothes;
-	Outfit _written;
-
-	protected override void OnUpdate()
-	{
-		if ( Look is not { } look || Army is null ) return;
-		if ( _face != look.Face || !_body.IsValid() ) Make( look.Face );
-		if ( _written != look.Clothes ) (_written, _clothes) = (look.Clothes, Json.Serialize( look.Clothes ));
-		_dress.Update( _body, Army, _clothes );
-
-		var stands = _body.Model is { IsError: false } && _animation.Ensure( _body, [(Stance, true)] );
-		if ( stands ) _animation.Tick();
-		// Someone who changes a part of what they wear goes on being seen.
-		if ( !IsReady ) IsReady = stands && _dress.IsReady && _readiness.Check( _body, _dress.Worn );
-		if ( IsReady && _body.TryGetBoneTransform( HeadBone, out var head ) ) Head = head.Position;
-	}
-
-	void Make( string face )
-	{
-		if ( _body.IsValid() ) _body.GameObject.Destroy();
-		_dress.Clear();
-		_animation.Dispose();
-		_animation = new();
-		_readiness.Reset();
-		(_face, IsReady) = (face, false);
-
-		var go = new GameObject( GameObject, false, "Body" );
-		_body = go.AddComponent<SkinnedModelRenderer>();
-		_body.UseAnimGraph = false;
-		var mounted = go.AddComponent<MountedModel>();
-		(mounted.MountName, mounted.ModelPath, mounted.Renderer) = ("mcv", face, _body);
-		go.Enabled = true;
-	}
-
-	protected override void OnDestroy() => _animation.Dispose();
 }

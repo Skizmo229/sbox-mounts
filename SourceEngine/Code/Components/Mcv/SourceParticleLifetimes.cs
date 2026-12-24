@@ -1,24 +1,28 @@
 namespace Source1;
 
 /// <summary>
-/// Ends particles earlier than their lifetime, as steps run when they are created chose: at once when culled, or when they reach a time,
-/// such as when a raindrop meets the ground. The engine works each particle's death time out again every step, so it is ended instead.
+/// Ends particles before their lifetime runs out: at once (<see cref="Cull"/>), or at a set time (<see cref="Set"/>), such as when a
+/// raindrop meets the ground. The steps that run when a particle is made ask for this. Setting a particle's DeathTime doesn't last, because
+/// the engine works it out again every step, so this component kills the particle itself.
 /// </summary>
 [Title( "Source Particle Lifetimes" )]
 [Category( "Source 1" )]
 [Icon( "timer" )]
 public sealed class SourceParticleLifetimes : ParticleController
 {
+	/// <summary>The particles to end, when each was made, and when it ends. Also the lock for both fields.</summary>
 	readonly List<(Particle Particle, float Born, float Time)> endings = [];
+	/// <summary>The particles that were culled since the last step.</summary>
 	readonly HashSet<Particle> culled = [];
 
-	/// <summary>The particle ends at this time, unless it was culled.</summary>
+	/// <summary>Has a particle end at a time, unless it was culled.</summary>
 	internal void Set( Particle particle, float time )
 	{
 		lock ( endings )
 			if ( !culled.Contains( particle ) ) endings.Add( (particle, particle.BornTime, time) );
 	}
 
+	/// <summary>Ends a particle at once.</summary>
 	internal void Cull( Particle particle )
 	{
 		particle.Kill();
@@ -39,11 +43,11 @@ public sealed class SourceParticleLifetimes : ParticleController
 		lock ( endings )
 		{
 			culled.Clear();
-			var now = ParticleEffect.IsValid() ? ParticleEffect.Timing == ParticleEffect.TimingMode.RealTime ? RealTime.Now : Time.Now : Time.Now;
+			var now = ParticleEffect.IsValid() && ParticleEffect.Timing == ParticleEffect.TimingMode.RealTime ? RealTime.Now : Time.Now;
 			for ( var i = endings.Count - 1; i >= 0; i-- )
 			{
 				var (particle, born, time) = endings[i];
-				// A particle that has ended is reused for a new one.
+				// The engine reuses a particle that has ended for a new one, which has another birth time.
 				if ( particle.BornTime != born ) endings.RemoveAt( i );
 				else if ( time <= now )
 				{

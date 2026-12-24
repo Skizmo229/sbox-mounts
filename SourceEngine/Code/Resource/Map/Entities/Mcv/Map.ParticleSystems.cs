@@ -1,7 +1,9 @@
 namespace Source1;
 
+// Effects that a map places, such as chimney smoke.
 partial class MapLoader
 {
+	/// <summary>Loads info_particle_system, an effect that a map places.</summary>
 	private sealed class ParticleSystemLoader : EntityLoader
 	{
 		public override void Load( EntityBuilder builder, MapEntity entity ) => builder.BuildParticleSystem( entity );

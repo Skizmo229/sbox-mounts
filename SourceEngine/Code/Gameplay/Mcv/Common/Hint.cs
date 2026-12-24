@@ -6,11 +6,12 @@ namespace Source1.Mcv;
 [Hide]
 public sealed class Hint : Component
 {
+	/// <summary>Seconds that a hint stays, and that it takes to fade at the end of that time.</summary>
 	const float Duration = 4, Fade = 0.5f;
 	Label _label;
 	TimeUntil _end;
 
-	/// <summary>Shows a line to one player, from the host.</summary>
+	/// <summary>Shows a hint to one player. Called on the host.</summary>
 	internal static void Tell( PlayerController player, string text )
 	{
 		if ( !player.IsValid() ) return;
@@ -24,7 +25,9 @@ public sealed class Hint : Component
 		if ( player.IsValid() && !player.IsProxy ) Show( player.Scene, text );
 	}
 
-	/// <summary>Shows a line to the player here, in white or in a colour that it's about, such as a smoke's.</summary>
+	/// <summary>
+	/// Shows a hint to the player at this machine, in white or in a color that the hint is about, such as a smoke grenade's.
+	/// </summary>
 	internal static void Show( Scene scene, string text, Color? color = null )
 	{
 		if ( Application.IsDedicatedServer ) return;
@@ -45,8 +48,9 @@ public sealed class Hint : Component
 			hint._label.Style.PaddingTop = hint._label.Style.PaddingBottom = 8;
 		}
 		var shade = color ?? Color.White;
-		// A dark colour stands on a light ground instead, so that black smoke can still be read. Dark letters on a light ground come out
-		// thinner than light ones on a dark one, even as bold, so they're black and outlined in black to match.
+		// A dark color, such as black smoke's, couldn't be read on the dark background, so the background is light and the letters are
+		// black. Dark letters on a light background look thinner than light ones on a dark one, even in bold, so they also get a black
+		// outline.
 		var dark = 0.2126f * shade.r + 0.7152f * shade.g + 0.0722f * shade.b < 0.35f;
 		hint._label.Style.FontColor = dark ? Color.Black : shade;
 		hint._label.Style.TextStrokeColor = Color.Black;

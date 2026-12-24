@@ -2,11 +2,15 @@ using Sandbox.UI;
 
 namespace Source1.Mcv;
 
-/// <summary>Something special that a weapon does, the actions whose keys are pressed together for it, and how they are if not just pressed.</summary>
+/// <summary>
+/// One line in the window with a weapon's keys: what it does, the actions whose keys are pressed together for it, and how they are pressed,
+/// such as "Hold". How is null for keys that are just pressed.
+/// </summary>
 readonly record struct WeaponKey( string Does, string[] Actions, string How = null );
 
 /// <summary>
-/// The window under a weapon's card with the keys for what it does besides plain attacks and aiming. The keys are the ones this player has set.
+/// The window under a weapon's card with the keys for what the weapon does besides plain attacks and aiming. It shows the keys that this
+/// player has set for the actions.
 /// </summary>
 static class WeaponKeys
 {
@@ -20,22 +24,33 @@ static class WeaponKeys
 		.does { font-size: 15px; font-weight: 600; flex-grow: 1; flex-shrink: 1; line-height: 18px; }
 		""";
 
-	/// <summary>None for a weapon that only attacks.</summary>
+	/// <summary>The lines for a weapon. There are none for a weapon that only attacks.</summary>
 	internal static IEnumerable<WeaponKey> Of( Weapon weapon ) => weapon switch
 	{
 		Binoculars glasses => Binoculars( glasses ),
 		Firearm gun => gun.Keys(),
 		GrenadeWeapon grenade => Grenade( grenade ),
 		Melee blade => Blade( blade ),
-		MineLayer => [new( "Set up the stake, then the mine at the other end of its wire", ["attack1"] ), new( "Disarm a mine you look at", ["use"] )],
+		MineLayer =>
+		[
+			new( "Set up the stake, then the mine at the other end of its wire", ["attack1"] ),
+			new( "Disarm a mine you look at", ["use"] )
+		],
 		GasMask => [new( "Put it on, or take it off", ["attack1"] )],
 		Supplies supplies =>
 		[
-			new( !supplies.Drops ? "Give morphine to whoever is in front of you" : supplies.Heals ? "Throw a medical box for others" : "Throw an ammunition box for others", ["attack1"] ),
+			new( Giving( supplies ), ["attack1"] ),
 			new( supplies.Heals ? "Heal yourself" : "Refill your own guns", ["attack2"] )
 		],
 		_ => []
 	};
+
+	/// <summary>What attack1 does with a medical or ammunition box, or with morphine.</summary>
+	static string Giving( Supplies supplies )
+	{
+		if ( !supplies.Drops ) return "Give morphine to whoever is in front of you";
+		return supplies.Heals ? "Throw a medical box for others" : "Throw an ammunition box for others";
+	}
 
 	static IEnumerable<WeaponKey> Binoculars( Binoculars glasses )
 	{
@@ -69,7 +84,7 @@ static class WeaponKeys
 		if ( blade.CanThrow ) yield return new( "Throw it. Hold to draw back first", ["reload"] );
 	}
 
-	/// <summary>Fills the window, one line for each.</summary>
+	/// <summary>Fills the window with one line for each key.</summary>
 	internal static void Write( Panel window, IEnumerable<WeaponKey> keys )
 	{
 		window.DeleteChildren( true );
@@ -87,10 +102,14 @@ static class WeaponKeys
 		}
 	}
 
-	/// <summary>Changes when the lines or the player's keys do.</summary>
-	internal static string Signature( IEnumerable<WeaponKey> keys ) => string.Join( "|", keys.Select( key => $"{key.How} {string.Join( "+", key.Actions.Select( Label ) )} {key.Does}" ) );
+	/// <summary>A text that changes when the lines or the player's keys do, to tell when the window has to be written again.</summary>
+	internal static string Signature( IEnumerable<WeaponKey> keys ) =>
+		string.Join( "|", keys.Select( key => $"{key.How} {string.Join( "+", key.Actions.Select( Label ) )} {key.Does}" ) );
 
-	static string Label( string action ) => Input.GetButtonOrigin( action )?.ToUpperInvariant() ?? "NO KEY";
+	/// <summary>The key that this player has set for an action, in capitals as on a keyboard, or null if they have set none.</summary>
+	internal static string KeyName( string action ) => Input.GetButtonOrigin( action )?.ToUpperInvariant();
+
+	static string Label( string action ) => KeyName( action ) ?? "NO KEY";
 
 	static void Add( Panel parent, string classes, string text ) => new Label { Parent = parent, Text = text }.AddClass( classes );
 }

@@ -3,37 +3,40 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// A crate of explosives that hands one to whoever presses use, like the game's demolition crates (vietnam_demolition_controller):
-/// nothing for someone who already carries one or is of the wrong side. The game's crates give without end unless a map sets a
-/// refill time; here each player may take a few, and each comes back to them after a while.
+/// A crate of explosives that gives one to whoever presses use on it, like the crates of the game's demolition mode
+/// (vietnam_demolition_controller). Someone who already carries one, or who is on the wrong side, gets nothing. The game's crates never run
+/// out unless a map sets a refill time. Here each player can take a few, and gets each of them back after a while.
 /// </summary>
 [Title( "MCV Dynamite Crate" ), Category( "Source Engine" ), Icon( "inventory_2" )]
 public sealed class DynamiteCrate : Component, Component.IPressable
 {
+	/// <summary>Who can take explosives from a crate.</summary>
 	public enum Sides { Both, US, VC }
 
 	[Property] public string MountName { get; set; } = "mcv";
-	/// <summary>The weapon it gives, by the name of its prefab: dynamite or c4.</summary>
+	/// <summary>The weapon that the crate gives, by the name of its prefab: dynamite or c4.</summary>
 	[Property] public string Weapon { get; set; } = "dynamite";
-	/// <summary>Who may take from it (the game's explosive_owner). Players choose their side with mcv_team.</summary>
+	/// <summary>Who can take from the crate (the game's explosive_owner). Players choose their side with mcv_team.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public Sides Side { get; set; }
-	/// <summary>How many one player may take before waiting, or 0 for no limit.</summary>
+	/// <summary>How many one player can take before they have to wait, or 0 for no limit.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 10 ), Step( 1 )] public int MostPerPlayer { get; set; } = 3;
-	/// <summary>Seconds until one a player took is theirs to take again.</summary>
+	/// <summary>Seconds until a player can take another one for each that they took.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 300 ), Step( 5 )] public float RefillDelay { get; set; } = 60;
 
-	/// <summary>When each of the ones a player took comes back, by player.</summary>
+	/// <summary>For each player, the times at which they can again take each of the ones that they took.</summary>
 	readonly Dictionary<Guid, List<TimeUntil>> _taken = [];
 
 	string PrefabPath => $"mount://{MountName}/entities/weapons/{Weapon}.prefab";
 
+	/// <summary>The explosive of this crate that someone already carries, or null.</summary>
 	BaseInventoryItem Carried( BaseInventoryComponent inventory ) => inventory.Items.FirstOrDefault( item =>
 		string.Equals( item.GameObject.PrefabInstanceSource, PrefabPath, StringComparison.OrdinalIgnoreCase ) );
 
 	bool IPressable.CanPress( IPressable.Event e ) => e.Source?.GetComponentInParent<PlayerController>().IsValid() == true;
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) =>
-		new IPressable.Tooltip( "Explosives", "local_fire_department", Side == Sides.Both ? "Take dynamite" : $"Take dynamite ({Side} only)" );
+		new IPressable.Tooltip( "Explosives", "local_fire_department",
+			Side == Sides.Both ? "Take dynamite" : $"Take dynamite ({Side} only)" );
 
 	bool IPressable.Press( IPressable.Event e )
 	{
@@ -41,6 +44,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 		return true;
 	}
 
+	/// <summary>Gives the player one, or tells them why not.</summary>
 	[Rpc.Host]
 	void Take( GameObject source )
 	{
@@ -64,6 +68,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 			return;
 		}
 
+		// The ones whose time is up don't count anymore.
 		var taken = _taken.TryGetValue( player.GameObject.Id, out var list ) ? list : _taken[player.GameObject.Id] = [];
 		taken.RemoveAll( back => back );
 		if ( MostPerPlayer > 0 && taken.Count >= MostPerPlayer )
@@ -73,6 +78,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 			return;
 		}
 
+		// A player whose last one is used up still has the item. It only needs a round.
 		BaseInventoryItem given = null;
 		if ( held is BaseCombatWeapon empty && empty.PrimaryAmmoType is { } ammo )
 		{
@@ -91,7 +97,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 		Hint.Tell( player, MostPerPlayer > 0 ? $"You took dynamite ({MostPerPlayer - taken.Count} more for now)." : "You took dynamite." );
 	}
 
-	/// <summary>A crate to spawn, with the game's model for it.</summary>
+	/// <summary>A crate for the spawn menu, with one of the game's models.</summary>
 	internal static EntityDefinition Definition( string mount, string name, string title, string model ) =>
 		new( mount, EntityKind.Building, name, title, model, null )
 		{

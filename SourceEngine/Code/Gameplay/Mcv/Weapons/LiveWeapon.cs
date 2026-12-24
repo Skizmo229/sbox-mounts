@@ -3,23 +3,24 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// The setting on a spawned weapon model that makes it more than a prop. While it is on, the prop is taken the way a dropped weapon
-/// is, and whoever takes it gets the weapon it shows.
+/// The setting on a spawned weapon model that makes it more than a prop. While it is on, players pick the prop up the way they pick up
+/// a dropped weapon, and get the weapon that the model shows.
 /// </summary>
 [Title( "Live Weapon" )]
 [Category( "Source 1" )]
 [Icon( "pan_tool" )]
 public sealed class LiveWeapon : Component, Component.IPressable
 {
-	/// <summary>Can be picked up as a real weapon, by walking over it or pressing use. Off, it is only a prop.</summary>
+	/// <summary>Whether players can pick this prop up as a real weapon, by walking over it or pressing use.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public bool Live { get; set; }
 
+	/// <summary>Seconds between two looks for players who touch the prop.</summary>
 	const float SweepInterval = 0.25f;
-	/// <summary>How long a refused prop waits before it offers itself to anyone near again.</summary>
+	/// <summary>Seconds a prop waits before it offers itself again, after an inventory refused it.</summary>
 	const float RefusedInterval = 2;
 	TimeUntil _nextSweep;
 
-	/// <summary>The prefab of the weapon this prop shows, null when it shows none.</summary>
+	/// <summary>The path of the prefab of the weapon this prop shows, or null when it shows none.</summary>
 	string WeaponPath => GetComponent<ModelRenderer>() is { } look ? Find( look ) : null;
 
 	protected override void OnFixedUpdate()
@@ -29,15 +30,21 @@ public sealed class LiveWeapon : Component, Component.IPressable
 		Weigh();
 		if ( !Live ) return;
 		foreach ( var inventory in Scene.GetAll<BaseInventoryComponent>().ToArray() )
-			if ( inventory.PickupMode == BaseInventoryComponent.PickupBehaviour.Touch && Touches( inventory ) && Give( inventory ) is not null ) return;
+			if ( inventory.PickupMode == BaseInventoryComponent.PickupBehaviour.Touch && Touches( inventory )
+				&& Give( inventory ) is not null ) return;
 	}
 
+	/// <summary>The look of the model when its weight was last set.</summary>
 	(Model Model, string Skin, ulong Parts) _weighed;
 
-	/// <summary>Other parts or another skin can make it another weapon.</summary>
+	/// <summary>
+	/// Gives the prop the weight of the weapon it shows. Runs again when the look of the model changes, as other parts or another skin can
+	/// make it another weapon.
+	/// </summary>
 	void Weigh()
 	{
-		if ( GetComponent<ModelRenderer>() is not { } look || (look.Model, look.MaterialGroup, look.BodyGroups) is var shown && shown == _weighed ) return;
+		if ( GetComponent<ModelRenderer>() is not { } look
+			|| (look.Model, look.MaterialGroup, look.BodyGroups) is var shown && shown == _weighed ) return;
 		_weighed = shown;
 		var weight = GetComponent<WeaponWeight>( true );
 		var isNew = !weight.IsValid();
@@ -46,7 +53,10 @@ public sealed class LiveWeapon : Component, Component.IPressable
 		if ( isNew && Network.Active ) Network.Refresh( weight );
 	}
 
-	/// <summary>Inventories sweep for items with this same sphere, and a prop isn't one.</summary>
+	/// <summary>
+	/// Whether the prop is as close to an inventory as an item has to be to get picked up. The sphere is the one in which an inventory
+	/// looks for items. It doesn't find a prop by itself, as a prop isn't an item.
+	/// </summary>
 	bool Touches( BaseInventoryComponent inventory )
 	{
 		var reach = new Sphere( inventory.WorldPosition, inventory.PickupRadius );
@@ -55,12 +65,14 @@ public sealed class LiveWeapon : Component, Component.IPressable
 	}
 
 	/// <summary>
-	/// Puts the weapon in the world and has the inventory pick it up, so that it decides as it does for any other. Returns the weapon, or the pair
-	/// that it became one of. It is gone already if the inventory had one and only took its rounds. Null leaves the prop where it is.
+	/// Puts the weapon in the world and has the inventory pick it up, so that the inventory decides as it does for any other weapon.
+	/// Returns the weapon, or the pair of guns that the weapon became one of. The returned weapon is destroyed already if the inventory
+	/// had one like it and only took its rounds. Null means that the inventory refused the weapon, and leaves the prop where it is.
 	/// </summary>
 	BaseCombatWeapon Give( BaseInventoryComponent inventory )
 	{
-		if ( GameObject.IsDestroyed || WeaponPath is not { } path || !HasUse( inventory, path ) || GameObject.GetPrefab( path ) is not { } prefab ) return null;
+		if ( GameObject.IsDestroyed || WeaponPath is not { } path || !HasUse( inventory, path )
+			|| GameObject.GetPrefab( path ) is not { } prefab ) return null;
 
 		var clone = prefab.Clone( new CloneConfig { Transform = WorldTransform.WithScale( 1 ), StartEnabled = false } );
 		clone.NetworkSpawn( false, inventory.Network.Owner );
@@ -77,25 +89,36 @@ public sealed class LiveWeapon : Component, Component.IPressable
 		return (weapon as Firearm)?.Joined ?? weapon;
 	}
 
-	/// <summary>An inventory has one of each weapon, and takes another for its rounds, or to make a pair of the two.</summary>
+	/// <summary>
+	/// Whether an inventory can use the weapon with this prefab. An inventory holds one of each weapon, and takes a second one only for its
+	/// rounds, or to make a pair of the two.
+	/// </summary>
 	static bool HasUse( BaseInventoryComponent inventory, string path )
 	{
-		if ( inventory.Items.OfType<BaseCombatWeapon>().FirstOrDefault( item => item.GameObject.PrefabInstanceSource == path ) is not { } held ) return true;
-		return Firearm.PartnerFor( inventory, path ) is not null || held.UsesAmmo && (HasRoom( held.PrimaryAmmoType ) || HasRoom( held.SecondaryAmmoType ));
+		var held = inventory.Items.OfType<BaseCombatWeapon>().FirstOrDefault( item => item.GameObject.PrefabInstanceSource == path );
+		if ( held is null || Firearm.PartnerFor( inventory, path ) is not null ) return true;
+		return held.UsesAmmo && (HasRoom( held.PrimaryAmmoType ) || HasRoom( held.SecondaryAmmoType ));
+
 		bool HasRoom( BaseAmmoResource ammo ) => ammo is not null && inventory.GetAmmo( ammo ) < ammo.MaxReserve;
 	}
 
+	/// <summary>The inventory of the player who presses use, or null if the prop is only a prop to them.</summary>
 	BaseInventoryComponent InventoryOf( Component source )
 	{
-		if ( !Live || source?.GetComponentInParent<BaseInventoryComponent>( true ) is not { PickupMode: not BaseInventoryComponent.PickupBehaviour.None } inventory ) return null;
+		if ( !Live || source?.GetComponentInParent<BaseInventoryComponent>( true ) is not { } inventory ) return null;
+		if ( inventory.PickupMode == BaseInventoryComponent.PickupBehaviour.None ) return null;
 		return WeaponPath is { } path && HasUse( inventory, path ) ? inventory : null;
 	}
 
-	// Off, use still carries the prop about.
+	// While the setting is off, this says no, and pressing use carries the prop about as it does any other.
 	bool IPressable.CanPress( IPressable.Event e ) => InventoryOf( e.Source ) is not null;
 
-	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => InventoryOf( e.Source ) is null ? null
-		: new IPressable.Tooltip( GameObject.GetPrefab( WeaponPath )?.GetComponent<BaseCombatWeapon>( true )?.DisplayName, "touch_app", "Pick up" );
+	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
+	{
+		if ( InventoryOf( e.Source ) is null ) return null;
+		var name = GameObject.GetPrefab( WeaponPath )?.GetComponent<BaseCombatWeapon>( true )?.DisplayName;
+		return new IPressable.Tooltip( name, "touch_app", "Pick up" );
+	}
 
 	bool IPressable.Press( IPressable.Event e )
 	{
@@ -107,54 +130,73 @@ public sealed class LiveWeapon : Component, Component.IPressable
 	void Take( GameObject source )
 	{
 		var player = source?.Root.GetComponent<PlayerController>();
-		if ( !player.IsValid() || (Rpc.Caller is not null && player.Network.Owner != Rpc.Caller) || InventoryOf( player ) is not { } inventory ) return;
+		if ( !player.IsValid() || (Rpc.Caller is not null && player.Network.Owner != Rpc.Caller)
+			|| InventoryOf( player ) is not { } inventory ) return;
 		var eye = player.EyeTransform.Position;
 		if ( eye.Distance( GameObject.GetBounds().ClosestPoint( eye ) ) > player.ReachLength ) return;
-		// Asking for it puts it in hand. Walking over it only does when it's better than what's held.
+		// A weapon the player asked for goes in their hands. One they only walked over does so if it's better than the one they hold.
 		if ( Give( inventory ) is { } weapon && weapon.IsValid() && weapon.Inventory == inventory ) inventory.Switch( weapon );
 	}
 
-	/// <summary>The prefab of the weapon a model stands for as it is dressed.</summary>
+	/// <summary>The path of the prefab of the weapon that a model shows with its parts and skin, or null if it shows none.</summary>
 	internal static string Find( ModelRenderer look ) => Shown( look ) is { } weapon ? Prefab( weapon ) : null;
 
 	static string Prefab( ScriptWeapon weapon ) => $"mount://{Rounds.Mount}/entities/weapons/{weapon.ClassName["weapon_".Length..]}.prefab";
 
-	/// <summary>The weapon a model stands for as it is dressed. Several can share one model with other parts or another skin.</summary>
+	/// <summary>The weapon that a model shows. Several weapons can share one model, each with other parts or another skin.</summary>
 	static ScriptWeapon Shown( ModelRenderer look )
 	{
 		const string extension = ".vmdl";
-		if ( look.Model?.ResourcePath is not { } name || !name.EndsWith( extension, StringComparison.OrdinalIgnoreCase )
-			|| Sandbox.Mounting.Directory.Get( MountContent.Of( name ) ) is not MilitaryConflictVietnam mount ) return null;
+		if ( look.Model?.ResourcePath is not { } name || !name.EndsWith( extension, StringComparison.OrdinalIgnoreCase ) ) return null;
+		if ( Sandbox.Mounting.Directory.Get( MountContent.Of( name ) ) is not MilitaryConflictVietnam mount ) return null;
 
-		// A viewmodel is a prop under a name of its own.
-		var view = (mount.GetByPath( name ) as ViewModelPropLoader)?.ViewModel;
-		var model = view ?? name[$"mount://{mount.Ident}/".Length..^extension.Length];
+		// A viewmodel is mounted as a prop under a path that isn't the model's own.
+		var viewModel = (mount.GetByPath( name ) as ViewModelPropLoader)?.ViewModel;
+		var model = viewModel ?? name[$"mount://{mount.Ident}/".Length..^extension.Length];
 		var weapons = (mount.GetWeaponData( model ) ?? []).OfType<ScriptWeapon>()
-			.Where( weapon => model.Equals( view is null ? weapon.WorldModel : weapon.ViewModel, StringComparison.OrdinalIgnoreCase ) && mount.GetByPath( Prefab( weapon ) ) is not null );
-		// Where nothing on the model tells two apart, it's the rifle rather than the launcher under it, and the plain one, which has the shorter name.
-		return weapons.OrderBy( weapon => Difference( look, weapon ) ).ThenBy( weapon => weapon.WeaponType?.ToLowerInvariant() is "grenadelauncher" or "riflegrenade" )
-			.ThenBy( weapon => weapon.ClassName.Length ).ThenBy( weapon => weapon.ClassName, StringComparer.Ordinal ).FirstOrDefault();
+			.Where( weapon => model.Equals( viewModel is null ? weapon.WorldModel : weapon.ViewModel, StringComparison.OrdinalIgnoreCase )
+				&& mount.GetByPath( Prefab( weapon ) ) is not null );
+		// Where nothing on the model tells two weapons apart, take the rifle rather than the launcher under it, and then the plain weapon,
+		// which has the shorter name.
+		return weapons.OrderBy( weapon => Difference( look, weapon ) )
+			.ThenBy( weapon => weapon.WeaponType?.ToLowerInvariant() is "grenadelauncher" or "riflegrenade" )
+			.ThenBy( weapon => weapon.ClassName.Length )
+			.ThenBy( weapon => weapon.ClassName, StringComparer.Ordinal )
+			.FirstOrDefault();
 	}
 
-	/// <summary>How far a model is from the way a weapon wears it. A scope or a grenade makes it another weapon sooner than a magazine does.</summary>
-	static int Difference( ModelRenderer look, ScriptWeapon weapon ) =>
-		look.Model.Parts.All.Where( part => look.GetBodyGroup( part.Index ) != weapon.Parts.GetValueOrDefault( part.Name ) )
-			.Sum( part => part.Name switch { SkinPart => 0, "magazine" => 1, "bipod" => 2, _ => 4 } ) + (Skin( look ) == weapon.Skin ? 0 : 4);
+	/// <summary>
+	/// How much a model differs from the look a weapon gives it, 0 for not at all. A scope or a grenade says more about which weapon it is
+	/// than a magazine or a bipod does.
+	/// </summary>
+	static int Difference( ModelRenderer look, ScriptWeapon weapon )
+	{
+		var parts = look.Model.Parts.All.Where( part => look.GetBodyGroup( part.Index ) != weapon.Parts.GetValueOrDefault( part.Name ) );
+		return parts.Sum( part => part.Name switch
+		{
+			SkinPart => 0,
+			"magazine" => 1,
+			"bipod" => 2,
+			_ => 4
+		} ) + (Skin( look ) == weapon.Skin ? 0 : 4);
+	}
 
-	/// <summary>The smoke grenades' part, with a mesh for each skin of the first.</summary>
+	/// <summary>The part of the smoke grenades' models that has one mesh for each skin of the first mesh.</summary>
 	const string SkinPart = "body";
 
+	/// <summary>The number of the skin a model shows.</summary>
 	static int Skin( ModelRenderer look )
 	{
 		const string prefix = "Skin ";
-		return look.MaterialGroup is { } group && group.StartsWith( prefix, StringComparison.Ordinal ) && int.TryParse( group.AsSpan( prefix.Length ), out var skin ) ? skin
-			: look.Model.Parts.Get( SkinPart ) is { } part ? look.GetBodyGroup( part.Index ) : 0;
+		if ( look.MaterialGroup is { } group && group.StartsWith( prefix, StringComparison.Ordinal )
+			&& int.TryParse( group.AsSpan( prefix.Length ), out var skin ) ) return skin;
+		return look.Model.Parts.Get( SkinPart ) is { } part ? look.GetBodyGroup( part.Index ) : 0;
 	}
 }
 
 /// <summary>
-/// Gives the setting to the weapon models players spawn. Games announce their spawns in their own ways, so this looks for props with the tag
-/// that marks what a player may remove, which maps' own props don't have.
+/// Adds <see cref="LiveWeapon"/> to the weapon models that players spawn. Every game mode announces its spawns in its own way, so this
+/// looks for props with the "removable" tag, which marks what a player may remove and which the props of maps don't have.
 /// </summary>
 public sealed class LiveWeapons : GameObjectSystem<LiveWeapons>
 {
@@ -168,7 +210,8 @@ public sealed class LiveWeapons : GameObjectSystem<LiveWeapons>
 		_nextLook = 0.25f;
 		foreach ( var prop in Scene.GetAll<Prop>().ToArray() )
 		{
-			if ( !prop.Tags.Has( "removable" ) || MountContent.Of( prop.Model ) != "mcv" || prop.GetComponent<LiveWeapon>( true ).IsValid() ) continue;
+			if ( !prop.Tags.Has( "removable" ) || MountContent.Of( prop.Model ) != "mcv" ) continue;
+			if ( prop.GetComponent<LiveWeapon>( true ).IsValid() ) continue;
 			if ( prop.GetComponent<ModelRenderer>() is not { } look || LiveWeapon.Find( look ) is null ) continue;
 			var setting = prop.AddComponent<LiveWeapon>();
 			if ( prop.Network.Active ) prop.Network.Refresh( setting );

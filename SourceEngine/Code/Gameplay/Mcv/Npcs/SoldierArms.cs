@@ -3,8 +3,9 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Which loadouts the server gives its soldiers, and the main weapon of one that spawns while they aren't the usual ones. Those only have
-/// weapons for their class, which <see cref="SpawnChoice"/> then picks from, so this goes before that.
+/// Settings of which loadouts the server gives its soldiers, and the component that picks the main weapon of a soldier who spawns while
+/// those aren't the usual loadouts. It only has work to do then: normally <see cref="SpawnChoice"/> picks from the prefab's weapons, which
+/// are those of the usual loadout. This component comes before that one and gives it the picked weapon as the only choice.
 /// </summary>
 [Title( "Military Conflict: Vietnam Soldier Arms" )]
 [Category( "Military Conflict: Vietnam" )]
@@ -31,18 +32,23 @@ public sealed class SoldierArms : Component, Component.INetworkSpawn
 	}
 
 	[Title( "Loadout Year" ), Group( "Military Conflict: Vietnam" ), Order( -3 )]
-	[ConVar( "mcv_npc_loadout_year", Setting, Help = "Newly spawned US and VC soldiers only carry weapons first made by this year, from the game's own loadout for it." )]
+	[ConVar( "mcv_npc_loadout_year", Setting,
+		Help = "Newly spawned US and VC soldiers only carry weapons first made by this year, from the game's own loadout for it." )]
 	public static Years LoadoutYear { get; set; }
 
 	[Title( "Special Loadout" ), Group( "Military Conflict: Vietnam" ), Order( -2 )]
-	[ConVar( "mcv_npc_loadout_special", Setting, Help = "Newly spawned US and VC soldiers carry the game's special loadout, which has more and rarer weapons. It goes together with a year." )]
+	[ConVar( "mcv_npc_loadout_special", Setting,
+		Help = "Newly spawned US and VC soldiers carry the game's special loadout, which has more and rarer weapons. "
+			+ "It goes together with a year." )]
 	public static bool SpecialLoadout { get; set; }
 
 	[Title( "All WW2 Weapons" ), Group( "Military Conflict: Vietnam" ), Order( -1 )]
-	[ConVar( "mcv_npc_ww2_all_weapons", Setting, Help = "Newly spawned WW2 American and German soldiers carry any weapon that their country made by 1945, and now and then a German has a captured one." )]
+	[ConVar( "mcv_npc_ww2_all_weapons", Setting,
+		Help = "Newly spawned WW2 American and German soldiers carry any weapon that their country made by 1945, "
+			+ "and now and then a German has a captured one." )]
 	public static bool AllWartimeWeapons { get; set; }
 
-	/// <summary>The game's file of what the soldiers of the Vietnam War carry, or null for the usual one.</summary>
+	/// <summary>The game's loadout file for the soldiers of the Vietnam War, by the settings, or null for the usual one.</summary>
 	internal static string VietnamFile => (SpecialLoadout, LoadoutYear) switch
 	{
 		(false, Years.Any) => null,
@@ -62,6 +68,7 @@ public sealed class SoldierArms : Component, Component.INetworkSpawn
 		if ( Networking.IsHost && !_chosen ) Choose();
 	}
 
+	/// <summary>Picks the soldier's main weapon, unless their loadout is the usual one.</summary>
 	void Choose()
 	{
 		_chosen = true;
@@ -69,7 +76,7 @@ public sealed class SoldierArms : Component, Component.INetworkSpawn
 			|| soldier.Renderer?.GetComponent<MountedModel>( true )?.SourceMount is not MilitaryConflictVietnam mount
 			|| mount.LoadoutsOf( army ) is not { } loadouts || loadouts == mount.UsualLoadoutsOf( army ) ) return;
 		if ( loadouts.ChooseMain( army.Section, soldier.Role, mount.SoldierGuns ) is { } gun
-			&& GameObject.GetPrefab( $"mount://{mount.Ident}/entities/weapons/{gun["weapon_".Length..].ToLowerInvariant()}.prefab" ) is { } prefab )
+			&& GameObject.GetPrefab( Loadouts.PrefabPath( mount.Ident, gun ) ) is { } prefab )
 			soldier.WeaponChoices = [prefab];
 	}
 }

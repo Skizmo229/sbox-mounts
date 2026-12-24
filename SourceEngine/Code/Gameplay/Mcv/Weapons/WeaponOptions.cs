@@ -3,34 +3,43 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// What a player can change about one of the game's weapons: in the editor's inspector, or in the Sandbox game's menu on it (hold C
-/// and click it). The game's icon in the weapon bar, the card about the weapon when it's picked up, and the old-school pickup that floats
-/// and turns above a glow on the ground while nobody carries it.
+/// What a player can change about one of the game's weapons, in the editor's inspector or in the Sandbox game's menu on it (hold C and
+/// click the weapon). There are three things: the game's icon in the weapon bar, the card about the weapon when it's picked up, and the
+/// old-school pickup that floats and turns above a glow on the ground while nobody carries the weapon.
 /// </summary>
 [Title( "MCV Weapon Options" )]
 [Category( "Source 1" )]
 [Icon( "tune" )]
 public sealed class WeaponOptions : Component
 {
-	/// <summary>The weapon bar shows the game's own icon of it (on by default) instead of a picture of its model. Kill notices always show the game's icon.</summary>
+	/// <summary>
+	/// The weapon bar shows the game's own icon of the weapon (on by default) instead of a picture of its model. Kill notices always show
+	/// the game's icon.
+	/// </summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Title( "MCV HUD Icon" )] public bool GameIcon { get; set; } = true;
-	/// <summary>Picking it up shows the card with what the game says about it.</summary>
+	/// <summary>Picking the weapon up shows a card with what the game says about it.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Title( "Stats Card On Pickup" )] public bool StatsCard { get; set; } = true;
-	/// <summary>While nobody carries it, it floats and turns above a glow on the ground, and is taken by walking into it.</summary>
+	/// <summary>
+	/// While nobody carries the weapon, it floats and turns above a glow on the ground, and players take it by walking into it.
+	/// </summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Title( "Spinning Pickup" )] public bool Spins { get; set; }
 
-	// Ours: how the floating pickup looks.
-	/// <summary>Units between the ground and the bottom of the weapon, and how far it bobs up and down from there.</summary>
+	// These numbers for the floating pickup are this mount's own. The game has no such pickup.
+	/// <summary>How far the bottom of the weapon floats above the ground, and how far it bobs up and down from there, in units.</summary>
 	const float Lift = 18, Bob = 3;
-	/// <summary>Degrees a second, and bobs a second.</summary>
+	/// <summary>How fast the weapon turns, in degrees a second, and how often it bobs up and down a second.</summary>
 	const float TurnSpeed = 90, BobSpeed = 0.5f;
-	/// <summary>Seconds it takes to rise from where it lay to where it floats.</summary>
+	/// <summary>Seconds that the weapon takes to rise from where it lay to where it floats.</summary>
 	const float RiseTime = 0.6f;
-	/// <summary>A thrown weapon is left to land first, for as long as this, while it's still moving faster than <see cref="Settled"/>.</summary>
+	/// <summary>
+	/// A thrown weapon is left to land before it floats. It counts as landed when it's slower than <see cref="Settled"/>, in units a
+	/// second, or after this many seconds.
+	/// </summary>
 	const float LandTime = 1.5f, Settled = 40;
 
-	/// <summary>The point on the ground under it while it floats there.</summary>
+	/// <summary>The point on the ground below the weapon while it floats.</summary>
 	[Sync( SyncFlags.FromHost )] Vector3 Ground { get; set; }
+	/// <summary>Whether the weapon floats now.</summary>
 	[Sync( SyncFlags.FromHost )] bool Hovering { get; set; }
 
 	Weapon Weapon => GetComponent<Weapon>( true );
@@ -56,39 +65,49 @@ public sealed class WeaponOptions : Component
 
 	#region Icon
 
+	/// <summary>The icon that the weapon had by itself, and whether it has been noted.</summary>
 	Texture _ownIcon;
 	bool _hasOwnIcon;
 
-	/// <summary>Puts the icon asked for on the weapon, pointing left as the Sandbox game's own do. Runs for carried weapons that are put away too, which don't update.</summary>
+	/// <summary>
+	/// Gives the weapon the icon that the option asks for. The game's icon points left here, as the Sandbox game's own do. Another class
+	/// calls this too for carried weapons that are put away, as those don't update.
+	/// </summary>
 	internal void ShowIcon()
 	{
 		if ( Application.IsDedicatedServer || Weapon is not { } weapon ) return;
 		if ( !_hasOwnIcon )
 		{
 			(_ownIcon, _hasOwnIcon) = (weapon.DisplayIcon, true);
-			// Someone who joins later is sent the weapon with the game's icon on it already.
-			if ( (_ownIcon is null || Pictures.IsIcon( _ownIcon.ResourcePath )) && GameObject.PrefabInstanceSource is { Length: > 0 } prefab ) _ownIcon = Texture.Load( $"thumb:{prefab}" );
+			// Someone who joins later gets the weapon with the game's icon on it already. Then its own icon is the picture of its prefab.
+			var isGameIcon = _ownIcon is null || Pictures.IsIcon( _ownIcon.ResourcePath );
+			if ( isGameIcon && GameObject.PrefabInstanceSource is { Length: > 0 } prefab ) _ownIcon = Texture.Load( $"thumb:{prefab}" );
 		}
 		var script = WeaponCards.Script( weapon );
-		var game = script is null ? null : Facts?.BarIcon( script );
-		if ( game is not null ) KillNoticeIcons.Note( Facts.Icon( script ), game, _ownIcon );
-		var icon = GameIcon && game is not null ? game : _ownIcon;
+		var gameIcon = script is null ? null : Facts?.BarIcon( script );
+		if ( gameIcon is not null ) KillNoticeIcons.Note( Facts.Icon( script ), gameIcon, _ownIcon );
+		var icon = GameIcon && gameIcon is not null ? gameIcon : _ownIcon;
 		if ( weapon.DisplayIcon != icon ) weapon.DisplayIcon = icon;
 	}
 
-	internal static WeaponFacts Facts => Sandbox.Mounting.Directory.Get( "mcv" ) is MilitaryConflictVietnam { IsMounted: true } mount ? mount.WeaponFacts : null;
+	/// <summary>What the game's files say about its weapons, or null while the game isn't mounted.</summary>
+	internal static WeaponFacts Facts =>
+		Sandbox.Mounting.Directory.Get( "mcv" ) is MilitaryConflictVietnam { IsMounted: true } mount ? mount.WeaponFacts : null;
 
 	#endregion
 
 	#region Floating pickup
 
+	/// <summary>On the host: whether this component has stopped the weapon's body from moving by itself.</summary>
 	bool _stilled;
-	TimeSince _free;
+	/// <summary>On the host: whether nobody carried the weapon at the last step, and since when.</summary>
 	bool _wasFree;
+	TimeSince _free;
+	/// <summary>On the host: where the weapon rises from and to, and since when.</summary>
 	Vector3 _from, _to;
 	TimeSince _rising;
 
-	/// <summary>On the host: lifts it off the ground and holds it there while nobody carries it.</summary>
+	/// <summary>On the host: lifts the weapon off the ground while nobody carries it, and holds it there.</summary>
 	void Float()
 	{
 		var weapon = Weapon;
@@ -107,32 +126,19 @@ public sealed class WeaponOptions : Component
 
 		if ( !Hovering )
 		{
-			// A thrown one lands first.
-			if ( body.MotionEnabled && body.Velocity.Length > Settled && _free < LandTime ) return;
-			if ( Bounds() is not { } bounds ) return;
-			var ground = GroundUnder( bounds.Center );
-			body.Velocity = body.AngularVelocity = Vector3.Zero;
-			body.MotionEnabled = false;
-			_stilled = true;
-			Ground = ground;
-			Hovering = true;
-			// Level, facing the way it lay, with the bottom of its model above the ground.
-			_from = WorldPosition;
-			_to = WorldPosition.WithZ( ground.z + Lift - LocalBounds().Mins.z );
-			WorldRotation = Rotation.FromYaw( WorldRotation.Yaw() );
-			_rising = 0;
+			StartFloating( body );
 			return;
 		}
 
 		if ( !_stilled )
 		{
-			// Something else moved it, such as a physics gun.
+			// Something else has moved the weapon, such as a physics gun.
 			Hovering = false;
 			return;
 		}
 		if ( body.MotionEnabled )
 		{
-			// A tool picked it up and let go: it floats again where it was let go.
+			// A tool has picked the weapon up and let it go. It floats again from where that was.
 			_stilled = false;
 			Hovering = false;
 			return;
@@ -140,15 +146,39 @@ public sealed class WeaponOptions : Component
 		if ( _rising <= RiseTime ) WorldPosition = Vector3.Lerp( _from, _to, Sandbox.Utility.Easing.EaseOut( _rising / RiseTime ) );
 	}
 
-	/// <summary>The model's box in the weapon's own space.</summary>
+	/// <summary>On the host: makes the weapon float, once it has landed.</summary>
+	void StartFloating( Rigidbody body )
+	{
+		if ( body.MotionEnabled && body.Velocity.Length > Settled && _free < LandTime ) return;
+		if ( Bounds() is not { } bounds ) return;
+		var ground = GroundUnder( bounds.Center );
+		body.Velocity = body.AngularVelocity = Vector3.Zero;
+		body.MotionEnabled = false;
+		_stilled = true;
+		Ground = ground;
+		Hovering = true;
+		// The weapon floats level, facing the way it lay, with the bottom of its model above the ground.
+		_from = WorldPosition;
+		_to = WorldPosition.WithZ( ground.z + Lift - LocalBounds().Mins.z );
+		WorldRotation = Rotation.FromYaw( WorldRotation.Yaw() );
+		_rising = 0;
+	}
+
+	/// <summary>The box around the model in the weapon's own space.</summary>
 	BBox LocalBounds()
 	{
 		var renderer = Weapon?.DroppedGameObject?.GetComponent<SkinnedModelRenderer>( true );
 		return renderer?.Model is { IsError: false } model ? model.Bounds : BBox.FromPositionAndSize( 0, 8 );
 	}
 
-	BBox? Bounds() => Weapon?.DroppedGameObject?.GetComponent<SkinnedModelRenderer>( true ) is { Model: { IsError: false } } renderer ? renderer.Bounds : null;
+	/// <summary>The box around the model in the world, or null while the model hasn't loaded.</summary>
+	BBox? Bounds()
+	{
+		var renderer = Weapon?.DroppedGameObject?.GetComponent<SkinnedModelRenderer>( true );
+		return renderer is { Model: { IsError: false } } ? renderer.Bounds : null;
+	}
 
+	/// <summary>The point on the ground below another point.</summary>
 	Vector3 GroundUnder( Vector3 point )
 	{
 		var trace = Scene.Trace.Ray( point + Vector3.Up * 8, point + Vector3.Down * 2048 ).IgnoreGameObjectHierarchy( GameObject )
@@ -156,12 +186,14 @@ public sealed class WeaponOptions : Component
 		return trace.Hit ? trace.EndPosition : point + Vector3.Down * Lift;
 	}
 
+	/// <summary>The glow below the weapon, on this machine.</summary>
 	GameObject _glow;
 	SpriteRenderer _glowSprite;
 	PointLight _glowLight;
+	/// <summary>Whether this machine has turned the model, so that it has to be put straight afterward.</summary>
 	bool _spinning;
 
-	/// <summary>On every machine: turns and bobs the model, and draws the glow under it.</summary>
+	/// <summary>On every machine: turns the model, bobs it up and down, and draws the glow below it.</summary>
 	void ShowFloating()
 	{
 		var model = Weapon?.DroppedGameObject;
@@ -174,7 +206,7 @@ public sealed class WeaponOptions : Component
 			return;
 		}
 
-		// About the middle of the model, so that it turns in place.
+		// The model turns around its middle, so that it stays in place.
 		_spinning = true;
 		var pivot = LocalBounds().Center;
 		var turn = Rotation.FromYaw( Time.Now * TurnSpeed % 360 );
@@ -185,13 +217,13 @@ public sealed class WeaponOptions : Component
 		if ( !_glow.IsValid() ) MakeGlow();
 		if ( !_glow.IsValid() ) return;
 		_glow.WorldPosition = Ground + Vector3.Up * 0.5f;
-		// It breathes with the bob.
+		// The glow gets brighter and dimmer as the weapon bobs.
 		var strength = 0.75f + 0.25f * MathF.Sin( Time.Now * BobSpeed * MathF.Tau );
 		if ( _glowSprite.IsValid() ) _glowSprite.Color = (GlowColor * 1.5f).WithAlpha( strength );
 		if ( _glowLight.IsValid() ) _glowLight.LightColor = GlowColor * (1.5f * strength);
 	}
 
-	/// <summary>A warm light, like the lamps in the game's maps.</summary>
+	/// <summary>The color of the glow: a warm light, like the lamps in the game's maps.</summary>
 	static readonly Color GlowColor = new( 1, 0.85f, 0.55f );
 
 	void MakeGlow()
@@ -220,7 +252,9 @@ public sealed class WeaponOptions : Component
 	#endregion
 }
 
-/// <summary>Keeps the icons of carried weapons as their options say, as those put away don't update by themselves.</summary>
+/// <summary>
+/// Keeps the icons of all carried weapons as their options say. Weapons that are put away don't update, so they can't do it themselves.
+/// </summary>
 public sealed class WeaponOptionIcons : GameObjectSystem<WeaponOptionIcons>
 {
 	TimeUntil _next;
@@ -234,58 +268,5 @@ public sealed class WeaponOptionIcons : GameObjectSystem<WeaponOptionIcons>
 		foreach ( var inventory in Scene.GetAll<BaseInventoryComponent>() )
 			foreach ( var item in inventory.Items )
 				item.GetComponent<WeaponOptions>( true )?.ShowIcon();
-	}
-}
-
-/// <summary>
-/// The Sandbox game's kill notices show the weapon's picture from the weapon bar, which is a picture of its model unless
-/// <see cref="WeaponOptions.GameIcon"/> is on. This puts the game's own icon in their place, so kill notices always show it.
-/// Only pictures of this game's weapons are on the list, so other games' kill notices are left as they are.
-/// </summary>
-public sealed class KillNoticeIcons : GameObjectSystem<KillNoticeIcons>
-{
-	static readonly Dictionary<Texture, Texture> _byPicture = new( ReferenceEqualityComparer.Instance );
-	static readonly Dictionary<string, Texture> _byPath = new( StringComparer.OrdinalIgnoreCase );
-	const string Done = "mcv-kill-icon";
-
-	public KillNoticeIcons( Scene scene ) : base( scene ) => Listen( Stage.FinishUpdate, 10, Swap, nameof( KillNoticeIcons ) );
-
-	/// <summary>
-	/// The game's icon of a weapon, and the pictures that the weapon bar can have of it: the same icon pointing left, or one of its model. The
-	/// icon is listed as well, so that a notice that has it already is turned too. The path is for notices sent from another machine.
-	/// </summary>
-	internal static void Note( Texture icon, params Texture[] pictures )
-	{
-		if ( !icon.IsValid() ) return;
-		foreach ( var shown in pictures.Append( icon ) )
-		{
-			if ( shown is null ) continue;
-			_byPicture[shown] = icon;
-			if ( !string.IsNullOrEmpty( shown.ResourcePath ) ) _byPath[shown.ResourcePath] = icon;
-		}
-	}
-
-	void Swap()
-	{
-		if ( Application.IsDedicatedServer ) return;
-		foreach ( var feed in Scene.GetAll<PanelComponent>() )
-		{
-			if ( feed.GetType().Name != "Feed" || feed.Panel is not { } root ) continue;
-			foreach ( var panel in root.Descendants )
-			{
-				if ( !panel.HasClass( "icon" ) || panel.HasClass( Done ) || panel.Style.BackgroundImage is not { } picture ) continue;
-				if ( !_byPicture.TryGetValue( picture, out var icon ) && (string.IsNullOrEmpty( picture.ResourcePath ) || !_byPath.TryGetValue( picture.ResourcePath, out icon )) )
-				{
-					// What isn't a weapon has the game's picture from the start.
-					if ( !Pictures.IsPicture( picture.ResourcePath ) ) continue;
-					icon = picture;
-				}
-				if ( picture != icon ) panel.Style.SetBackgroundImage( icon );
-				panel.Style.AspectRatio = (float)icon.Width / icon.Height;
-				// The feed mirrors every weapon icon (its own point the other way); the game's icons are shown as drawn (the user's choice).
-				panel.Style.Set( "transform", "none" );
-				panel.AddClass( Done );
-			}
-		}
 	}
 }

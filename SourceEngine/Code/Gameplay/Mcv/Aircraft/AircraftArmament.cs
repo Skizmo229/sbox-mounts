@@ -3,30 +3,47 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Guns, rockets and bombs that are fixed to an aircraft, for whoever sits in one of its seats, which is found by the name of its object. The aircraft can be
-/// anybody's: this only has to be somewhere on it. They fire where it points, and are filled up again while it stands still for a while.
+/// Guns, rockets and bombs that are fixed to an aircraft, for whoever sits in one of its seats. The aircraft can be anybody's: this
+/// component only has to be somewhere on it. The guns fire where this object points, and are filled up again when the aircraft has stood
+/// still for a while.
 /// </summary>
 [Title( "Aircraft Armament" ), Category( "Military Conflict: Vietnam" )]
 public sealed class AircraftArmament : Component
 {
+	/// <summary>The name of the object with the seat. Whoever sits there fires the guns.</summary>
 	[Property] public string SeatName { get; set; } = "pilot_seat";
+	/// <summary>The guns, rockets and bombs. Each is fired by its own button.</summary>
 	[Property] public List<VehicleGun> Guns { get; set; } = [];
-	/// <summary>The seconds that it has to stand still for that.</summary>
+	/// <summary>How many seconds the aircraft has to stand still before its guns are filled up.</summary>
 	[Property] public float RearmTime { get; set; } = 15;
 
-	const float Range = 20000, Still = 20, LowestDrop = 600;
+	/// <summary>How far ahead the readout looks for what the guns point at, in inches.</summary>
+	const float Range = 20000;
+	/// <summary>An aircraft that is slower than this counts as standing still, in inches per second.</summary>
+	const float Still = 20;
+	/// <summary>Bombs aren't let go any closer to the ground than this, in inches.</summary>
+	const float LowestDrop = 600;
+
 	BaseChair _seat;
+	// The host's: who holds the triggers, and which of the guns' triggers they hold.
 	PlayerController _shooter;
-	bool[] _triggers = [], _sent = [];
+	bool[] _triggers = [];
+	// What the shooter's own machine last told the host.
+	bool[] _sent = [];
 	TimeSince _sinceMoved;
 	Vector3 _last;
 
-	BaseChair Seat => _seat.IsValid() ? _seat : _seat = GameObject.Root.GetComponentsInChildren<BaseChair>( true ).FirstOrDefault( seat => seat.GameObject.Name == SeatName );
+	BaseChair Seat => _seat.IsValid() ? _seat
+		: _seat = GameObject.Root.GetComponentsInChildren<BaseChair>( true ).FirstOrDefault( seat => seat.GameObject.Name == SeatName );
 	PlayerController Shooter => Seat?.GetOccupant();
 
-	/// <summary>A bomb that is let go on the ground, or just above it, takes the aircraft with it, so it stays where it is.</summary>
+	/// <summary>
+	/// Whether a gun drops bombs and is too close to the ground for that. A bomb that is let go on the ground, or just above it, takes the
+	/// aircraft with it, so it stays where it is.
+	/// </summary>
 	bool IsTooLow( VehicleGun gun ) => gun.ShellSpeed <= 0 && gun.ShellModel is not null && gun.BlastRadius > 0
-		&& Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * LowestDrop ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "player", "projectile", "playerclip" ).Run().Hit;
+		&& Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * LowestDrop ).IgnoreGameObjectHierarchy( GameObject.Root )
+			.WithoutTags( "trigger", "player", "projectile", "playerclip" ).Run().Hit;
 
 	protected override void OnUpdate()
 	{
@@ -62,15 +79,17 @@ public sealed class AircraftArmament : Component
 		foreach ( var gun in Guns ) gun.Resupply();
 	}
 
-	/// <summary>A ring where the first one points, and what each has left.</summary>
+	/// <summary>Draws a ring where this object points, and a line for each gun with its button and what it has left.</summary>
 	void DrawReadout()
 	{
 		if ( !Scene.Camera.IsValid() || VehicleDisplay.IsHudHidden || Guns.Count == 0 ) return;
 		using var painter = Scene.Camera.BeginHud();
 		var screen = Scene.Camera.ScreenRect.Size;
+		// Sizes below are for a screen that is 1080 pixels high.
 		var scale = screen.y / 1080;
 		var from = WorldPosition;
-		var hit = Scene.Trace.Ray( from, from + WorldRotation.Forward * Range ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "projectile", "playerclip" ).UseHitboxes().Run();
+		var hit = Scene.Trace.Ray( from, from + WorldRotation.Forward * Range ).IgnoreGameObjectHierarchy( GameObject.Root )
+			.WithoutTags( "trigger", "projectile", "playerclip" ).UseHitboxes().Run();
 		var point = Scene.Camera.PointToScreenPixels( hit.EndPosition, out var isBehind );
 		if ( !isBehind )
 		{
@@ -81,8 +100,14 @@ public sealed class AircraftArmament : Component
 		{
 			var gun = Guns[i];
 			var isTooLow = IsTooLow( gun );
-			painter.TextStyle = new TextStyle { Color = gun.IsReady && !isTooLow ? Color.White : new Color( 1, 0.55f, 0.2f ), FontSize = 20 * scale, Alignment = TextFlag.Center };
-			painter.Text( $"{Input.GetButtonOrigin( gun.Action ) ?? gun.Action}   {gun.Title}   {gun.Note}{(isTooLow ? "   too low" : "")}", new Rect( screen.x * 0.5f - 400 * scale, screen.y * 0.82f + i * 27 * scale, 800 * scale, 27 * scale ) );
+			painter.TextStyle = new TextStyle
+			{
+				Color = gun.IsReady && !isTooLow ? Color.White : new Color( 1, 0.55f, 0.2f ),
+				FontSize = 20 * scale,
+				Alignment = TextFlag.Center
+			};
+			painter.Text( $"{Input.GetButtonOrigin( gun.Action ) ?? gun.Action}   {gun.Title}   {gun.Note}{(isTooLow ? "   too low" : "")}",
+				new Rect( screen.x * 0.5f - 400 * scale, screen.y * 0.82f + i * 27 * scale, 800 * scale, 27 * scale ) );
 		}
 	}
 }

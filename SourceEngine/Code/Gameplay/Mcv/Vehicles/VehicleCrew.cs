@@ -5,60 +5,85 @@ using Sandbox.Npcs;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Who sits where. The first player to get in drives and the next ones ride along, wherever on the vehicle they press use. From there the number
-/// keys and the mouse wheel take them to other seats. A soldier who follows one of them gets in too, and out again after them.
-/// The seats in a closed hold are only for players who press use at its hatch, and no key leads there. Soldiers don't sit at a vehicle's own guns.
+/// Who sits where in a vehicle. The first player to get in drives and the next ones ride along, wherever on the vehicle they press use.
+/// From there the number keys and the mouse wheel take them to other seats. A soldier who follows one of them gets in too, and out again
+/// after them. The seats in a closed hold are only for players who press use at its hatch, and no key leads there. Soldiers don't sit at a
+/// vehicle's own guns.
 /// </summary>
 [Title( "Vehicle Crew" )]
 [Category( "Military Conflict: Vietnam" )]
 public sealed class VehicleCrew : Component, Component.IPressable
 {
+	/// <summary>The driver's seat.</summary>
 	[Property] public VehicleSeat Driver { get; set; }
+	/// <summary>The other seats that aren't in a closed hold, those of the gunners first.</summary>
 	[Property] public List<VehicleSeat> Passengers { get; set; } = [];
-	/// <summary>The seats in its hold.</summary>
+	/// <summary>The seats in a closed hold.</summary>
 	[Property] public List<VehicleSeat> Inside { get; set; } = [];
-	/// <summary>The hatch at the back that leads to those.</summary>
+	/// <summary>Box of the hatch at the back that leads to the hold.</summary>
 	[Property] public BBox Hatch { get; set; }
 
-	/// <summary>Whether it can tow something, where at its back it does so, and for a tractor, the middle of the plate that a semi-trailer lies on.</summary>
+	/// <summary>Whether the vehicle can tow something.</summary>
 	[Property] public bool CanTow { get; set; }
+	/// <summary>Point at the back of the vehicle where it tows something.</summary>
 	[Property] public Vector3 Hitch { get; set; }
+	/// <summary>For a tractor, the middle of the plate that a semi-trailer lies on.</summary>
 	[Property] public Vector3? FifthWheel { get; set; }
 
-	/// <summary>How near the vehicle a soldier has to be to get in, and how slow it has to go.</summary>
+	/// <summary>
+	/// How near the vehicle a soldier has to be to get in, in inches, and the fastest that it may go for that, in inches per second.
+	/// </summary>
 	const float BoardingRange = 125, BoardingSpeed = 60;
 
 	/// <summary>The keys for the first ten seats, the driver's first.</summary>
 	static readonly string[] Keys = [.. Enumerable.Range( 1, 10 ).Select( key => $"Slot{key % 10}" )];
 
+	/// <summary>On the host, the soldiers who got in after a player.</summary>
 	readonly HashSet<CombatNpc> _aboard = [];
+	/// <summary>When the host next looks for soldiers who want to get in or out.</summary>
 	TimeUntil _nextCheck;
+	/// <summary>On the host, the driver that was given the controls.</summary>
 	PlayerController _atWheel;
+	/// <summary>Where the player at this screen sat in the last frame, and who they are.</summary>
 	VehicleSeat _mySeat;
 	PlayerController _me;
+	/// <summary>
+	/// The player at this screen while they are in the hold, and whether they looked at themselves from outside before that.
+	/// </summary>
 	PlayerController _insider;
 	bool _wasThirdPerson;
 
 	/// <summary>The driver's seat and then the others, in the order of the number keys.</summary>
 	internal IEnumerable<VehicleSeat> Seats => Passengers.Prepend( Driver ).Where( seat => seat.IsValid() );
 
-	/// <summary>Those and the ones inside.</summary>
+	/// <summary>All seats, those in the hold last.</summary>
 	IEnumerable<VehicleSeat> AllSeats => Seats.Concat( Inside.Where( seat => seat.IsValid() ) );
 
+	/// <summary>Whether a player or a soldier is in any seat.</summary>
 	internal bool IsAnybodyAboard => AllSeats.Any( seat => seat.IsOccupied );
 
-	/// <summary>Where the player at this screen sits, if they are aboard.</summary>
+	/// <summary>The seat of the player at this screen, or null if they aren't aboard.</summary>
 	internal VehicleSeat LocalSeat => AllSeats.FirstOrDefault( seat => seat.GetOccupant() is { IsValid: true, IsProxy: false } );
 
-	/// <summary>With no room left inside, the hatch is like any other part of the vehicle.</summary>
-	BaseChair SeatFor( IPressable.Event e ) => GetComponent<VehicleTrailer>()?.IsAtEye( e ) != true && e.Source is PlayerController player && player.GetComponentInParent<ISitTarget>() is null
-		? (IsAtHatch( e.Ray ?? player.EyeTransform.ForwardRay ) ? AllSeats.OrderByDescending( Inside.Contains ) : Seats).FirstOrDefault( seat => seat.CanEnter( player ) ) : null;
+	/// <summary>
+	/// The seat that somebody gets who looks at the vehicle, or null. With no room left inside, the hatch is like any other part of the
+	/// vehicle.
+	/// </summary>
+	BaseChair SeatFor( IPressable.Event e )
+	{
+		if ( GetComponent<VehicleTrailer>()?.IsAtEye( e ) == true ) return null;
+		if ( e.Source is not PlayerController player || player.GetComponentInParent<ISitTarget>() is not null ) return null;
+		var isAtHatch = IsAtHatch( e.Ray ?? player.EyeTransform.ForwardRay );
+		var seats = isAtHatch ? AllSeats.OrderByDescending( Inside.Contains ) : Seats;
+		return seats.FirstOrDefault( seat => seat.CanEnter( player ) );
+	}
 
 	/// <summary>Whether somebody behind the vehicle looks at the hatch.</summary>
 	bool IsAtHatch( Ray look )
 	{
 		var eye = WorldTransform.PointToLocal( look.Position );
-		return Inside.Count > 0 && eye.x < Hatch.Mins.x && Hatch.Trace( new Ray( eye, WorldRotation.Inverse * look.Forward ), 200, out _ );
+		return Inside.Count > 0 && eye.x < Hatch.Mins.x
+			&& Hatch.Trace( new Ray( eye, WorldRotation.Inverse * look.Forward ), 200, out _ );
 	}
 
 	bool IPressable.CanPress( IPressable.Event e ) => SeatFor( e ).IsValid();
@@ -71,26 +96,37 @@ public sealed class VehicleCrew : Component, Component.IPressable
 	{
 		if ( Application.IsDedicatedServer ) return;
 		var seat = LocalSeat;
-		// Which way they looked was from the seat that they left. Getting in does this by itself.
+		// A player's view is seen from their seat, so it starts over in another one. Getting in does this by itself.
 		if ( seat.IsValid() && _mySeat.IsValid() && seat != _mySeat ) seat.GetOccupant().EyeAngles = Angles.Zero;
-		// Whoever gets up on a boat that moves is still on its deck, so they go as fast as it does.
-		if ( !seat.IsValid() && _mySeat.IsValid() && _me.IsValid() && _me.Body.IsValid() && GetComponent<VehicleHull>().IsValid() )
+		// Whoever gets up on a boat that moves is still on its deck, so they go as fast as the boat does.
+		var hasLeft = !seat.IsValid() && _mySeat.IsValid() && _me.IsValid() && _me.Body.IsValid();
+		if ( hasLeft && GetComponent<VehicleHull>().IsValid() )
 			_me.Body.Velocity = GetComponent<Rigidbody>()?.GetVelocityAtPoint( _me.WorldPosition ) ?? default;
 		_mySeat = seat;
 		_me = seat?.GetOccupant();
 		HoldView( Inside.Contains( seat ) ? seat.GetOccupant() : null );
-		// The same keys do something else in a menu.
+		// In a menu, the same keys do something else.
 		if ( !seat.IsValid() || Input.MouseCursorVisible ) return;
 
-		var seats = Seats.ToArray();
-		var wanted = Array.FindIndex( Keys, key => Input.Pressed( key ) ) is >= 0 and var i && i < seats.Length ? seats[i]
-			: Input.Pressed( "SlotNext" ) ? FindNext( seats, seat, 1 ) : Input.Pressed( "SlotPrev" ) ? FindNext( seats, seat, -1 ) : null;
+		var wanted = FindWanted( Seats.ToArray(), seat );
 		if ( wanted.IsValid() && wanted != seat ) ChangeSeat( seat.GetOccupant(), wanted );
+	}
+
+	/// <summary>The seat that the keys and the mouse wheel ask for in this frame, or null.</summary>
+	static VehicleSeat FindWanted( VehicleSeat[] seats, VehicleSeat from )
+	{
+		var number = Array.FindIndex( Keys, key => Input.Pressed( key ) );
+		if ( number >= 0 && number < seats.Length ) return seats[number];
+		if ( Input.Pressed( "SlotNext" ) ) return FindNext( seats, from, 1 );
+		return Input.Pressed( "SlotPrev" ) ? FindNext( seats, from, -1 ) : null;
 	}
 
 	protected override void OnDisabled() => HoldView( null );
 
-	/// <summary>The hold has nothing in it to see, so whoever is in there looks at the vehicle from outside until they leave.</summary>
+	/// <summary>
+	/// Has a player who is in the hold look at the vehicle from outside until they leave, as there is nothing to see in there.
+	/// </summary>
+	/// <param name="player">The player at this screen if they are in the hold, or null.</param>
 	void HoldView( PlayerController player )
 	{
 		if ( player != _insider )
@@ -104,17 +140,27 @@ public sealed class VehicleCrew : Component, Component.IPressable
 		Input.Clear( player.ToggleCameraModeButton );
 	}
 
-	/// <summary>The next empty seat that way round, or with none left, the next one that a soldier gives up. From inside, it starts at either end.</summary>
+	/// <summary>
+	/// The next empty seat, or with none left, the next one that a soldier gives up. From inside the hold, the search starts at either end.
+	/// </summary>
+	/// <param name="seats">The seats in the order of the number keys.</param>
+	/// <param name="from">The seat that the player is in.</param>
+	/// <param name="step">1 to search forward, or -1 to search backward.</param>
 	static VehicleSeat FindNext( VehicleSeat[] seats, VehicleSeat from, int step )
 	{
 		var start = Array.IndexOf( seats, from );
 		var count = seats.Length - 1;
 		if ( start < 0 ) (start, count) = (step > 0 ? -1 : seats.Length, seats.Length);
-		var others = Enumerable.Range( 1, count ).Select( i => seats[(start + i * step + i * seats.Length) % seats.Length] ).ToArray();
-		return others.FirstOrDefault( seat => !seat.IsOccupied ) ?? others.FirstOrDefault( seat => !seat.GetOccupant().IsValid() );
+		var others = Enumerable.Range( 1, count )
+			.Select( i => seats[(start + i * step + i * seats.Length) % seats.Length] )
+			.ToArray();
+		return others.FirstOrDefault( seat => !seat.IsOccupied )
+			?? others.FirstOrDefault( seat => !seat.GetOccupant().IsValid() );
 	}
 
-	/// <summary>Moves a player who asks to another seat. Another player keeps theirs. A soldier takes the one that comes free.</summary>
+	/// <summary>
+	/// Moves a player who asks the host to another seat. Another player keeps theirs. A soldier takes the seat that comes free instead.
+	/// </summary>
 	[Rpc.Host]
 	void ChangeSeat( PlayerController player, VehicleSeat to )
 	{
@@ -125,12 +171,13 @@ public sealed class VehicleCrew : Component, Component.IPressable
 		var soldier = to.GetOccupant<BaseNpc>();
 		if ( soldier.IsValid() ) soldier.ExitSeat();
 
-		// The same as the seat does for a player who asks to get in.
+		// The seat does the same for a player who asks to get in.
 		player.GameObject.SetParent( to.SeatPosition, true );
 		using ( Rpc.FilterInclude( player.Network.Owner ?? Connection.Host ) )
 			to.Sit( player );
 
-		if ( soldier.IsValid() && !from.Aims.IsValid() && soldier.EnterSeat( from ) ) soldier.Animation.SetLookTarget( from.Outlook );
+		if ( soldier.IsValid() && !from.Aims.IsValid() && soldier.EnterSeat( from ) )
+			soldier.Animation.SetLookTarget( from.Outlook );
 	}
 
 	protected override void OnFixedUpdate()
@@ -144,8 +191,20 @@ public sealed class VehicleCrew : Component, Component.IPressable
 
 		if ( !_nextCheck ) return;
 		_nextCheck = 0.25f;
+		SeatSoldiers();
+	}
+
+	/// <summary>
+	/// Has soldiers get out after the player they follow, or get in after them. A vehicle that goes too fast doesn't let them.
+	/// </summary>
+	void SeatSoldiers()
+	{
 		if ( GetComponent<Rigidbody>() is { } body && body.Velocity.Length > BoardingSpeed ) return;
-		var players = AllSeats.Select( seat => seat.GetOccupant() ).Where( player => player.IsValid() ).Select( player => player.GameObject ).ToHashSet();
+		var players = AllSeats
+			.Select( seat => seat.GetOccupant() )
+			.Where( player => player.IsValid() )
+			.Select( player => player.GameObject )
+			.ToHashSet();
 		_aboard.RemoveWhere( soldier => !soldier.IsValid() || !soldier.IsSeated );
 		foreach ( var soldier in _aboard.Where( soldier => !players.Contains( soldier.Leader ) ).ToArray() )
 		{
@@ -154,11 +213,14 @@ public sealed class VehicleCrew : Component, Component.IPressable
 		}
 
 		if ( players.Count == 0 ) return;
-		var followers = Scene.GetAll<IRidesAlong>().OfType<CombatNpc>().Where( soldier => players.Contains( soldier.Leader ) && !soldier.IsSeated && soldier.Health > 0
-			&& DistanceTo( soldier.WorldPosition ) < BoardingRange ).OrderBy( soldier => DistanceTo( soldier.WorldPosition ) ).ToList();
+		var followers = Scene.GetAll<IRidesAlong>().OfType<CombatNpc>()
+			.Where( soldier => players.Contains( soldier.Leader ) && !soldier.IsSeated && soldier.Health > 0
+				&& DistanceTo( soldier.WorldPosition ) < BoardingRange )
+			.OrderBy( soldier => DistanceTo( soldier.WorldPosition ) )
+			.ToList();
 		foreach ( var seat in Passengers.Where( seat => seat.IsValid() && !seat.IsOccupied && !seat.Aims.IsValid() ) )
 		{
-			// One who can't get in, as somebody who lies on the ground can't, doesn't keep the others out.
+			// A soldier who can't get in, such as one who lies on the ground, doesn't keep the others out.
 			if ( followers.Find( soldier => !soldier.IsSeated && soldier.EnterSeat( seat ) ) is not { } follower ) return;
 			_aboard.Add( follower );
 			follower.Animation.SetLookTarget( seat.Outlook );
@@ -166,8 +228,8 @@ public sealed class VehicleCrew : Component, Component.IPressable
 	}
 
 	/// <summary>
-	/// The Sandbox game gives the controls to whoever has been aboard the longest, in any seat. Its part of a player joins the end of that line
-	/// when it is switched on, so switching everybody else's off and on leaves whoever is at the wheel in front.
+	/// Gives the controls to the driver. The Sandbox game gives them to whoever has been aboard the longest, in any seat. Its component of
+	/// a player joins the end of that line when it is switched on, so switching everybody else's off and on leaves the driver in front.
 	/// </summary>
 	void GiveControls( PlayerController driver )
 	{
@@ -180,7 +242,7 @@ public sealed class VehicleCrew : Component, Component.IPressable
 		}
 	}
 
-	/// <summary>From the nearest side of the vehicle, which can be a long one.</summary>
+	/// <summary>Distance in inches to the nearest side of the vehicle, which can be a long one.</summary>
 	float DistanceTo( Vector3 position )
 	{
 		var point = WorldTransform.PointToLocal( position );
@@ -188,6 +250,8 @@ public sealed class VehicleCrew : Component, Component.IPressable
 	}
 
 	/// <summary>Puts everybody out of a vehicle that blows up, with the damage of a blast that they sat in.</summary>
+	/// <param name="damage">Damage of the blast.</param>
+	/// <param name="attacker">Whoever blew the vehicle up, if anybody did.</param>
 	internal void BlowUp( float damage, GameObject attacker )
 	{
 		foreach ( var seat in AllSeats )
@@ -205,7 +269,11 @@ public sealed class VehicleCrew : Component, Component.IPressable
 			}
 			else continue;
 
-			var hit = new DamageInfo( damage, attacker.IsValid() ? attacker : GameObject, GameObject ) { Origin = WorldPosition, Position = victim.WorldPosition };
+			var hit = new DamageInfo( damage, attacker.IsValid() ? attacker : GameObject, GameObject )
+			{
+				Origin = WorldPosition,
+				Position = victim.WorldPosition
+			};
 			hit.Tags.Add( DamageTags.Explosion );
 			victim.GetComponent<IDamageable>()?.OnDamage( hit );
 		}

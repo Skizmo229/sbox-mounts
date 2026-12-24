@@ -4,53 +4,72 @@ using FlagSide = Source1.Mcv.Teams.FlagSide;
 namespace Source1.Mcv;
 
 /// <summary>
-/// An army that soldiers belong to: the two of the Vietnam War, and the three of the Second World War that the game has a soldier
-/// for. The older war's Americans side with the newer's, the Germans fight everyone, and the Soviets fight only the Germans.
+/// An army that soldiers belong to: the two of the Vietnam War, and the three of the Second World War that the game has a soldier for. The
+/// Americans of both wars are on one side, the Germans fight everyone, and the Soviets fight only the Germans.
 /// </summary>
-/// <param name="Id">What <see cref="Soldier.Side"/> calls it.</param>
-/// <param name="File">The game's file of what its soldiers carry, or null for <see cref="Soviets"/>.</param>
-/// <param name="Section">The part of that file which is theirs.</param>
-/// <param name="Friendly">Whether they are on the player's side unless someone changes it.</param>
-/// <param name="Voice">The prefix of their voice lines, or null for one that goes by the soldier's face.</param>
-internal sealed record Army( string Id, string Title, string File, string Section, bool Friendly, FlagSide Flag, string[] Faces, string Voice = null )
+/// <param name="Id">The name that <see cref="Soldier.Side"/> has for the army.</param>
+/// <param name="Title">The army's name in menus.</param>
+/// <param name="File">The game's file that lists what the army's soldiers carry, or null for
+/// <see cref="Soviets"/>, which stands in for one.</param>
+/// <param name="Section">The name of the army's part in that file.</param>
+/// <param name="Friendly">Whether its soldiers are on the player's side unless someone changes that.</param>
+/// <param name="Flag">The side that its soldiers take capture flags for.</param>
+/// <param name="Faces">The models of its soldiers, one for each face.</param>
+/// <param name="Voice">The prefix of its soldiers' voice lines, or null if the voice goes by the soldier's face.</param>
+internal sealed record Army( string Id, string Title, string File, string Section, bool Friendly, FlagSide Flag, string[] Faces,
+	string Voice = null )
 {
+	/// <summary>The game's loadout files for the Vietnam War and for the Second World War.</summary>
 	const string Vietnam = "resource/vietnam_loadout.txt", Older = "resource/vietnam_loadout_dov.txt";
 
-	/// <summary>A prefix that no voice has. The game recorded no Russian, and only gives its Soviets the shouts that need no words.</summary>
+	/// <summary>
+	/// A voice prefix that the game has no lines for. It recorded no Russian, so its Soviets only make the sounds that need no words.
+	/// </summary>
 	internal const string Speechless = "Soviet_Soldier";
 
 	internal static readonly Army[] All =
 	[
 		new( Loadouts.American, "US", Vietnam, Loadouts.American, true, FlagSide.US, Soldiers.Americans ),
 		new( Loadouts.Vietnamese, "VC", Vietnam, Loadouts.Vietnamese, false, FlagSide.VC, Soldiers.VietCong ),
-		// The game plays its older war with the same two teams, and its file names them alike: there "VC" has the German weapons.
-		new( "WW2_US", "WW2 American", Older, Loadouts.American, true, FlagSide.US, ["models/player/soldier_ww2_usa_head01.mdl"], "American_White" ),
-		new( "WW2_GER", "WW2 German", Older, Loadouts.Vietnamese, false, FlagSide.German, ["models/player/soldier_ww2_ger_head01.mdl"], "German_Soldier" ),
-		new( "WW2_SOV", "WW2 Soviet", null, "SOV", true, FlagSide.Soviet, ["models/player/soldier_ww2_sov_head01.mdl"], Speechless ),
+		// The game plays the Second World War with the same two teams, and names them alike in its file: there "VC" has the German weapons.
+		new( "WW2_US", "WW2 American", Older, Loadouts.American, true, FlagSide.US,
+			["models/player/soldier_ww2_usa_head01.mdl"], "American_White" ),
+		new( "WW2_GER", "WW2 German", Older, Loadouts.Vietnamese, false, FlagSide.German,
+			["models/player/soldier_ww2_ger_head01.mdl"], "German_Soldier" ),
+		new( "WW2_SOV", "WW2 Soviet", null, "SOV", true, FlagSide.Soviet,
+			["models/player/soldier_ww2_sov_head01.mdl"], Speechless ),
 	];
 
+	/// <summary>Whether the army is one of the Second World War.</summary>
 	internal bool IsOlder => File != Vietnam;
 
 	/// <summary>
-	/// Which of the game's texts says what a class is called. Its older war has other names for the same six, by what they carry. The loadout of
-	/// <see cref="Soviets"/> is made for the usual ones.
+	/// The name of the game's text that says what a class is called. In the Second World War the same six classes have other names, after
+	/// what they carry. The loadout of <see cref="Soviets"/> is made for the usual classes, so those keep their usual names.
 	/// </summary>
-	internal string TitleOf( string role ) => File != Older ? $"vietnam_playerclass{role}" : $"dov_playerclass{role switch
+	internal string TitleOf( string role )
 	{
-		"assault" => "rifleman",
-		"medic" => "assault",
-		"gunner" => "machinegunner",
-		"engineer" => "rocket",
-		"radioman" => "support",
-		_ => role
-	}}";
+		if ( File != Older ) return $"vietnam_playerclass{role}";
+		var olderRole = role switch
+		{
+			"assault" => "rifleman",
+			"medic" => "assault",
+			"gunner" => "machinegunner",
+			"engineer" => "rocket",
+			"radioman" => "support",
+			_ => role
+		};
+		return $"dov_playerclass{olderRole}";
+	}
 
+	/// <summary>The army with this <see cref="Id"/>, or null if there is none.</summary>
 	internal static Army Of( string id ) => All.FirstOrDefault( army => army.Id.Equals( id, StringComparison.OrdinalIgnoreCase ) );
 
 	/// <summary>
-	/// What the Soviets carry, in the form of the game's own files. The game has a soldier for them but no loadout. This one is from its
-	/// Workshop, made for the Eastern Front, and has the same Soviet guns as the game's own loadout for 1945. The game has no Soviet
-	/// grenade that old, so Chinese ones stand in. The shovel is this mount's choice, as that loadout leaves them the blades of the Americans.
+	/// What the Soviets carry, written like the game's own loadout files. The game has a soldier for them but no loadout. This one is
+	/// from the game's Workshop, made for the Eastern Front, and has the same Soviet guns as the game's own loadout for 1945. The game
+	/// has no Soviet grenade that old, so Chinese ones stand in. The shovel is this mount's choice, because the Workshop loadout gives
+	/// the Soviets the blades of the Americans.
 	/// </summary>
 	internal const string Soviets = """
 		"vietnam_loadout"

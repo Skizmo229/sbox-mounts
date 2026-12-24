@@ -2,9 +2,12 @@ using System;
 
 namespace Source1;
 
+// Which of the extra entities a mount places, and what it does with props beyond placing them.
 partial class MapLoader
 {
-	/// <summary>The loaders of entities that only some mounts place, by the switches of <see cref="SourceGameMount"/>.</summary>
+	/// <summary>
+	/// The loader of an entity that only some mounts place, by the switches of <see cref="SourceGameMount"/>, or null for any other entity.
+	/// </summary>
 	private static EntityLoader FindExtraLoader( string className, SourceGameMount mount ) => className switch
 	{
 		"info_particle_system" when mount?.HasMapParticles == true => new ParticleSystemLoader(),
@@ -17,7 +20,7 @@ partial class MapLoader
 		_ => null
 	};
 
-	/// <summary>The entities that are there when a map starts.</summary>
+	/// <summary>The entities that are there when a map starts, which leaves out those that a point_template holds.</summary>
 	private IEnumerable<MapEntity> StartingEntities( BspFile bsp )
 	{
 		if ( !Host.HoldsTemplates ) return bsp.Entities;
@@ -34,7 +37,10 @@ partial class MapLoader
 			.Where( name => !string.IsNullOrWhiteSpace( name ) ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 	}
 
-	/// <summary>Makes a prop something to use, if its mount says that its model is.</summary>
+	/// <summary>
+	/// Turns a prop into something to use, if its mount has a use for the model (<see cref="SourceGameMount.PropUse"/>). Returns the
+	/// component that was added, or null.
+	/// </summary>
 	private static Component UseProp( MapEntity entity, GameObject instance, Model model )
 	{
 		if ( (Sandbox.Mounting.Directory.Get( MountContent.Of( model ) ) as SourceGameMount)?.PropUse( model ) is not { } use ) return null;
@@ -55,9 +61,13 @@ partial class MapLoader
 
 	private sealed partial class EntityBuilder
 	{
+		/// <summary>What <see cref="IsPassable"/> found, by the models' paths.</summary>
 		private readonly Dictionary<string, bool> passable = new( System.StringComparer.OrdinalIgnoreCase );
 
-		/// <summary>Whether neither people nor bullets stop at a model whatever its shape, such as leaves that only keep bots from seeing through them.</summary>
+		/// <summary>
+		/// Whether neither people nor bullets stop at a model, although it has a collision shape. An example are leaves that are only solid
+		/// so that bots don't see through them.
+		/// </summary>
 		private bool IsPassable( string path )
 		{
 			if ( passable.TryGetValue( path, out var known ) ) return known;
@@ -65,8 +75,11 @@ partial class MapLoader
 			using ( stream ) return passable[path] = !MdlFile.StopsAnything( stream );
 		}
 
-		private bool IsScenery( MapProp prop, string path ) => prop.Solid != 0 && prop.Physics == PropPhysics.Static && owner.Host.HasPassableProps && IsPassable( path );
+		/// <summary>Whether a solid static prop should get no collision, because its model is passable.</summary>
+		private bool IsScenery( MapProp prop, string path ) =>
+			prop.Solid != 0 && prop.Physics == PropPhysics.Static && owner.Host.HasPassableProps && IsPassable( path );
 
+		/// <summary>Makes loose debris pass through characters, and has a prop fade out at the distance that the map gives it.</summary>
 		private void AddPropExtras( MapProp prop, GameObject instance )
 		{
 			if ( owner.Host.HasLooseDebris && instance.Tags.Has( Hl2.ZombieProps.DebrisTag, false ) )

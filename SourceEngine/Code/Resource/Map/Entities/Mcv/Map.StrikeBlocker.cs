@@ -2,9 +2,10 @@ using System;
 
 namespace Source1;
 
+// The volumes that no strike can be called into.
 partial class MapLoader
 {
-	/// <summary>Military Conflict: Vietnam's func_airstrike_blocker: binoculars can't call a strike on a spot inside it.</summary>
+	/// <summary>Loads Military Conflict: Vietnam's func_airstrike_blocker, a volume that binoculars can't call a strike into.</summary>
 	private sealed class StrikeBlockerLoader : EntityLoader
 	{
 		public override bool SupportsSkybox => false;

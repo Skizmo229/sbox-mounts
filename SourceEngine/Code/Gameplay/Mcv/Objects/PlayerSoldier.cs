@@ -3,42 +3,55 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// A player who is dressed as one of the game's soldiers. Their own body stays, unseen, to hold weapons, sit in seats, be hit and fall,
-/// and the soldier takes its pose. On the player's object from the first time they dress up, and <see cref="Side"/> is null when they
-/// have their own clothes on.
+/// A player who is dressed as one of the game's soldiers. The player's own body stays but can't be seen. It goes on holding weapons,
+/// sitting in seats, being hit and falling, and the soldier takes its pose. A player gets this component the first time they dress up.
+/// <see cref="Side"/> is null while they wear their own clothes.
 /// </summary>
 [Title( "MCV Player Soldier" ), Category( "Military Conflict: Vietnam" ), Icon( "military_tech" )]
 public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 {
-	/// <summary>The army whose soldier they are, by its name in <see cref="Mcv.Army"/>, or null for none.</summary>
+	/// <summary>
+	/// The army whose soldier the player is dressed as, by the name that <see cref="Mcv.Army"/> has for it, or null for their own clothes.
+	/// </summary>
 	[Sync( SyncFlags.FromHost )] public string Side { get; private set; }
 	/// <summary>The soldier's model.</summary>
 	[Sync( SyncFlags.FromHost )] public string Face { get; private set; }
-	/// <summary>What they have on, as an <see cref="Outfit"/>.</summary>
+	/// <summary>What the soldier wears, as an <see cref="Outfit"/> in JSON.</summary>
 	[Sync( SyncFlags.FromHost )] public string Clothes { get; private set; }
 
+	/// <summary>The army whose soldier the player is dressed as, or null.</summary>
 	internal Army Army => Side is null ? null : Army.Of( Side );
-	/// <summary>The soldier that is seen in place of the player's body, once it's there.</summary>
+	/// <summary>The soldier's body, which is seen in place of the player's once it can be drawn.</summary>
 	public SkinnedModelRenderer Body { get; private set; }
 
 	bool IUniform.IsWorn => Army is not null;
 	Color IUniform.Dye => _dress.Dye;
 	Teams.FlagSide? ITeamMember.Team => Army?.Flag;
 
+	/// <summary>The name of the soldier's object, which a ragdoll's copy has too.</summary>
 	const string Name = "mcv soldier";
-	/// <summary>Seconds after which the engine may have to get a soldier ready to draw again, when nobody has seen them for that long.</summary>
+	/// <summary>
+	/// When nobody has seen the soldier for this many seconds, the engine may have to get their model ready again before it can draw them.
+	/// </summary>
 	const float Forgotten = 20;
 	readonly SoldierDress _dress = new();
 	readonly SoldierReadiness _readiness = new();
+	/// <summary>The model that <see cref="Body"/> was made with.</summary>
 	string _face;
+	/// <summary>Moves the soldier while they can be seen, or null.</summary>
 	SoldierBody _pose;
+	/// <summary>Whether the engine is known to have the soldier ready to draw.</summary>
 	bool _drawn;
+	/// <summary>Since the soldier was last in view of this screen's camera.</summary>
 	RealTimeSince _viewed;
 
-	/// <summary>The one a player is dressed as, or null.</summary>
-	internal static PlayerSoldier Of( GameObject player ) => player?.GetComponent<PlayerSoldier>() is { Army: not null } soldier ? soldier : null;
+	/// <summary>What a player is dressed as, or null if they wear their own clothes.</summary>
+	internal static PlayerSoldier Of( GameObject player ) =>
+		player?.GetComponent<PlayerSoldier>() is { Army: not null } soldier ? soldier : null;
 
-	/// <summary>Dresses a player as a soldier of an army, as far as the game lets one look like that. Runs on the host.</summary>
+	/// <summary>
+	/// Dresses a player as a soldier of an army. Whatever the game doesn't allow in the look is replaced. Runs on the host.
+	/// </summary>
 	internal static void PutOn( PlayerController player, Army army, Look look )
 	{
 		if ( Wardrobe.Of( army ) is not { } wardrobe ) return;
@@ -49,13 +62,14 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 	/// <summary>Gives a player their own body back. Runs on the host.</summary>
 	internal static void TakeOff( PlayerController player ) => Set( player, null, null, null );
 
+	/// <summary>Sets what a player is dressed as, and remembers it for when they come back from the dead. Runs on the host.</summary>
 	internal static void Set( PlayerController player, string side, string face, string clothes )
 	{
 		var soldier = player.GetComponent<PlayerSoldier>();
-		var fresh = !soldier.IsValid();
-		if ( fresh ) soldier = player.AddComponent<PlayerSoldier>();
+		var isNew = !soldier.IsValid();
+		if ( isNew ) soldier = player.AddComponent<PlayerSoldier>();
 		(soldier.Side, soldier.Face, soldier.Clothes) = (side, face, clothes);
-		if ( fresh ) player.Network.Refresh( soldier );
+		if ( isNew ) player.Network.Refresh( soldier );
 		PlayerSoldiers.Current?.Remember( player, soldier );
 	}
 
@@ -68,7 +82,8 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 			Leave();
 			return;
 		}
-		// Changing the player's own clothes in the menu sweeps away everything that hangs on their body.
+		// The soldier's body can be gone: when the player changes their own clothes in the menu, everything that
+		// hangs on the player's body is removed.
 		if ( !Body.IsValid() || _face != Face || Body.GameObject.Parent != player.Renderer.GameObject )
 		{
 			Leave();
@@ -78,11 +93,12 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 		_dress.Update( Body, army, Clothes, GasMask.WornBy( GameObject )?.WornModel, merges: false );
 	}
 
+	/// <summary>Makes the soldier's body, as a child of the player's.</summary>
 	void Make( SkinnedModelRenderer own )
 	{
 		var go = new GameObject( own.GameObject, false, Name ) { NetworkMode = NetworkMode.Never };
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-		// The Sandbox game gives a ragdoll what the player had on, going by this.
+		// When the Sandbox game makes a ragdoll of the player, it copies the things with this tag to it.
 		go.Tags.Add( "clothing" );
 		Body = go.AddComponent<SkinnedModelRenderer>();
 		Body.UseAnimGraph = false;
@@ -94,13 +110,15 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 	}
 
 	/// <summary>
-	/// Moves the soldier along with the player's body. That body is still the one to see until all of the soldier can be drawn, and for good
-	/// when it isn't built like a person's.
+	/// Moves the soldier along with the player's body. The player's own body is shown until everything of the soldier can be drawn, and
+	/// always if it isn't built like a person's. Runs every frame.
 	/// </summary>
 	internal void Pose()
 	{
-		// Someone who changes a part of what they wear goes on being seen.
-		if ( _pose is null && !_dress.IsReady || !Body.IsValid() || GetComponent<PlayerController>() is not { Renderer: { IsValid: true } own } || SoldierPose.Of( own.Model, Body.Model ) is null || !IsDrawn( own ) )
+		// Once the soldier has been seen, they stay visible while a part of their clothes changes.
+		if ( _pose is null && !_dress.IsReady || !Body.IsValid()
+			|| GetComponent<PlayerController>() is not { Renderer: { IsValid: true } own }
+			|| SoldierPose.Of( own.Model, Body.Model ) is null || !IsDrawn( own ) )
 		{
 			_pose?.Restore();
 			_pose = null;
@@ -117,7 +135,9 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 		_pose.Update( _dress.Worn );
 	}
 
-	/// <summary>Whether the engine has the soldier and their clothes ready to draw. Until then there would be a hat and no one under it.</summary>
+	/// <summary>
+	/// Whether the engine has the soldier and their clothes ready to draw. Until then only a hat would be seen, with nobody under it.
+	/// </summary>
 	bool IsDrawn( SkinnedModelRenderer own )
 	{
 		if ( InView( own ) )
@@ -132,9 +152,11 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 		return _drawn || (_drawn = _readiness.Check( Body, _dress.Worn ));
 	}
 
+	/// <summary>Whether the player's body is in view of this screen's camera. A player in first person doesn't see their own.</summary>
 	bool InView( SkinnedModelRenderer own ) => own.SceneModel is { } model && Scene.Camera is { IsValid: true } camera
 		&& (IsProxy || GetComponent<PlayerController>().ThirdPerson) && camera.GetFrustum().IsInside( model.Bounds, true );
 
+	/// <summary>Removes the soldier and shows the player's own body again.</summary>
 	void Leave()
 	{
 		_pose?.Restore();
@@ -146,162 +168,16 @@ public sealed class PlayerSoldier : Component, IUniform, ITeamMember
 
 	protected override void OnDisabled() => Leave();
 
-	/// <summary>The soldier on a ragdoll that the Sandbox game made of a player, or null for any other.</summary>
+	/// <summary>The soldier on a ragdoll that the Sandbox game made of a player, or null if the ragdoll has none.</summary>
 	internal static SoldierBody OfRagdoll( ModelPhysics ragdoll )
 	{
 		if ( ragdoll.GetComponent<SkinnedModelRenderer>() is not { } own ) return null;
-		var parts = ragdoll.GameObject.Children.Select( child => child.GetComponent<SkinnedModelRenderer>() ).Where( part => part.IsValid() ).ToArray();
+		var parts = ragdoll.GameObject.Children.Select( child => child.GetComponent<SkinnedModelRenderer>() )
+			.Where( part => part.IsValid() ).ToArray();
 		var soldier = parts.FirstOrDefault( part => part.GameObject.Name == Name );
 		if ( soldier is null ) return null;
-		// Whatever has bones by the game's names came off the soldier, and the rest was hidden under them.
+		// A part whose bones have the game's names is something that the soldier wore. The other parts were hidden under the soldier.
 		var rest = parts.Where( part => part != soldier ).ToLookup( part => SoldierBody.Fits( part.Model ) );
 		return new( own, soldier ) { Worn = [.. rest[true]], Under = [.. rest[false]] };
-	}
-}
-
-/// <summary>A soldier who is seen in place of another body, alive or as a ragdoll, and takes its pose.</summary>
-internal sealed class SoldierBody( SkinnedModelRenderer own, SkinnedModelRenderer soldier )
-{
-	internal SkinnedModelRenderer Own => own;
-	internal SkinnedModelRenderer Soldier => soldier;
-	/// <summary>What a ragdoll's soldier has on, and what the body underneath does. The living can change either.</summary>
-	internal SkinnedModelRenderer[] Worn { get; init; }
-	internal SkinnedModelRenderer[] Under { get; init; }
-
-	readonly Dictionary<SkinnedModelRenderer, ModelRenderer.ShadowRenderType> _hidden = [];
-	Transform[] _from = [], _to = [], _part = [];
-
-	/// <summary>Whether a model goes by the bones of the game's soldiers.</summary>
-	internal static bool Fits( Model model ) => model?.Bones.AllBones.Any( bone => bone.Name.StartsWith( "ValveBiped.", StringComparison.OrdinalIgnoreCase ) ) == true;
-
-	internal void Update() => Update( Worn );
-
-	internal void Update( IReadOnlyList<SkinnedModelRenderer> worn )
-	{
-		if ( own.SceneModel is not { } body || !body.IsValid() || soldier.SceneModel is not { } shown || !shown.IsValid() || SoldierPose.Of( own.Model, soldier.Model ) is not { } pose ) return;
-		Hide();
-		Fit( ref _from, own.Model.Bones.AllBones.Count );
-		Fit( ref _to, soldier.Model.Bones.AllBones.Count );
-		for ( var i = 0; i < _from.Length; i++ ) _from[i] = body.GetBoneWorldTransform( i );
-		pose.Solve( _from, own.WorldScale.x, _to );
-		for ( var i = 0; i < _to.Length; i++ ) shown.SetBoneWorldTransform( i, _to[i] );
-		// The engine works these out from the bones it posed itself, and would stop drawing a soldier who is somewhere else.
-		var bounds = body.Bounds.Grow( 12 );
-		shown.Bounds = bounds;
-		shown.RenderingEnabled = true;
-
-		foreach ( var item in worn )
-		{
-			if ( !item.IsValid() || item.SceneModel is not { } model || !model.IsValid() ) continue;
-			var bones = item.Model.Bones.AllBones;
-			Fit( ref _part, bones.Count );
-			foreach ( var bone in bones )
-			{
-				// A strap or a brim has bones of its own, which hang from the head's.
-				var hang = bone.Parent is { } parent ? _part[parent.Index] : _to[0];
-				_part[bone.Index] = soldier.Model.Bones.GetBone( bone.Name ) is { } same ? _to[same.Index]
-					: hang.ToWorld( bone.Parent is { } from ? from.LocalTransform.ToLocal( bone.LocalTransform ) : bone.LocalTransform );
-			}
-			for ( var i = 0; i < _part.Length; i++ ) model.SetBoneWorldTransform( i, _part[i] );
-			model.Bounds = bounds;
-			model.RenderingEnabled = true;
-		}
-
-		static void Fit( ref Transform[] poses, int count )
-		{
-			if ( poses.Length != count ) poses = new Transform[count];
-		}
-	}
-
-	/// <summary>Everything that belongs to the body underneath goes on working out of sight. What it holds isn't part of it.</summary>
-	void Hide()
-	{
-		Conceal( own );
-		foreach ( var part in Under ?? [] )
-			if ( part.IsValid() ) Conceal( part );
-		if ( Under is not null ) return;
-		foreach ( var child in own.GameObject.Children )
-			if ( child != soldier.GameObject && child.Tags.Has( "clothing" ) && child.GetComponent<SkinnedModelRenderer>() is { } clothing ) Conceal( clothing );
-	}
-
-	void Conceal( SkinnedModelRenderer renderer )
-	{
-		// It would still cast a shadow, by a copy that the player's own view keeps for that.
-		if ( _hidden.TryAdd( renderer, renderer.RenderType ) || renderer.RenderType != ModelRenderer.ShadowRenderType.Off ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
-		if ( renderer.SceneModel is { RenderingEnabled: true } model ) model.RenderingEnabled = false;
-	}
-
-	internal void Restore()
-	{
-		foreach ( var (renderer, shadows) in _hidden )
-		{
-			if ( !renderer.IsValid() ) continue;
-			renderer.RenderType = shadows;
-			if ( renderer.SceneModel is { } model ) model.RenderingEnabled = true;
-		}
-		_hidden.Clear();
-	}
-}
-
-/// <summary>Moves the soldiers that players are dressed as, those who fell among them, and dresses who comes back from the dead as they were.</summary>
-public sealed class PlayerSoldiers : GameObjectSystem<PlayerSoldiers>
-{
-	readonly Dictionary<Guid, (string Side, string Face, string Clothes)> _dressed = [];
-	readonly Dictionary<ModelPhysics, SoldierBody> _ragdolls = [];
-	/// <summary>What each of them had on and where they were last. Someone who falls is gone before their ragdoll is seen.</summary>
-	readonly Dictionary<PlayerSoldier, (Model Body, Army Army, string Clothes, Vector3 Position, RealTimeSince Since)> _lately = [];
-	/// <summary>In seconds.</summary>
-	const float Lately = 3;
-
-	// After the engine has posed the bodies, and before anything is drawn.
-	public PlayerSoldiers( Scene scene ) : base( scene )
-	{
-		Listen( Stage.StartUpdate, 0, Return, nameof( PlayerSoldiers ) );
-		Listen( Stage.FinishUpdate, 50, Pose, nameof( PlayerSoldiers ) );
-	}
-
-	/// <summary>The soldier on a ragdoll, with the face paint and the colour of the uniform that a ragdoll is made without.</summary>
-	SoldierBody Fallen( ModelPhysics ragdoll )
-	{
-		if ( PlayerSoldier.OfRagdoll( ragdoll ) is not { } fallen ) return null;
-		var alike = _lately.Values.Where( last => last.Body == fallen.Soldier.Model ).OrderBy( last => last.Position.DistanceSquared( ragdoll.WorldPosition ) ).ToArray();
-		if ( alike.Length > 0 ) SoldierDress.Paint( fallen.Soldier, alike[0].Army, alike[0].Clothes );
-		return fallen;
-	}
-
-	static Guid Key( PlayerController player ) => player.Network.Owner?.Id ?? Guid.Empty;
-
-	internal void Remember( PlayerController player, PlayerSoldier soldier )
-	{
-		if ( soldier.Side is null ) _dressed.Remove( Key( player ) );
-		else _dressed[Key( player )] = (soldier.Side, soldier.Face, soldier.Clothes);
-	}
-
-	void Return()
-	{
-		if ( !Networking.IsHost || !Game.IsPlaying || _dressed.Count == 0 ) return;
-		foreach ( var player in Scene.GetAll<PlayerController>().ToArray() )
-			if ( !player.GetComponent<PlayerSoldier>( true ).IsValid() && _dressed.TryGetValue( Key( player ), out var worn ) )
-				PlayerSoldier.Set( player, worn.Side, worn.Face, worn.Clothes );
-	}
-
-	void Pose()
-	{
-		if ( Application.IsDedicatedServer || !Game.IsPlaying ) return;
-		foreach ( var soldier in Scene.GetAll<PlayerSoldier>() )
-		{
-			soldier.Pose();
-			if ( soldier.Army is { } army && soldier.Clothes is not null && soldier.Body is { IsValid: true, Model: { } body } ) _lately[soldier] = (body, army, soldier.Clothes, soldier.WorldPosition, 0);
-		}
-		foreach ( var (soldier, last) in _lately )
-			if ( last.Since > Lately ) _lately.Remove( soldier );
-
-		foreach ( var fallen in Scene.GetAll<ModelPhysics>() )
-			if ( !_ragdolls.ContainsKey( fallen ) ) _ragdolls[fallen] = fallen.Tags.Has( "ragdoll" ) ? Fallen( fallen ) : null;
-		foreach ( var (fallen, soldier) in _ragdolls )
-		{
-			if ( !fallen.IsValid() ) _ragdolls.Remove( fallen );
-			else soldier?.Update();
-		}
 	}
 }

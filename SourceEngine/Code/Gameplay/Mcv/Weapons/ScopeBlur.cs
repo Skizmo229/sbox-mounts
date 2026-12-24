@@ -4,20 +4,23 @@ using Sandbox.Rendering;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Puts the world past the gun out of focus. s&amp;box's own depth of field does the same with any lens and at any distance, at several
-/// times the cost, which a sniper pays on every frame.
+/// Puts the world past the gun out of focus while the player looks through a scope. s&amp;box's own depth of field does the same with any
+/// lens and at any distance. But it costs several times as much, and a sniper would pay that on every frame.
 /// </summary>
 [Title( "Source Scope Blur" ), Category( "Source Engine" )]
 public sealed class ScopeBlur : BasePostProcess<ScopeBlur>
 {
-	/// <summary>How far a point spreads at most, in pixels of a picture 1080 high.</summary>
+	/// <summary>How far a point spreads at the most, in pixels of a picture that is 1080 high.</summary>
 	[Property] public float Radius { get; set; }
-	/// <summary>How far away things start to go soft.</summary>
+	/// <summary>The distance at which things start to get blurred, in units.</summary>
 	[Property] public float FocalDistance { get; set; } = 60;
-	/// <summary>How much further it is until they are as soft as they get.</summary>
+	/// <summary>How much farther away things are blurred the most, in units.</summary>
 	[Property] public float FocusRange { get; set; } = 60;
 
-	// The share of the radius that the picture for things on the way to it has.
+	/// <summary>
+	/// How far the picture for things that are only partly out of focus is blurred, as a share of the radius. It is mixed with a sharper
+	/// and a softer one.
+	/// </summary>
 	const float Middle = 0.4f;
 	static Material material;
 
@@ -35,7 +38,8 @@ public sealed class ScopeBlur : BasePostProcess<ScopeBlur>
 		attributes.Set( "ScopeBlurFocus", new Vector2( FocalDistance, FocusRange ) );
 		attributes.Set( "ScopeBlurMiddle", Middle );
 
-		RenderTargetHandle Quarter( string name ) => commands.GetRenderTarget( name, 4, ImageFormat.RGBA16161616F, ImageFormat.None, MultisampleAmount.MultisampleNone, 1 );
+		RenderTargetHandle Quarter( string name ) => commands.GetRenderTarget( name, 4,
+			ImageFormat.RGBA16161616F, ImageFormat.None, MultisampleAmount.MultisampleNone, 1 );
 		var gathered = Quarter( "Source scope blur gathered" );
 		var across = Quarter( "Source scope blur across" );
 		var middling = Quarter( "Source scope blur middling" );
@@ -47,7 +51,7 @@ public sealed class ScopeBlur : BasePostProcess<ScopeBlur>
 			commands.Blit( material );
 		}
 
-		// As wide as a disc of that radius, whose light lies half of it out on either side.
+		// Blurs across and then down. A disc spreads its light by half its radius along each axis, so half the radius is the deviation.
 		void Blur( RenderTargetHandle from, RenderTargetHandle across, RenderTargetHandle to, float deviation )
 		{
 			attributes.Set( "ScopeBlurDeviation", deviation );

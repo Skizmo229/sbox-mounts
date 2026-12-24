@@ -2,32 +2,45 @@ using System;
 
 namespace Source1.Mcv;
 
+/// <summary>Numbers that everything fired in this mount shares.</summary>
 static class Rounds
 {
+	/// <summary>The name of this mount.</summary>
 	internal const string Mount = "mcv";
-	/// <summary>The scripts give launchers real muzzle speeds in metres a second. A unit is an inch.</summary>
+	/// <summary>
+	/// Inches in a meter. The scripts give launchers real muzzle speeds in meters a second, and the engine's unit is an inch.
+	/// </summary>
 	internal const float Metre = 39.37f;
+	/// <summary>Real gravity, in inches a second squared.</summary>
 	internal const float Gravity = 9.81f * Metre;
 }
 
-/// <summary>A rocket or grenade from a launcher, going off against the first thing it meets.</summary>
+/// <summary>A rocket, grenade or shell that explodes against the first thing it hits.</summary>
 [Hide]
 public class ExplosiveRound : Projectile
 {
-	/// <summary>Which of the game's explosions it makes, and the sound script with it.</summary>
+	/// <summary>Which of the game's explosions it makes, as in <see cref="Blasts.Particle"/>.</summary>
 	internal string Family { get; set; } = "underbarrelgrenade";
+	/// <summary>The sound script of the explosion, or null for the usual one.</summary>
 	internal string BlastSound { get; set; }
+	/// <summary>How far the explosion sets things on fire, in inches.</summary>
 	internal float IgniteRadius { get; set; }
-	/// <summary>How far it shakes the view, in times its radius, how many times a second and for how many seconds.</summary>
+	/// <summary>
+	/// How the explosion shakes people's view: how far away, as a multiple of the blast's radius, how many times a second, and for how many
+	/// seconds.
+	/// </summary>
 	internal (float Reach, float Frequency, float Duration) Tremor { get; set; } = (2, 128, 0.6f);
-	// The face it hit. The game turns some blasts to face out of it.
+	/// <summary>The normal of the surface that the round hit, which the game turns some explosions to.</summary>
 	Vector3? _surface;
-	/// <summary>How fast it falls. A recoilless rifle's shell flies straight.</summary>
+	/// <summary>How fast the round falls, in inches a second squared. 0 for a recoilless rifle's shell, which flies straight.</summary>
 	[Property] internal float Fall { get; set; } = Rounds.Gravity;
 
-	/// <summary>No faster than this along any axis, as the game has it. The shells of a real cannon are.</summary>
+	/// <summary>
+	/// The highest speed along any axis, in inches a second. The default is the game's own limit. The shells of real cannons are faster, so
+	/// those set a higher one.
+	/// </summary>
 	internal float TopSpeed { get; set; } = 10000;
-	/// <summary>What it does to a vehicle that it hits, on top of its blast.</summary>
+	/// <summary>Damage to a vehicle that the round hits, on top of its blast.</summary>
 	internal float Piercing { get; set; }
 
 	protected override float Gravity => Fall;
@@ -47,41 +60,58 @@ public class ExplosiveRound : Projectile
 			GameObject.Destroy();
 			return;
 		}
-		if ( Piercing > 0 && tr.GameObject?.GetComponentInParent<IArmored>() is { } vehicle ) vehicle.Pierce( Piercing, Attacker, tr.EndPosition );
-		// The blast starts in the open rather than inside what was hit.
+		if ( Piercing > 0 && tr.GameObject?.GetComponentInParent<IArmored>() is { } vehicle )
+			vehicle.Pierce( Piercing, Attacker, tr.EndPosition );
+		// The blast starts in the open rather than inside the thing that was hit.
 		WorldPosition = tr.EndPosition + tr.Normal * 4;
 		_surface = tr.Normal;
 		Detonate();
-		// What comes off it because of this is only there after the blast, which would throw it out of the map.
+		// This comes after the blast, because parts can come off the vehicle, and the blast would throw them out of the map.
 		HurtOther( tr.GameObject, tr.EndPosition, 1 );
 	}
 
 	protected override void Expire() => Detonate();
 
 	/// <summary>
-	/// A vehicle that isn't one of the game's, such as an aircraft of a workshop addon, only knows what a blast does near it. A shell that hits it, or a missile that goes
-	/// off right beside it, does more than that: at least twice as much. The hollow charge of a rocket that somebody carries does as much as that of one on a vehicle.
+	/// Adds damage to a vehicle that isn't one of this mount's, such as an aircraft of a workshop addon. Such a vehicle by itself only
+	/// takes the damage of a blast near it, but a shell that hits it, or a missile that explodes right beside it, should do at least twice
+	/// as much. The hollow charge of a rocket that somebody carries does as much as that of one on a vehicle.
 	/// </summary>
+	/// <param name="struck">What was hit. Only a prop with physics and a seat counts as such a vehicle.</param>
+	/// <param name="position">Where it was hit.</param>
+	/// <param name="share">How much of the damage it takes, from 0 to 1.</param>
 	private protected void HurtOther( GameObject struck, Vector3 position, float share )
 	{
 		const float HollowCharge = 500;
 		var piercing = (Piercing > 0 ? Piercing : Family == "rpgrocket" ? HollowCharge : 2 * Damage) * share;
-		if ( piercing <= 0 || !struck.IsValid() || struck.Root is not { } root || root.GetComponent<Prop>() is not { } prop || !root.GetComponent<Rigidbody>().IsValid()
+		if ( piercing <= 0 || !struck.IsValid() || struck.Root is not { } root
+			|| root.GetComponent<Prop>() is not { } prop || !root.GetComponent<Rigidbody>().IsValid()
 			|| root.GetComponent<IArmored>() is not null || !root.GetComponentInChildren<BaseChair>().IsValid() ) return;
 		var hit = new DamageInfo( piercing, Attacker, GameObject ) { Position = position, Origin = WorldPosition };
 		hit.Tags.Add( DamageTags.Crush );
 		prop.OnDamage( hit );
 	}
 
-	/// <summary>Shakes the view of everyone near a blast, on the ground or off it. Every blast in the game shakes as hard as a view can.</summary>
+	/// <summary>
+	/// Shakes the view of everyone near an explosion, on the ground or off it. Every explosion in the game shakes the view with the highest
+	/// amplitude there is, 16.
+	/// </summary>
+	/// <param name="position">Where the explosion is.</param>
+	/// <param name="reach">How far away the view shakes, in inches.</param>
+	/// <param name="frequency">How many times a second it shakes.</param>
+	/// <param name="duration">For how many seconds it shakes.</param>
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	internal static void Shake( Vector3 position, float reach, float frequency, float duration ) =>
 		ExplosionEffect.Shake( position, 16, reach, duration, true, frequency );
 
+	/// <summary>Explodes where the round is.</summary>
 	private protected void Detonate()
 	{
 		Shake( WorldPosition, Radius * Tremor.Reach, Tremor.Frequency, Tremor.Duration );
 		Blasts.Ignite( Scene, WorldPosition, IgniteRadius, Attacker, Weapon.IsValid() ? Weapon.GameObject : null );
-		Explode( particle: Blasts.Particle( Scene, MountName, Family, WorldPosition ), rotation: Blasts.Facing( Scene, Family, WorldPosition, _surface ), sound: BlastSound ?? "BaseExplosionEffect.Sound" );
+		Explode(
+			particle: Blasts.Particle( Scene, MountName, Family, WorldPosition ),
+			rotation: Blasts.Facing( Scene, Family, WorldPosition, _surface ),
+			sound: BlastSound ?? "BaseExplosionEffect.Sound" );
 	}
 }

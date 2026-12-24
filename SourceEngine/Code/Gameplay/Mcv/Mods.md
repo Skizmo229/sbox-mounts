@@ -1,12 +1,14 @@
 # Addons for the Military Conflict: Vietnam mount
 
-An s&box addon can't hold compiled C#, only scripts (`.csx`), prefabs and assets. So what works hard, such as guns, tracks and soldiers, stays in this mount, and
-an addon puts it together or adds to it. This page says what an addon can count on.
+For people who make an s&box addon that uses this mount. How the mount itself is laid out is in [README.md](README.md).
+
+An addon can't hold compiled C#, only scripts (`.csx`), prefabs and assets. So guns, tracks, soldiers and other heavy code are in the mount, and an addon puts them together or adds to them. This page lists what an addon can count on.
 
 ## The version
 
-`Source1.Mcv.ModSupport.Version` goes up by one with every addition to this page. Nothing on it is renamed or taken away. Ask for the type by its name first: a
-script that names a type which isn't there stops at that line.
+`Source1.Mcv.ModSupport.Version` goes up by one with every addition to this page. Nothing on the page is ever renamed or taken away.
+
+Look for the type by its name first, as below. A script stops at a line that names a type which isn't there.
 
 ```csharp
 bool IsMountTooOld()
@@ -22,10 +24,9 @@ bool IsMountTooOld()
 
 ## Paths
 
-Load these with `GameObject.GetPrefab( "mount://mcv/..." )` or `Model.Load( "mount://mcv/....mdl.vmdl" )`. A prefab is null when the player lacks the game, or
-when the mount was built without that part.
+Load a prefab with `GameObject.GetPrefab( "mount://mcv/..." )` and a model with `Model.Load( "mount://mcv/....mdl.vmdl" )`. A prefab is null if the player doesn't have the game, or if the mount was built without that part.
 
-**Weapons**, `entities/weapons/<name>.prefab`: the name of the game's own script without `weapon_`, such as `ak47`, `m16a1`, `rpg7` and `m26`.
+**Weapons**, `entities/weapons/<name>.prefab`. The name is that of the weapon's script in the game without `weapon_`, such as `ak47`, `m16a1`, `rpg7` or `m26`.
 
 **NPCs**, `entities/npcs/<name>.prefab`:
 
@@ -57,54 +58,64 @@ ammobox_us ammobox_vc medicbox_us medicbox_vc capture_flag capture_flag_pole dyn
 loadout_us loadout_vc loadout_ww2_us loadout_ww2_ger loadout_ww2_sov uniforms_us uniforms_vc uniforms_ww2_us uniforms_ww2_ger uniforms_ww2_sov
 ```
 
-**Aircraft**, for an addon that makes them fly. The models have a bone for every rotor, propeller and wheel. In `models/props_vehicles/flyable/<name>.mdl.vmdl`:
+**Aircraft**, for an addon that makes them fly, `models/props_vehicles/flyable/<name>.mdl.vmdl`. The models have a bone for every rotor, propeller and wheel:
 
 ```text aircraft
 uh1 ah1 oh6 mi4 ch47 a1 c123 f4
 ```
 
-Their guns, `entities/items/<name>.prefab`, some with their gunner's seat, to go on the aircraft at its middle:
+**Pieces of aircraft**, for one that comes apart, `models/props_vehicles/flyable/parts/<aircraft>_<piece>.mdl.vmdl`, such as `uh1_blade_1`. Together they make up the whole aircraft, and each has all of its bones.
+
+| Aircraft | Bones, besides `root` | Pieces |
+| --- | --- | --- |
+| `uh1` | rotor_main rotor_tail | hub blade_1 blade_2 tail_rotor skid_l skid_r stab_l stab_r tail boom body |
+| `ah1` | rotor_main rotor_tail | hub blade_1 blade_2 tail_rotor skid_l skid_r wing_l wing_r stab_l stab_r tail boom body |
+| `oh6` | rotor_main rotor_tail | hub blade_1 blade_2 blade_3 blade_4 tail_rotor skid_l skid_r tail boom body |
+| `mi4` | rotor_main rotor_tail wheel_fl wheel_fr wheel_rl wheel_rr | hub blade_1 blade_2 blade_3 blade_4 tail_rotor wheel_fl wheel_fr gear_l gear_r strut_l strut_r tail boom body |
+| `ch47` | rotor_front rotor_rear wheel_fl wheel_fr wheel_rl wheel_rr | hub_front blade_1 blade_2 blade_3 hub_rear blade_4 blade_5 blade_6 gear_fl gear_fr gear_rl gear_rr pylon rear body |
+| `a1` | prop wheel_l wheel_r wheel_tail | prop gear_l gear_r wheel_tail nose wing_outer_l wing_outer_r wing_l wing_r stab_l stab_r tail boom body |
+| `c123` | prop_l prop_r wheel_l wheel_r wheel_nose | prop_l prop_r gear_l gear_r gear_nose wing_outer_l wing_outer_r wing_l wing_r stab_l stab_r tail aft body |
+| `f4` | wheel_l wheel_r wheel_nose | wheel_l wheel_r gear_nose nose wing_outer_l wing_outer_r wing_l wing_r stab_l stab_r fin aft body |
+
+**Aircraft guns**, `entities/items/<name>.prefab`, to add as children of the aircraft:
 
 ```text items
 gun_m60_door gun_ah1_chin gun_mi4_gondola arms_ah1 arms_oh6 arms_a1 arms_f4
 ```
 
-Their sounds, `sounds/aircraft/<name>.sound`:
+- `gun_m60_door` goes at a door or window, turned to face out. It fits any aircraft.
+- The other two `gun_` prefabs go at the aircraft's origin. All three `gun_` prefabs bring their gunner's seat.
+- `arms_` prefabs are the pilot's weapons. They go at the aircraft's origin, and work for whoever sits in the seat (`BaseChair`) on an object named `pilot_seat`, which the addon makes. They reload after the aircraft has stood still for 15 seconds.
+
+| Prefab | Left mouse button | Right mouse button | Reload key |
+| --- | --- | --- | --- |
+| `arms_ah1` | 70 mm rockets | | |
+| `arms_oh6` | minigun | | |
+| `arms_a1` | 20 mm cannons | 70 mm rockets | bombs |
+| `arms_f4` | 20 mm gun pod | bombs | |
+
+**Aircraft sounds**, `sounds/aircraft/<name>.sound`:
 
 ```text sounds
 helicopter piston piston_far
 ```
 
+## A page in the spawn menu
+
+Put a Sandbox Spawnlist (`.spawn`) in the addon with `"RequiredMount": "mcv"`. It gets a page of its own under Your Spawnlists, only shows for people who have this mount on, and has names under its icons.
+
 ## Components
 
-A script can use these by name, such as `GetComponent<Source1.Mcv.VehicleCrew>()`, and read what is listed. It sees no other classes of the mount, and none of
-their internal members.
+A script can use these by name, such as `GetComponent<Source1.Mcv.VehicleCrew>()`, and read the members listed here. The mount's other classes and all internal members are out of its reach.
 
-| Component | On | What there is to read |
+| Component | On | Members to read |
 | --- | --- | --- |
-| `Source1.Mcv.Firearm` | guns | everything of a `BaseCombatWeapon`. The one component here that a script can derive from |
-| `Source1.Mcv.Melee`, `GrenadeWeapon`, `Launcher` | the other weapons | everything of a `BaseCombatWeapon` |
+| `Source1.Mcv.Firearm` | guns | everything in `BaseCombatWeapon`. The only component here that a script can derive from |
+| `Source1.Mcv.Melee`, `GrenadeWeapon`, `Launcher` | the other weapons | everything in `BaseCombatWeapon` |
 | `Source1.Mcv.Soldier` | soldiers | `Side` ("US", "VC", "WW2_US", "WW2_GER", "WW2_SOV"), `Role`, `Health` |
-| `Source1.Mcv.Zombie`, `Animal` | those | `Health`, `WalkSpeed`, `RunSpeed` |
+| `Source1.Mcv.Zombie`, `Animal` | zombies and animals | `Health`, `WalkSpeed`, `RunSpeed` |
 | `Source1.Mcv.VehicleCrew` | vehicles | `Driver`, `Passengers`, `Inside` |
-| `Source1.Mcv.VehicleSeat` | their seats | everything of a `BaseChair`, such as `IsOccupied` and `GetOccupant()` |
+| `Source1.Mcv.VehicleSeat` | their seats | everything in `BaseChair`, such as `IsOccupied` and `GetOccupant()` |
 | `Source1.Mcv.VehicleHealth` | vehicles | `Crew` |
 | `Source1.Mcv.MountedGun` | guns on tripods | `Title` |
 | `Source1.Mcv.CaptureFlag` | flags | `Letter`, `Owner`, `Capturer`, `State`, `Progress`, `Radius` |
-
-## The parts of the mount
-
-The gameplay is in five parts on top of the maps, models and sounds. Each has a folder in `Gameplay/Mcv` and one in `Mounts/Mcv`.
-
-| Part | Builds on |
-| --- | --- |
-| `Common` | nothing. It's always there |
-| `Weapons` | `Common` |
-| `Npcs` | `Common`, `Weapons` |
-| `Objects` | `Common`, `Weapons`, `Npcs` |
-| `Vehicles` | `Common` |
-| `Aircraft` | `Common`, `Vehicles` |
-
-A part never names anything of one that it doesn't build on. Where two of them meet, as when a box of ammunition is set down against a vehicle's gun, they do so through an
-interface in `Common/Links.cs`. To leave a part out, turn it off in `Mounts/Mcv/Gameplay.cs`, or delete its two folders and those of whatever builds on it. The mount
-must build and run either way.

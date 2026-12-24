@@ -301,7 +301,7 @@ public sealed partial class Melee : MeleeWeapon
 		if ( kind == Kinds.Other || !Npcs.IsCharacter( hit.GameObject ) ) return damage;
 		var part = hit.Hitbox?.Tags;
 		var head = part?.Has( "head" ) == true;
-		var limb = part is not null && (part.Has( "arm" ) || part.Has( "leg" ) || IsLimbHitgroup( part ));
+		var limb = part is not null && IsLimb( part );
 		if ( kind == Kinds.Swung && HasOwner )
 			damage *= RunStrength;
 		else if ( kind == Kinds.Blade && hard )
@@ -318,10 +318,11 @@ public sealed partial class Melee : MeleeWeapon
 	}
 
 	/// <summary>
-	/// Whether a part of a body is an arm or a leg by the numbers that Source has for hitboxes: 4 and 5 for the arms, 6 and 7 for the legs.
+	/// Whether a part of a body is an arm or a leg. The bodies of s&amp;box name their hitboxes. Those of Source have numbers: 4 and 5 for the
+	/// arms, 6 and 7 for the legs.
 	/// </summary>
-	internal static bool IsLimbHitgroup( ITagSet part ) =>
-		part.Has( "hitgroup_4" ) || part.Has( "hitgroup_5" ) || part.Has( "hitgroup_6" ) || part.Has( "hitgroup_7" );
+	internal static bool IsLimb( ITagSet part ) => part.Has( "arm" ) || part.Has( "hand" ) || part.Has( "leg" )
+		|| part.Has( "hitgroup_4" ) || part.Has( "hitgroup_5" ) || part.Has( "hitgroup_6" ) || part.Has( "hitgroup_7" );
 
 	/// <summary>Whether the holder's body is set to show a hard swing for the next attack.</summary>
 	bool _hard;

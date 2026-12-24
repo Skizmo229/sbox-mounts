@@ -30,7 +30,7 @@ public sealed class SupplyBox : Component, Component.IPressable
 	[Sync( SyncFlags.FromHost )] public GameObject Thrower { get; private set; }
 	/// <summary>
 	/// What is left in the box: rounds, or the health that a medical box gives to someone who takes all of it. A dose for someone beside a
-	/// medical box takes 1 from this.
+	/// medical box takes only 1 from this, as it does in the game.
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public float Left { get; private set; }
 	/// <summary>Whether the box is used up and will be back later.</summary>

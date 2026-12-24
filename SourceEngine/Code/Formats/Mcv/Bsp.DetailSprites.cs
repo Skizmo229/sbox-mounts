@@ -60,7 +60,7 @@ internal partial class BspFile
 	static BspDetailSprite[] ParseDetailSprites( byte[] data )
 	{
 		// A detail prop: origin (at byte 0), angles (12), number of its shape (24), leaf (26), light in three bytes and an exponent (28),
-		// the byte that is read as whether it faces the camera (43), type (44), scale (48)
+		// how it is turned (40), type (44), scale (48). It is turned by its angles (0) or to the camera (1, or 2 to stay upright).
 		const int stride = 52;
 		var position = 0;
 		var modelCount = ReadStaticPropCount( data, ref position, 128, "Detail-prop models" );
@@ -90,7 +90,7 @@ internal partial class BspFile
 				Pair( 24 ),
 				new Color( data[position + 28] * exponent, data[position + 29] * exponent, data[position + 30] * exponent ),
 				BitConverter.ToUInt16( data, position + 26 ),
-				data[position + 43] != 0 ) );
+				data[position + 40] != 0 ) );
 
 			// One of the shape's four pairs of numbers: its two corners, then their texture coordinates
 			Vector2 Pair( int offset ) =>

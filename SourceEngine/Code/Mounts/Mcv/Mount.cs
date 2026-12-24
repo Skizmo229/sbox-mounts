@@ -13,15 +13,24 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	public override string Title => "Military Conflict: Vietnam";
 	public override long AppId => 1012110;
 	protected override string ContentDirectory => "vietnam";
+	/// <summary>The engine's own folder, for vgui/black: the plain black that Saigon, Notre Dam and three more maps use.</summary>
+	protected override string[] SharedDirectories => [EngineDirectory];
+	const string EngineDirectory = "platform";
 
 	/// <summary>
-	/// Leaves out add-ons and files downloaded from servers, which are content roots of their own and not folders of the game.
+	/// Leaves out add-ons and files downloaded from servers, which are content roots of their own and not folders of the game. Of the
+	/// engine's folder it takes only the materials.
 	/// </summary>
 	private protected override IEnumerable<ContentSource> FindContent( InitializeContext context ) =>
-		base.FindContent( context )?.Select( source => source with { Include = IsGameFile } );
+		base.FindContent( context )?.Select( source => source with
+		{
+			Include = source.Path.StartsWith( EngineDirectory, StringComparison.OrdinalIgnoreCase ) ? IsMaterial : IsGameFile
+		} );
 
 	static bool IsGameFile( string path ) => !path.StartsWith( "custom/", StringComparison.OrdinalIgnoreCase )
 		&& !path.StartsWith( "download/", StringComparison.OrdinalIgnoreCase );
+
+	static bool IsMaterial( string path ) => path.StartsWith( "materials/", StringComparison.OrdinalIgnoreCase );
 
 	// Maps
 
@@ -50,6 +59,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// <summary>The game itself draws them for only 400 to 1024 inches, as each map's env_cascade_light says.</summary>
 	internal override (float Range, int Layers) SunShadows => (6000, 3);
 	internal override bool HasMapSpotlights => true;
+	internal override bool HasMapTrains => true;
 	/// <summary>
 	/// This number is measured, not decoded. With every rule for beams read from the game in place (texture read raw, brightness from
 	/// renderamt, color scale, fade, no dimming by viewing angle), the beams in Depot's hangars still came out brighter than in pictures of
@@ -117,6 +127,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override string ResolveShader( string shader ) => shader == "character" ? "vertexlitgeneric" : base.ResolveShader( shader );
 	internal override bool HasTreeSway => true;
 	internal override bool HasWorldPhong => true;
+	internal override bool HasSrgbTint => true;
+	internal override bool HasWhiteTexture => true;
 	internal override bool ZeroAlphaReferenceIsDefault => true;
 	/// <summary>For the view through the gas mask, whose material asks for frame 1 of a normal map that has one frame.</summary>
 	internal override bool WrapsMissingTextureFrames => true;
@@ -140,6 +152,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 			"vcbody_blackl" or "vcbody_blacks" => "vcnew_body_black",
 			"vcbody_greyl" => "vcnew_body_urban",
 			"vcbody_parachutel" => "vcnew_body_parachute",
+			// The far version of gate_door_scissors_1.mdl.
+			"gate_metal_scissors_lod.png" => "gate_metal_scissors_lod",
 			// Other missing materials are only in another folder than the one the model looks in.
 			_ => FindModelMaterial( name )
 		};

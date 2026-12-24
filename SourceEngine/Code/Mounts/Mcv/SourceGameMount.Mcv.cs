@@ -115,6 +115,10 @@ public abstract partial class SourceGameMount
 	internal virtual bool ZeroAlphaReferenceIsDefault => false;
 	/// <summary>Whether $phong of LightmappedGeneric puts a highlight of the sun on map surfaces, as in CS:GO.</summary>
 	internal virtual bool HasWorldPhong => false;
+	/// <summary>Whether $srgbtint tints a surface, as in CS:GO.</summary>
+	internal virtual bool HasSrgbTint => false;
+	/// <summary>Whether materials can name the plain white texture that Source's engine makes itself ("white").</summary>
+	internal virtual bool HasWhiteTexture => false;
 	/// <summary>The name of the material to use when a model names one that its game doesn't ship, or null.</summary>
 	internal virtual string ReplacementMaterial( string name ) => null;
 
@@ -206,6 +210,8 @@ public abstract partial class SourceGameMount
 	/// Multiplies the brightness of those beams, for a game whose own pictures show them darker than Source's rule makes them.
 	/// </summary>
 	internal virtual float MapSpotlightBeamScale => 1;
+	/// <summary>Whether props move that a map puts on a func_tracktrain, such as a plane that lands in the distance.</summary>
+	internal virtual bool HasMapTrains => false;
 
 	// The light and look of maps
 

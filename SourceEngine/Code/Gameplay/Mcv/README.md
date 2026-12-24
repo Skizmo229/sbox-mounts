@@ -14,8 +14,8 @@ Every file that is only for this game is in a folder named `Mcv` (`mcv` for shad
 | `Code/Gameplay/Mcv` | How those behave in play |
 | `Code/Formats/Mcv` | Differences in the game's map (`.bsp`) and model (`.mdl`) files |
 | `Code/Resource/Mcv` | Turning the game's maps, models, materials, particles and sounds into s&box's |
-| `Code/Resource/Map/Entities/Mcv` | Map entities: rain, ropes, spotlight beams, particle systems, flags, air strike blockers |
-| `Code/Components/Mcv` | Components on maps and particles: bloom, ambient occlusion, sun shafts, cables, props that fade with distance |
+| `Code/Resource/Map/Entities/Mcv` | Map entities: rain, ropes, spotlight beams, particle systems, flags, air strike blockers, bushes that rustle, scenery that moves |
+| `Code/Components/Mcv` | Components on maps and particles: bloom, ambient occlusion, sun shafts, cables, props that fade with distance, scenery that moves |
 | `Assets/shaders/source1/mcv` | Shaders for the live sky, swaying trees, grass, cables and the effects above |
 | `Editor/Mcv` | Makes the mount's console settings work while this project is open in the editor |
 

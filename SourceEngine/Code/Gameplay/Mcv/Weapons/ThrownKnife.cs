@@ -47,15 +47,15 @@ public sealed class ThrownKnife : Component
 			return;
 		}
 		var next = from + speed * Time.Delta;
-		var trace = Scene.Trace.Ray( from, next ).Radius( 2 ).IgnoreGameObjectHierarchy( GameObject )
-			.WithoutTags( "trigger", "projectile", "playerclip" );
+		var trace = Scene.Trace.Ray( from, next ).Radius( 2 ).IgnoreGameObjectHierarchy( GameObject );
 		if ( _thrower.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( _thrower );
+		// A trace can leave out eight tags, and AsBullet uses them all. With one more, it would stop at the outer shape of players.
 		var hit = trace.FromTo( from, next + speed.Normal * Past ).AsBullet().Run();
 		// As in the game, touching only the outer shape is enough, and counts as a hit in the body.
-		if ( !hit.Hit ) hit = trace.Run();
+		if ( !hit.Hit ) hit = trace.WithoutTags( "trigger", "projectile", "playerclip" ).Run();
 		if ( !hit.Hit || !Npcs.IsCharacter( hit.GameObject ) ) return;
 		var part = hit.Hitbox?.Tags;
-		var limb = part is not null && Melee.IsLimbHitgroup( part );
+		var limb = part is not null && Melee.IsLimb( part );
 		var damage = part?.Has( "head" ) == true ? 120 : limb ? 40 : 60;
 		BaseCombatWeapon.ShootBullet( hit, damage, damage * DamageForce.ImpulsePerDamage, _thrower.IsValid() ? _thrower : null, GameObject,
 			[DamageTags.Melee], false );

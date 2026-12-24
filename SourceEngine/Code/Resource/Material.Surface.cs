@@ -234,7 +234,7 @@ internal sealed partial class SourceMaterialBuilder
 		SetVector( "g_vSourceEnvTint", "$envmaptint", Vector3.One, linearize: !skin );
 		SetVector( "g_vSourceEnvContrast", "$envmapcontrast", Vector3.Zero );
 		SetVector( "g_vSourceEnvSaturation", "$envmapsaturation", Vector3.One );
-		var tint = ToLinear( parameters.Vector( "$color", Vector3.One ) * parameters.Vector( "$color2", Vector3.One ),
+		var tint = ToLinear( parameters.Vector( "$color", Vector3.One ) * parameters.Vector( "$color2", Vector3.One ) * SrgbTint( parameters ),
 			preserveHdr: modelSurface );
 		SetColor( "g_vSourceColorTint", tint );
 

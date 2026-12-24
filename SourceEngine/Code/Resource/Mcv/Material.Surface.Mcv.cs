@@ -2,7 +2,8 @@ using System;
 
 namespace Source1;
 
-// What surface materials can have on some mounts: leaves that sway, a highlight of the sun on map surfaces, and Source's default cutoff.
+// What surface materials can have on some mounts: leaves that sway, a highlight of the sun on map surfaces, Source's default cutoff,
+// CS:GO's second tint, and the engine's own white texture.
 internal sealed partial class SourceMaterialBuilder
 {
 	const string TreeSwayShader = "mcv/vertexlitgeneric_treesway";
@@ -67,4 +68,19 @@ internal sealed partial class SourceMaterialBuilder
 		var reference = Math.Clamp( parameters.Float( "$alphatestreference", 0.5f ), 0, 1 );
 		return reference == 0 && Host.ZeroAlphaReferenceIsDefault ? 0.5f : reference;
 	}
+
+	/// <summary>The tint of $srgbtint, which CS:GO's shaders use together with $color, or white.</summary>
+	private Vector3 SrgbTint( in VmtParameters parameters ) =>
+		Host.HasSrgbTint ? parameters.Vector( "$srgbtint", Vector3.One ) : Vector3.One;
+
+	/// <summary>
+	/// Whether a texture is the plain white one that Source's engine makes itself, so that the game has no file for it. Camp's distant sea
+	/// uses it, with a tint.
+	/// </summary>
+	/// <param name="path">The full path of the texture.</param>
+	private bool IsBuiltInWhite( string path ) =>
+		Host.HasWhiteTexture && path == "materials/white.vtf" && Host.GetContentPath( path, contentRoot ) is null;
+
+	private static SurfaceTexture PlainWhite() =>
+		new( Texture.White, new VtfHeader { Width = 1, Height = 1, Frames = 1, HiResFormat = VtfFormat.RGB888 } );
 }

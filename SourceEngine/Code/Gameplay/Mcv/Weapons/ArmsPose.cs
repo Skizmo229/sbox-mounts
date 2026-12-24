@@ -83,7 +83,8 @@ internal sealed class ArmsPose
 	readonly (int Bone, int Side)[] _others;
 
 	/// <summary>
-	/// The pose for a viewmodel and a body, or null if either has no arms like a person's. A missing bone shows as a key that isn't found.
+	/// The pose for a viewmodel and a body, or null if either has no arms and fingers like a person's. A missing bone shows as a key that
+	/// isn't found.
 	/// </summary>
 	internal static ArmsPose Of( Model view, Model body )
 	{
@@ -136,6 +137,7 @@ internal sealed class ArmsPose
 
 		// A citizen has no little finger.
 		var digits = Digits.Where( digit => rest.Has( $"finger_{digit}_0" ) ).ToArray();
+		if ( !digits.Contains( "index" ) || digits[^1] == "index" ) throw new KeyNotFoundException( "The hand has too few fingers" );
 		var last = digits[^1];
 		var palm = Palm( rest.Theirs( "hand" ), rest.Theirs( "index_01" ), rest.Theirs( $"{last}_01" ) )
 			* Palm( rest.Ours( "hand" ), rest.Ours( "finger_index_0" ), rest.Ours( $"finger_{last}_0" ) ).Inverse;

@@ -23,10 +23,15 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 	/// <summary>Seconds until a player can take another one for each that they took.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 300 ), Step( 5 )] public float RefillDelay { get; set; } = 60;
 
-	/// <summary>For each player, the times at which they can again take each of the ones that they took.</summary>
+	/// <summary>
+	/// For each player, by the id of their connection, the times at which they can again take each of the ones that they took. A player who
+	/// comes back from the dead is a new object, so that object's id wouldn't do.
+	/// </summary>
 	readonly Dictionary<Guid, List<TimeUntil>> _taken = [];
 
 	string PrefabPath => $"mount://{MountName}/entities/weapons/{Weapon}.prefab";
+	/// <summary>What the messages to players call the explosive.</summary>
+	string Explosive => string.Equals( Weapon, "c4", StringComparison.OrdinalIgnoreCase ) ? "C4" : "dynamite";
 
 	/// <summary>The explosive of this crate that someone already carries, or null.</summary>
 	BaseInventoryItem Carried( BaseInventoryComponent inventory ) => inventory.Items.FirstOrDefault( item =>
@@ -36,7 +41,7 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) =>
 		new IPressable.Tooltip( "Explosives", "local_fire_department",
-			Side == Sides.Both ? "Take dynamite" : $"Take dynamite ({Side} only)" );
+			Side == Sides.Both ? $"Take {Explosive}" : $"Take {Explosive} ({Side} only)" );
 
 	bool IPressable.Press( IPressable.Event e )
 	{
@@ -64,12 +69,13 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 		var held = Carried( inventory );
 		if ( held is BaseCombatWeapon weapon && (weapon.PrimaryAmmoType is null || weapon.Inventory.GetAmmo( weapon.PrimaryAmmoType ) > 0) )
 		{
-			Aid.Refuse( player, "You already carry dynamite." );
+			Aid.Refuse( player, $"You already carry {Explosive}." );
 			return;
 		}
 
 		// The ones whose time is up don't count anymore.
-		var taken = _taken.TryGetValue( player.GameObject.Id, out var list ) ? list : _taken[player.GameObject.Id] = [];
+		var id = player.Network.Owner?.Id ?? player.GameObject.Id;
+		var taken = _taken.TryGetValue( id, out var list ) ? list : _taken[id] = [];
 		taken.RemoveAll( back => back );
 		if ( MostPerPlayer > 0 && taken.Count >= MostPerPlayer )
 		{
@@ -88,13 +94,14 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 		else if ( GameObject.GetPrefab( PrefabPath ) is { } prefab ) given = inventory.Pickup( prefab );
 		if ( given is null )
 		{
-			Aid.Refuse( player, "You can't carry any dynamite." );
+			Aid.Refuse( player, $"You can't carry any {Explosive}." );
 			return;
 		}
 		if ( inventory.ActiveItem != given ) inventory.Switch( given );
 		taken.Add( RefillDelay );
 		Aid.PlaySound( "BaseCombatCharacter.AmmoPickup", WorldPosition );
-		Hint.Tell( player, MostPerPlayer > 0 ? $"You took dynamite ({MostPerPlayer - taken.Count} more for now)." : "You took dynamite." );
+		Hint.Tell( player, MostPerPlayer > 0
+			? $"You took {Explosive} ({MostPerPlayer - taken.Count} more for now)." : $"You took {Explosive}." );
 	}
 
 	/// <summary>A crate for the spawn menu, with one of the game's models.</summary>

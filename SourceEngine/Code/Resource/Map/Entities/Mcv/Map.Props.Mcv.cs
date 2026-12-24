@@ -14,7 +14,9 @@ partial class MapLoader
 		"func_precipitation" when mount?.HasParticlePrecipitation == true => new PrecipitationLoader(),
 		"func_precipitation_blocker" when mount?.HasParticlePrecipitation == true => new PrecipitationBlockerLoader(),
 		"func_airstrike_blocker" => new StrikeBlockerLoader(),
+		"trigger_audio" => new AudioTriggerLoader( mount?.Ident ),
 		"point_spotlight" when mount?.HasMapSpotlights == true => new SpotlightLoader(),
+		"path_track" when mount?.HasMapTrains == true => new TrainPathLoader(),
 		_ when mount?.IsObjectiveFlag( className ) == true => new ObjectiveLoader( map => map.FlagObjects ),
 		_ when mount?.IsDemolitionObject( className ) == true => new ObjectiveLoader( map => map.DemolitionObjects ),
 		_ => null

@@ -150,6 +150,7 @@ internal sealed partial class SourceMaterialBuilder
 		path = VmtFile.NormalizePath( path, ".vtf" );
 		if ( UsesBlackTextureFallback( path ) )
 			return new SurfaceTexture( Texture.Black, new VtfHeader { Width = 1, Height = 1, Frames = 1, HiResFormat = VtfFormat.RGBA8888 } );
+		if ( IsBuiltInWhite( path ) ) return PlainWhite();
 
 		var source = Host.GetSourceTexture( path, contentRoot );
 		var selectedFrame = animation?.StaticFrame ?? (animation.HasValue ? 0 : frame);

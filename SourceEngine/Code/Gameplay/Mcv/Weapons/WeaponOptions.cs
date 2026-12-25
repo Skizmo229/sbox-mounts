@@ -79,7 +79,8 @@ public sealed class WeaponOptions : Component
 		if ( !_hasOwnIcon )
 		{
 			(_ownIcon, _hasOwnIcon) = (weapon.DisplayIcon, true);
-			// Someone who joins later gets the weapon with the game's icon on it already. Then its own icon is the picture of its prefab.
+			// A new weapon has no icon yet (HasLateWeaponPictures in the mount), and someone who joins later gets the weapon with the game's
+			// icon on it already. In both cases the weapon's own icon is the picture of its prefab.
 			var isGameIcon = _ownIcon is null || Pictures.IsIcon( _ownIcon.ResourcePath );
 			if ( isGameIcon && GameObject.PrefabInstanceSource is { Length: > 0 } prefab ) _ownIcon = Texture.Load( $"thumb:{prefab}" );
 		}
@@ -263,10 +264,26 @@ public sealed class WeaponOptionIcons : GameObjectSystem<WeaponOptionIcons>
 
 	void Apply()
 	{
-		if ( !_next || Application.IsDedicatedServer || Sandbox.Mounting.Directory.Get( "mcv" ) is not { IsMounted: true } ) return;
+		if ( Application.IsDedicatedServer || Sandbox.Mounting.Directory.Get( "mcv" ) is not { IsMounted: true } ) return;
+		if ( !_next )
+		{
+			ShowNew();
+			return;
+		}
 		_next = 0.25f;
 		foreach ( var inventory in Scene.GetAll<BaseInventoryComponent>() )
 			foreach ( var item in inventory.Items )
 				item.GetComponent<WeaponOptions>( true )?.ShowIcon();
+	}
+
+	/// <summary>
+	/// Gives weapons that were just picked up their first icon, before the weapon bar draws them. Carried items are children of the
+	/// inventory's object. Looking there every frame is cheap, while <see cref="BaseInventoryComponent.Items"/> searches everything below it.
+	/// </summary>
+	void ShowNew()
+	{
+		foreach ( var inventory in Scene.GetAll<BaseInventoryComponent>() )
+			foreach ( var item in inventory.GameObject.Children )
+				if ( item.GetComponent<Weapon>( true ) is { DisplayIcon: null } ) item.GetComponent<WeaponOptions>( true )?.ShowIcon();
 	}
 }

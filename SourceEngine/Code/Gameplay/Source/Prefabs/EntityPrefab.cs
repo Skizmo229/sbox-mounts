@@ -39,7 +39,7 @@ internal sealed class EntityPrefab( GameObject root, SourceGameMount mount, Enti
 				}
 				WeaponSetup.ApplyInventoryData( weapon, script );
 				// NPC-only weapons and carried props may have no selection art. Use their spawn-menu preview.
-				if ( !Application.IsDedicatedServer && weapon.DisplayIcon is null && title is not null )
+				if ( !Application.IsDedicatedServer && weapon.DisplayIcon is null && title is not null && !p.Mount.HasLateWeaponPictures )
 					weapon.DisplayIcon = Texture.Load( $"thumb:mount://{game}/entities/weapons/{name}.prefab" );
 				if ( p.Mount.WeaponHoldName( name, script ) is { } hold )
 					weapon.HoldGraph = Sandbox.Animation.Graph.Load( $"mount://{game}/animations/holds/{hold}.ag" );

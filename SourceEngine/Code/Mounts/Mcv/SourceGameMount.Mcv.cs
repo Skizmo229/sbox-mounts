@@ -78,6 +78,13 @@ public abstract partial class SourceGameMount
 	/// </summary>
 	internal virtual bool LoadsModelsUndisturbed => false;
 
+	/// <summary>
+	/// Whether a weapon asks for the spawn menu's picture of itself once the weapon is in a scene. Otherwise its prefab asks while the
+	/// prefab is being built. Now and then that picture is worked on at once, asks for the unfinished prefab and gets null. The engine then
+	/// keeps an empty picture, and the weapon's tile in the spawn menu stays empty until the game restarts.
+	/// </summary>
+	internal virtual bool HasLateWeaponPictures => false;
+
 	/// <summary>Waits for a model that a worker is reading, for a mount with <see cref="LoadsModelsUndisturbed"/>.</summary>
 	internal void WaitUndisturbed( Task reading )
 	{

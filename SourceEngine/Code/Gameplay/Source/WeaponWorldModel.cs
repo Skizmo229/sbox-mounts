@@ -155,6 +155,7 @@ public sealed partial class WeaponWorldModel : BaseWeaponModel
 			leftObject.Flags |= GameObjectFlags.ProceduralBone;
 			_leftHand = leftObject;
 		}
+		if ( HangsByGunBone() ) return;
 		var hand = Renderer.Model.Bones.GetBone( "ValveBiped.Bip01_R_Hand" );
 		if ( WristOffset( GameObject.Parent ) is not { } wrist ) return;
 		if ( hand is null && _weapon is Weapon { HoldGraph: not null }

@@ -259,6 +259,11 @@ public abstract partial class SourceGameMount
 	internal virtual bool NpcsFallWhenSpawned => false;
 	/// <summary>Whether a player's body has the skeleton that the poses for holding weapons are made for.</summary>
 	internal virtual bool FitsWeaponHolds( Model body ) => body?.ResourcePath == "models/citizen_human/human.vmdl";
+	/// <summary>
+	/// Whether held guns hang by their main bone alone, even if their model has a hand bone too. Otherwise a gun's hand bone goes to the
+	/// holder's hand.
+	/// </summary>
+	internal virtual bool IgnoresHandBones => false;
 	/// <summary>Whether a weapon that has such a pose is placed in the hand of this body by the pose's own anchor.</summary>
 	internal virtual bool AnchorsWeaponHold( Model body ) => true;
 }

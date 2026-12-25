@@ -20,6 +20,9 @@ public abstract partial class Weapon
 	/// model.
 	/// </summary>
 	internal virtual bool UsesSwitchedClips => false;
+
+	/// <summary>Ends the reload that the holder's body plays, while the weapon goes on with its own.</summary>
+	internal void EndBodyReload() => PostWeaponEvent( WeaponEvents.ReloadCancel );
 }
 
 public partial class ProjectileWeapon

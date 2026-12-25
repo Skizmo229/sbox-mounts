@@ -1,116 +1,115 @@
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 
 namespace Source1.Mcv;
 
 /// <summary>
-/// How the parts of a gun and the left hand move while one of the game's soldiers reloads it. Every place is in the space of the gun's
-/// main bone, so that it fits a gun in anybody's hands.
+/// One of the soldiers' reload clips: how the gun, its parts and both hands move. Every place but the gun's own is in the space of the
+/// gun's main bone, so that it fits a gun in anybody's hands.
 /// </summary>
 internal sealed class ReloadClip
 {
-	/// <summary>A soldier's model. All of them have the same animations.</summary>
-	const string Soldier = "models/player/soldier_us_head01.mdl";
 	/// <summary>What the names of the bones start with.</summary>
 	const string Prefix = "ValveBiped.";
 	/// <summary>The main bone of a gun.</summary>
 	internal const string Gun = $"{Prefix}weapon_bone";
 	/// <summary>
-	/// The bones of a gun's parts. The first one is the magazine or the rocket. The others are the cover and the belt of a machine gun.
+	/// The bones of a gun's parts. The first one is the magazine, the rocket or the pump. The others are the cover or the bolt, and the belt
+	/// of a machine gun.
 	/// </summary>
 	internal static readonly string[] Parts = [$"{Prefix}weapon_bone2", $"{Prefix}weapon_bone3", $"{Prefix}weapon_bone4"];
-	/// <summary>The number of the cover among the parts.</summary>
+	/// <summary>The number of the cover or the bolt among the parts.</summary>
 	internal const int Cover = 1;
 
-	/// <summary>The clips that were read or are being read, by the names of their holds.</summary>
-	static readonly ConcurrentDictionary<string, Task<ReloadClip>> _known = new( StringComparer.OrdinalIgnoreCase );
+	/// <summary>Where everything is at one moment.</summary>
+	/// <param name="Parts">The parts of the gun, in the order of <see cref="ReloadClip.Parts"/>.</param>
+	/// <param name="Left">The left hand.</param>
+	/// <param name="Right">The right hand.</param>
+	/// <param name="Gun">The gun, from where the soldier has it when no reload plays, in the space it has there.</param>
+	internal readonly record struct Moment( Transform[] Parts, Transform Left, Transform Right, Transform Gun );
 
-	/// <summary>Where each part is, by frame and by part.</summary>
-	readonly Transform[][] _parts;
-	/// <summary>Where the left hand is, by frame.</summary>
-	readonly Transform[] _hand;
+	readonly Moment[] _frames;
+	readonly float _frameRate;
 
-	/// <summary>The soldier's left hand at rest: its bone, and the first joints of its index, middle and little finger.</summary>
-	internal (Transform Wrist, Transform Index, Transform Middle, Transform Last) RestHand { get; }
-
+	/// <summary>How many seconds the clip has.</summary>
+	internal float Duration => (_frames.Length - 1) / _frameRate;
 	/// <summary>
-	/// The clip for a hold, or null while it is being read. It stays null for a hold without a clip in which a part of the gun moves, such
-	/// as that of a revolver.
+	/// Seconds until nothing moves any more. The clips for single rounds end in a pose that is held until the next round.
 	/// </summary>
-	/// <param name="mount">The game's mount.</param>
-	/// <param name="hold">The anim_prefix in the script of the weapon.</param>
-	internal static ReloadClip Of( SourceGameMount mount, string hold )
-	{
-		if ( !_known.TryGetValue( hold, out var reading ) ) _known[hold] = reading = Read( mount, hold );
-		return reading.IsCompletedSuccessfully ? reading.Result : null;
-	}
+	internal float Motion { get; }
+	/// <summary>True if the right hand leaves its grip.</summary>
+	internal bool FreesRightHand { get; }
+	/// <summary>
+	/// The moment at which the magazine or the rocket first moves far from its place in the gun, or null if it never does.
+	/// </summary>
+	internal float? PartLeaves { get; }
+	/// <summary>True if anything moves enough to be seen.</summary>
+	internal bool IsSeen { get; }
 
-	static async Task<ReloadClip> Read( SourceGameMount mount, string hold )
+	/// <param name="mdl">The soldier's model.</param>
+	/// <param name="clip">The clip in that model.</param>
+	/// <param name="held">Where the soldier has the gun when no reload plays, in the space of the chest.</param>
+	internal ReloadClip( MdlFile mdl, MdlFile.ImportedAnimation clip, Transform held )
 	{
-		try
+		var frames = clip.ReadFrames().Frames;
+		_frameRate = clip.FrameRate;
+		var (gun, chest) = (Bone( mdl, Gun ), Bone( mdl, Chest ));
+		var (left, right) = (Bone( mdl, $"{Prefix}Bip01_L_Hand" ), Bone( mdl, $"{Prefix}Bip01_R_Hand" ));
+		var parts = Parts.Select( part => Bone( mdl, part ) ).ToArray();
+		_frames = [.. frames.Select( frame =>
 		{
-			var source = await mount.PrepareSourceModel( Soldier );
-			await GameTask.WorkerThread();
-			var clip = source.Animations?.Clips
-				.FirstOrDefault( clip => clip.Name.Equals( $"{hold}_reload", StringComparison.OrdinalIgnoreCase ) );
-			if ( clip is null ) return null;
-			var reload = new ReloadClip( source.Source.Mdl, clip.ReadFrames().Frames );
-			// Less than that is only a shake of the gun.
-			const float least = 1;
-			return reload._parts.Any( frame => frame.Any( part => part.Position.Length > least ) ) ? reload : null;
-		}
-		catch ( Exception e ) when ( MdlFile.IsDataError( e ) || e is IOException )
-		{
-			Log.Trace( $"{hold}: no reload clip: {e.Message}" );
-			return null;
-		}
+			var place = Place( mdl, frame, gun );
+			Transform OnGun( int bone ) => place.ToLocal( Place( mdl, frame, bone ) );
+			return new Moment( [.. parts.Select( OnGun )], OnGun( left ), OnGun( right ), held.ToLocal( GunOnChest( mdl, frame ) ) );
+		} )];
+
+		var last = _frames.Length - 1;
+		while ( last > 0 && Change( _frames[last - 1], _frames[^1] ) < 0.05f ) last--;
+		Motion = last / _frameRate;
+		// Less than that is only a shake.
+		const float least = 1;
+		FreesRightHand = _frames.Any( frame => Travel( frame.Right, _frames[0].Right ) > least );
+		IsSeen = _frames.Any( frame => Change( frame, _frames[0] ) > least );
+		const float far = 10;
+		var away = Array.FindIndex( _frames, frame => frame.Parts[0].Position.Length > least );
+		if ( away >= 0 && _frames.Any( frame => frame.Parts[0].Position.Length > far ) ) PartLeaves = away / _frameRate;
 	}
 
-	ReloadClip( MdlFile mdl, Transform[][] frames )
+	/// <summary>The bone of the chest, from which the soldier's gun is measured.</summary>
+	const string Chest = $"{Prefix}Bip01_Spine4";
+
+	/// <summary>Where the gun is in a frame of the soldier's, in the space of the chest.</summary>
+	internal static Transform GunOnChest( MdlFile mdl, Transform[] frame ) =>
+		Place( mdl, frame, Bone( mdl, Chest ) ).ToLocal( Place( mdl, frame, Bone( mdl, Gun ) ) );
+
+	static float Travel( Transform from, Transform to ) => from.Position.Distance( to.Position );
+
+	/// <summary>How far the hand or the part that moves the most is from its other place.</summary>
+	static float Change( Moment from, Moment to ) => Math.Max( Math.Max( Travel( from.Left, to.Left ), Travel( from.Right, to.Right ) ),
+		from.Parts.Zip( to.Parts, Travel ).Max() );
+
+	/// <summary>The number of a bone in the soldier's model.</summary>
+	internal static int Bone( MdlFile mdl, string name )
 	{
-		var names = Enumerable.Range( 0, mdl.Bones.Length ).Select( mdl.GetBoneName ).ToArray();
-		int Find( string name ) => Array.FindIndex( names, other => other.Equals( name, StringComparison.OrdinalIgnoreCase ) ) is >= 0 and var bone
-			? bone : throw new InvalidDataException( $"The soldier has no bone {name}" );
-		var parts = Parts.Select( Find ).ToArray();
-		var (gun, hand) = (Find( Gun ), Find( $"{Prefix}Bip01_L_Hand" ));
-		_parts = [.. frames.Select( frame => parts.Select( part => Place( frame, gun ).ToLocal( Place( frame, part ) ) ).ToArray() )];
-		_hand = [.. frames.Select( frame => Place( frame, gun ).ToLocal( Place( frame, hand ) ) )];
-
-		var rest = SourceModelBuilder.GetBoneTransforms( mdl, null );
-		Transform Finger( int digit ) => rest[Find( $"{Prefix}Bip01_L_Finger{digit}" )];
-		RestHand = (rest[hand], Finger( 1 ), Finger( 2 ), Finger( 4 ));
-
-		// Where a bone is in the model. A frame has each bone in the space of its parent.
-		Transform Place( Transform[] frame, int bone )
-		{
-			var place = frame[bone];
-			while ( (bone = mdl.Bones[bone].Parent) >= 0 ) place = frame[bone].ToWorld( place );
-			return place;
-		}
+		for ( var bone = 0; bone < mdl.Bones.Length; bone++ )
+			if ( mdl.GetBoneName( bone ).Equals( name, StringComparison.OrdinalIgnoreCase ) ) return bone;
+		throw new InvalidDataException( $"The soldier has no bone {name}" );
 	}
 
-	/// <summary>Where a part of the gun is.</summary>
-	/// <param name="part">The number of the part in <see cref="Parts"/>.</param>
-	/// <param name="share">How much of the reload is done, from 0 to 1.</param>
-	internal Transform Part( int part, float share )
+	/// <summary>Where a bone is in the model. A frame has each bone in the space of its parent.</summary>
+	static Transform Place( MdlFile mdl, Transform[] frame, int bone )
 	{
-		var (from, to, between) = At( share );
-		return Transform.Lerp( _parts[from][part], _parts[to][part], between, true );
+		var place = frame[bone];
+		while ( (bone = mdl.Bones[bone].Parent) >= 0 ) place = frame[bone].ToWorld( place );
+		return place;
 	}
 
-	/// <summary>Where the soldier's left hand is.</summary>
-	/// <param name="share">How much of the reload is done, from 0 to 1.</param>
-	internal Transform Hand( float share )
+	/// <summary>Where everything is some seconds into the clip.</summary>
+	internal Moment At( float time )
 	{
-		var (from, to, between) = At( share );
-		return Transform.Lerp( _hand[from], _hand[to], between, true );
-	}
-
-	/// <summary>The two frames that a moment is between, and how far it is from the first one to the second.</summary>
-	(int From, int To, float Between) At( float share )
-	{
-		var frame = share.Clamp( 0, 1 ) * (_hand.Length - 1);
-		return ((int)frame, Math.Min( (int)frame + 1, _hand.Length - 1 ), frame % 1);
+		var frame = (time * _frameRate).Clamp( 0, _frames.Length - 1 );
+		var (from, to, between) = (_frames[(int)frame], _frames[Math.Min( (int)frame + 1, _frames.Length - 1 )], frame % 1);
+		Transform Mix( Transform one, Transform other ) => Transform.Lerp( one, other, between, true );
+		return new( [.. from.Parts.Zip( to.Parts, Mix )], Mix( from.Left, to.Left ), Mix( from.Right, to.Right ), Mix( from.Gun, to.Gun ) );
 	}
 }

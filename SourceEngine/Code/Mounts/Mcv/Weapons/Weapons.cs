@@ -61,6 +61,9 @@ public sealed partial class MilitaryConflictVietnam
 
 	internal override bool AnchorsWeaponHold( Model body ) => FitsWeaponHolds( body );
 
+	/// <summary>The models of the M1 Garand and the flamethrowers have a hand bone, which is nowhere near the grip.</summary>
+	internal override bool IgnoresHandBones => true;
+
 	/// <summary>
 	/// How the holder's body holds a gun of a type, and its place in the weapon bar. Null for a type that isn't an ordinary gun.
 	/// </summary>

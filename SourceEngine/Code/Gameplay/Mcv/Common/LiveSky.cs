@@ -21,8 +21,13 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 	const int TileColumns = 32, TileRows = 8;
 	/// <summary>Side of a tile, in blocks.</summary>
 	const int TileBlocks = DomeWidth / DomeBlock / TileColumns;
-	/// <summary>Tiles that are out of view are refreshed once in this many frames, the others every frame.</summary>
+	/// <summary>Tiles that are out of view are refreshed this many times more rarely than the others.</summary>
 	const int HiddenShare = 8;
+	/// <summary>
+	/// How many times all texels are refreshed if the map's clouds don't move. Each refresh takes away a part of the noise, and after this
+	/// many there is nothing left to see of it.
+	/// </summary>
+	const int StillRounds = 12;
 	/// <summary>The order in which the game's reconstruction draws the sixteen pixels of a 4x4 block.</summary>
 	static readonly int[] BlockOrder = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -82,6 +87,12 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 		if ( !Box.IsValid() ) return;
 		// The still picture is what the sky box had before. In a copy of a scene that was drawing live, the box may have another live sky
 		if ( Still is null && Box.SkyMaterial is { } current && current != live && current.ShaderName != SkyShader ) Still = current;
+		updated = RealTime.Now;
+		if ( Live && FindMapSky() is { } map )
+		{
+			if ( map.live is not null && Box.SkyMaterial != map.live ) Box.SkyMaterial = map.live;
+			return;
+		}
 		var on = Live && !failed;
 		if ( on && !built ) on = Build();
 		var material = on ? live : Still;
@@ -150,8 +161,9 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 	}
 
 	/// <summary>
-	/// Draws the clouds into the dome: the whole dome on the first frame, and after that one texel of each block in view a frame. If the
-	/// map's clouds don't move, this stops once the dome has settled.
+	/// Draws the clouds into the dome: the whole dome on the first frame, and after that one texel of each block in view a frame. Without
+	/// wind it only does every other row of tiles, since then no more than the edges of the clouds change, and slowly. If the map's clouds
+	/// don't change at all, this stops once the dome has settled.
 	/// </summary>
 	void DrawClouds()
 	{
@@ -167,21 +179,22 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 			attributes.Set( "DomeFrame", new Vector4( 0, 0, 0, 1 ) );
 			march.Dispatch( DomeWidth, DomeHeight, 1 );
 		}
-		else if ( Sky.SimulationScale != 0 || frame <= 16 * 32 * HiddenShare )
+		else if ( Sky.SimulationScale != 0 || frame <= DomeBlock * DomeBlock * StillRounds * HiddenShare * RowShare )
 		{
 			attributes.Set( "DomeBlock", (float)DomeBlock );
 			var seen = FindSeenTiles();
 			// The tiles in view, each row's in runs that are next to each other
-			ChooseTexel( frame );
-			for ( var row = 0; row < TileRows; row++ )
+			ChooseTexel( frame / RowShare );
+			for ( var row = frame % RowShare; row < TileRows; row += RowShare )
 				for ( int from = 0, to; from < TileColumns; from = to + 1 )
 				{
 					for ( to = from; to < TileColumns && seen[to, row]; ) to++;
 					RefreshTiles( from, row, to - from, 1 );
 				}
-			// The tiles out of view, in one of every HiddenShare columns
-			ChooseTexel( frame / HiddenShare );
-			for ( var column = frame % HiddenShare; column < TileColumns; column += HiddenShare )
+			// The tiles out of view, in a few of the columns
+			var share = HiddenShare * RowShare;
+			ChooseTexel( frame / share );
+			for ( var column = frame % share; column < TileColumns; column += share )
 				for ( int from = 0, to; from < TileRows; from = to + 1 )
 				{
 					for ( to = from; to < TileRows && !seen[column, to]; ) to++;
@@ -191,17 +204,26 @@ public sealed partial class LiveSky : Component, Component.ExecuteInEditor
 		frame++;
 	}
 
+	/// <summary>True if the clouds stay where they are, because the map has no wind or gives them no time.</summary>
+	bool IsWindless => Sky.Speed == 0 || Sky.SimulationScale == 0;
+
+	/// <summary>One in this many rows of tiles is refreshed each frame.</summary>
+	int RowShare => IsWindless ? 2 : 1;
+
 	/// <summary>
 	/// How much of a refreshed texel is new, the rest being what it was. As in the game, that is a quarter at 60 frames a second and above,
-	/// and all of it at 30 and below, so that moving clouds don't smear when each texel waits longer for its turn.
+	/// and all of it at 30 and below, so that moving clouds don't smear when each texel waits longer for its turn. Without wind there is
+	/// nothing to smear, and it is always a quarter, which hides the noise of single refreshes.
 	/// </summary>
 	float NewShare()
 	{
+		const float least = 0.25f;
+		if ( IsWindless ) return least;
 		var now = RealTime.Now;
 		if ( lastTime > 0 ) frameTime = MathX.Lerp( frameTime, Math.Clamp( now - lastTime, 0.001f, 1 ), 0.1f );
 		lastTime = now;
 		var rate = Math.Clamp( (1 / frameTime - 30) / 30, 0, 1 );
-		return 0.25f + 0.75f * (1 - rate * rate * (3 - 2 * rate));
+		return least + (1 - least) * (1 - rate * rate * (3 - 2 * rate));
 	}
 
 	/// <summary>Chooses which texel of each block the next refreshes draw.</summary>

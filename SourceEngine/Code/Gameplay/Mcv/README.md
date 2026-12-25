@@ -72,7 +72,7 @@ Players find most of these in the game's settings under Military Conflict: Vietn
 | `mcv_sky_live` | on | Player | Draws the sky live with its clouds. Off shows the game's still picture of it |
 | `r_rainparticledensity` | 1 | Player | How much rain, ash and fog there is, from 0 to 10 |
 | `mcv_menu_names` | on | Player | Shows the names under this mount's icons in the spawn menu, and on an addon's spawnlist that needs this mount |
-| `mcv_own_arms` | off | Server | Weapons show your own player model's arms in first person instead of a soldier's |
+| `mcv_own_arms` | on | Server | Weapons show your own player model's arms in first person. Off shows a soldier's |
 | `mcv_objective_flags` | off | Server | Shows the flags of the conquest and capture the flag modes on maps |
 | `mcv_demolition_objects` | off | Server | Shows the explosives and crates of the demolition mode on maps |
 | `mcv_npc_loadout_year` | any | Server | US and VC soldiers only carry weapons first made by this year |

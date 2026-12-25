@@ -231,7 +231,7 @@ internal sealed class ArmsPose
 	}
 
 	/// <summary>The rotation of a palm, from the wrist and the first joints of the index finger and of the last finger.</summary>
-	static Rotation Palm( Transform wrist, Transform index, Transform last )
+	internal static Rotation Palm( Transform wrist, Transform index, Transform last )
 	{
 		Vector3 first = index.Position - wrist.Position, second = last.Position - wrist.Position;
 		return Rotation.LookAt( first + second, first.Cross( second ) );

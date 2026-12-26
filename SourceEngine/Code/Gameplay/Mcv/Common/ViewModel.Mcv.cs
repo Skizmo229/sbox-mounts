@@ -27,8 +27,8 @@ public partial class ViewModel
 	/// </summary>
 	private protected virtual bool EmptyReloadIsWhole => false;
 
-	/// <summary>The renderer of the body that the arms belong to.</summary>
-	private protected virtual SkinnedModelRenderer Wearer => _weapon.Holder?.Renderer;
+	/// <summary>The renderer of the body that the arms belong to. Null in the first frames, before the view model knows its weapon.</summary>
+	private protected virtual SkinnedModelRenderer Wearer => _weapon?.Holder?.Renderer;
 
 	/// <summary>Whether the reload that is playing is such a whole one.</summary>
 	bool EndsWithEmptyReload => EmptyReloadIsWhole && _clips.Incremental && _clips.EmptyReload is not null && Current == _clips.EmptyReload;

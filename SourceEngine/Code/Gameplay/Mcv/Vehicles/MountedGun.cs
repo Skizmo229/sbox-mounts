@@ -235,6 +235,8 @@ public sealed class MountedGun : BaseChair, Component.IDamageable, ITakesAmmunit
 	void Animate( PlayerController player, bool manned )
 	{
 		if ( !_animation.Ensure( Renderer, Sequences, "idle_inactive" ) ) return;
+		// The network can bring back the prefab's setting, with which nothing moves the model and the gun hangs below its mounting.
+		if ( !Renderer.UseAnimGraph ) Renderer.UseAnimGraph = true;
 		if ( manned != _wasManned ) _animation.Play( manned ? "activate" : "retract", restart: true );
 		else if ( _animation.Finished && _animation.Current is "activate" or "fire" ) _animation.Play( "idle" );
 		else if ( _animation.Finished && _animation.Current == "retract" ) _animation.Play( "idle_inactive" );

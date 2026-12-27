@@ -71,6 +71,16 @@ partial class MapLoader
 		for ( int plane = 1; plane < 4; plane++ )
 			amounts[plane] *= scale;
 	}
+
+	/// <summary>
+	/// Keeps the live sun off a four-layer surface that has no live sun shadows, such as the ground of the 3D skybox. Its lightmap already
+	/// holds the sun, and its shader would add the live one on top unless it knows the baked sun's light.
+	/// </summary>
+	private void LightOnlyByBakedSun( SourceMaterialOverrides bindings )
+	{
+		if ( !bindings.Flags["g_flSourceBakedSunShadows"] && _bakedShadowBindings.PropSun is var sun && sun != default )
+			bindings.Vectors["g_vSourceBakedSunColor"] = sun;
+	}
 }
 
 internal sealed partial class MapLightingBuilder

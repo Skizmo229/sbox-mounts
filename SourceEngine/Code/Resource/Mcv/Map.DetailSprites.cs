@@ -43,17 +43,30 @@ partial class MapLoader
 			if ( !bsp.IsSkyboxSprite( sprite, skybox ) )
 				continue;
 			// Sprites of the skybox face its camera, which hardly moves
-			var angles = skybox && sprite.FacesCamera
-				? new Angles( 0, MathF.Atan2( sprite.Origin.y - eye.y, sprite.Origin.x - eye.x ).RadianToDegree(), 0 )
-				: sprite.Angles;
+			var yaw = skybox && sprite.FacesCamera
+				? MathF.Atan2( sprite.Origin.y - eye.y, sprite.Origin.x - eye.x ).RadianToDegree()
+				: DetailYaw( sprite.Origin );
 			var key = ((int)MathF.Floor( sprite.Origin.x / DetailCellSize ), (int)MathF.Floor( sprite.Origin.y / DetailCellSize ));
 			if ( !cells.TryGetValue( key, out var vertices ) )
 				cells.Add( key, vertices = [] );
-			AddDetailCard( vertices, sprite, Rotation.From( angles ) );
+			AddDetailCard( vertices, sprite, Rotation.FromYaw( yaw ) );
 		}
 
 		foreach ( var (key, vertices) in cells )
 			BuildDetailCell( vertices, material, $"{(skybox ? "skybox_" : "")}detail_{key.X}_{key.Y}.vmdl", parent, skybox );
+	}
+
+	/// <summary>
+	/// The direction that a sprite faces, in degrees. The game doesn't use the angles in the map, which follow the ground. It stands every
+	/// sprite upright and works out a direction from its place that looks random.
+	/// </summary>
+	static float DetailYaw( Vector3 origin )
+	{
+		var spread = Spread( origin.x ) + Spread( origin.y );
+		return (Fraction( spread / 2 + 0.5f ) - 0.5f) * 360 + 45;
+
+		static float Spread( float place ) => MathF.Sign( place ) * Fraction( place / 10 );
+		static float Fraction( float value ) => value - MathF.Floor( value );
 	}
 
 	/// <summary>Adds the four corners of a sprite's card, counterclockwise from the upper left one.</summary>
@@ -129,7 +142,12 @@ partial class MapLoader
 		var material = Material.Create( $"{ResourcePrefix}/{path}_detail.vmat",
 			"shaders/source1/mcv/detail_sprite.shader", anonymous: false );
 		material.Set( "g_tColor", texture );
-		material.Set( "AlphaReference", parameters.Float( "$alphatestreference", 0.5f ) );
+		// Without a value of its own, a material of the game cuts at the engine's 0.7
+		material.Set( "AlphaReference", parameters.Float( "$alphatestreference", 0.7f ) );
+		// The game hands its shaders three times the sun's light, and the one for grass divides by the scale of its lightmaps
+		const float liveShare = 3 / 16f;
+		if ( bsp.ImportedSunIndex is >= 0 and var sun )
+			material.Set( "LiveSun", bsp.worldLights[sun].Intensity * liveShare );
 		return material;
 	}
 }

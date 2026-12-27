@@ -41,8 +41,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool IsDemolitionObject( string className ) =>
 		className is "vietnam_demolition_target" or "vietnam_demolition_controller";
 	/// <summary>
-	/// The map's picture in the game's own play menu. The game has none for its night maps, so those get the picture of the same place by
-	/// day.
+	/// The map's picture in the game's own play menu. A night version of a map isn't part of the game and has none, so
+	/// it gets the picture of the same place by day.
 	/// </summary>
 	internal override string MapPicture( string map )
 	{
@@ -68,6 +68,10 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HasMapSunShafts => true;
 	/// <summary>The game itself draws them for only 400 to 1024 inches, as each map's env_cascade_light says.</summary>
 	internal override (float Range, int Layers) SunShadows => (6000, 3);
+	/// <summary>
+	/// The game has none. They would darken every tuft of grass from the inside and draw streaks on the ground around it.
+	/// </summary>
+	internal override bool HasContactShadows => false;
 	internal override bool HasMapSpotlights => true;
 	internal override bool HasMapTrains => true;
 	/// <summary>
@@ -135,6 +139,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	// Materials
 
 	internal override string ResolveShader( string shader ) => shader == "character" ? "vertexlitgeneric" : base.ResolveShader( shader );
+	internal override bool HasFlowingWater => true;
 	internal override bool HasTreeSway => true;
 	internal override bool HasWorldPhong => true;
 	internal override bool HasSrgbTint => true;

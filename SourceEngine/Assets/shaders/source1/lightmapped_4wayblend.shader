@@ -83,6 +83,7 @@ public struct FourWayBlend : ISurface
 	float3 SourceEnvMaskTransformV = float3( 0, 1, 0 );
 	bool FogEnabled = true;
 	[Attribute( "SourceWaterFog" )] float4 SourceWaterFog;
+	[Attribute( "SourceWaterFogPlane" )] float4 SourceWaterFogPlane;
 	float SourceAlphaTestReference = 0.5;
 	float SourceLightmapScale = 1;
 	float3 SourceBakedSunColor;
@@ -250,6 +251,7 @@ public struct FourWayBlend : ISurface
 	}
 
 #include "mcv/four_way_sun.slangh"
+#include "mcv/four_way_water.slangh"
 
 	float4 SampleLightmap( SurfaceInput<Varyings> i, float3 n, float3 detailLighting )
 	{
@@ -314,6 +316,7 @@ public struct FourWayBlend : ISurface
 			color += ( reflection - light.IndirectSpecular ) * light.SpecularOcclusion;
 		}
 		float4 result = float4( FogEnabled ? lighting.Fog( color ) : color, o.Opacity );
+		if ( SourceWaterFog.w > 0 && any( SourceBakedSunColor > 0 ) ) return UnderWater( i, result );
 		if ( SourceWaterFog.w > 0 )
 		{
 			float fog = saturate( SourceWaterFog.w / i.ScreenPosition.w );

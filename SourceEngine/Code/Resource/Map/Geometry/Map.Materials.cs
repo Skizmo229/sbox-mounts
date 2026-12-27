@@ -40,6 +40,7 @@ partial class MapLoader
 				{
 					bindings.Features["F_SOURCE_LIGHTMAP"] = 1;
 					bindings.Features["F_SOURCE_LIGHTMAP_HDR"] = bsp.Hdr ? 1 : 0;
+					LightOnlyByBakedSun( bindings );
 				}
 				else
 					bindings.Integers["g_nSourceLightmap"] = bsp.Hdr ? 2 : 1;

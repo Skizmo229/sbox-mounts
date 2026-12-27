@@ -24,6 +24,8 @@ float Samples < Attribute( "SunShaftSamples" ); >;
 
 // However the settings arrive, the march ends
 static const int MaximumSamples = 64;
+// The game stops marching once the air has swallowed all but this much of what is behind it
+static const float SmallestTransmittance = 1e-9;
 
 struct VertexInput
 {
@@ -64,16 +66,22 @@ float4 MainPs( PixelInput i ) : SV_Target0
 	ray /= distance;
 	// The game's depth runs out at the draw distance, which bends far distances towards it
 	float reach = 1 / ( 1 / distance + 1 / DrawDistance );
-	int count = clamp( (int)Samples, 1, MaximumSamples );
+	// More samples make thicker haze, because the extinction grows with each one. So a map with more than the maximum keeps its count, and
+	// each step here stands for several of its samples.
+	int stride = (int)ceil( max( Samples, 1 ) / MaximumSamples );
+	int count = max( (int)Samples, 1 ) / stride;
 	float stepLength = reach / count;
 	// Interleaved gradient noise hides the steps
 	float start = frac( 52.9829189 * frac( dot( i.position.xy, float2( 0.06711056, 0.00583715 ) ) ) );
 	float light = 0;
+	float transmittance = 1;
 	[loop]
-	for ( int s = 0; s < MaximumSamples && s < count; s++ )
+	for ( int s = 0; s < MaximumSamples && s < count && transmittance >= SmallestTransmittance; s++ )
 	{
-		float depth = Extinction * ( s + 1 );
-		light += exp( -depth ) * ( 1 - exp( -2 * depth ) ) * SunVisibility( g_vCameraPositionWs.xyz + ray * ( ( s + start ) * stepLength ), i.position.xy );
+		float depth = Extinction * ( s * stride + 0.5 * ( stride + 1 ) );
+		transmittance *= exp( -depth * stepLength );
+		float3 place = g_vCameraPositionWs.xyz + ray * ( ( s + start ) * stepLength );
+		light += exp( -depth ) * ( 1 - exp( -2 * depth ) ) * SunVisibility( place, i.position.xy );
 	}
 	float phase = ( 1 - Mie * Mie ) / ( 4 * 3.14159265 * pow( 1 + Mie * Mie - 2 * Mie * dot( ray, ToSun ), 1.5 ) );
 	float c = light * stepLength * Scattering * phase;

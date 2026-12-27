@@ -114,6 +114,11 @@ public abstract partial class SourceGameMount
 	/// to load.
 	/// </summary>
 	internal virtual bool WrapsMissingTextureFrames => false;
+	/// <summary>
+	/// Whether water is drawn the way Military Conflict: Vietnam does it: with ripples in world space that can follow a flow map, and
+	/// reflections that are added on top. Also whether a material with $beachfoam draws surf.
+	/// </summary>
+	internal virtual bool HasFlowingWater => false;
 	/// <summary>Whether VertexLitGeneric materials with $treeswayenabled move their vertices in the wind.</summary>
 	internal virtual bool HasTreeSway => false;
 	/// <summary>
@@ -242,6 +247,8 @@ public abstract partial class SourceGameMount
 	/// farther out. 0 leaves either number to the engine.
 	/// </summary>
 	internal virtual (float Range, int Layers) SunShadows => default;
+	/// <summary>Whether the sun also casts the engine's contact shadows: short ones, worked out from what is on the screen.</summary>
+	internal virtual bool HasContactShadows => true;
 	/// <summary>
 	/// The material of a picture of the whole sky, which one of the map's entities names, or null. It takes the place of the six-sided sky
 	/// in the map's settings.

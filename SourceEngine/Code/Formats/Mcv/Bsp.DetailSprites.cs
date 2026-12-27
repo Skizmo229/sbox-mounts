@@ -4,7 +4,6 @@ namespace Source1;
 
 /// <summary>A detail sprite of a map, such as a tuft of grass: a flat picture that stands on the ground.</summary>
 /// <param name="Origin">Where the sprite stands.</param>
-/// <param name="Angles">How the sprite is turned.</param>
 /// <param name="UpperLeft">The upper left corner in the sprite's own plane, in inches right of and above the origin.</param>
 /// <param name="LowerRight">The lower right corner, in the same way.</param>
 /// <param name="UpperLeftUv">Texture coordinates of the upper left corner.</param>
@@ -12,7 +11,7 @@ namespace Source1;
 /// <param name="Light">The baked light on the sprite.</param>
 /// <param name="Leaf">The BSP leaf that the sprite is in.</param>
 /// <param name="FacesCamera">Whether the sprite turns to the camera.</param>
-internal readonly record struct BspDetailSprite( Vector3 Origin, Angles Angles,
+internal readonly record struct BspDetailSprite( Vector3 Origin,
 	Vector2 UpperLeft, Vector2 LowerRight, Vector2 UpperLeftUv, Vector2 LowerRightUv,
 	Color Light, int Leaf, bool FacesCamera );
 
@@ -60,7 +59,7 @@ internal partial class BspFile
 	static BspDetailSprite[] ParseDetailSprites( byte[] data )
 	{
 		// A detail prop: origin (at byte 0), angles (12), number of its shape (24), leaf (26), light in three bytes and an exponent (28),
-		// how it is turned (40), type (44), scale (48). It is turned by its angles (0) or to the camera (1, or 2 to stay upright).
+		// how it is turned (40), type (44), scale (48). It has a direction of its own (0) or faces the camera (1, or 2 to stay upright).
 		const int stride = 52;
 		var position = 0;
 		var modelCount = ReadStaticPropCount( data, ref position, 128, "Detail-prop models" );
@@ -79,11 +78,9 @@ internal partial class BspFile
 			ValidateRange( index, 1, shapeCount, "Detail sprite index" );
 			var shape = shapes + index * 32;
 			var scale = BitConverter.ToSingle( data, position + 48 );
-			var angles = ReadStaticPropVector( data, position + 12 );
 			var exponent = MathF.Pow( 2, (sbyte)data[position + 31] ) / 255;
 			sprites.Add( new(
 				ReadStaticPropVector( data, position ),
-				new Angles( angles.x, angles.y, angles.z ),
 				Pair( 0 ) * scale,
 				Pair( 8 ) * scale,
 				Pair( 16 ),

@@ -1,3 +1,4 @@
+using System;
 using Sandbox.Rendering;
 
 namespace Source1;
@@ -23,16 +24,18 @@ public sealed class MapSunShafts : BasePostProcess<MapSunShafts>
 	[Property] public float Mie { get; set; } = 0.5f;
 	/// <summary>The distance in inches that the haze is limited to (vol_drawdist).</summary>
 	[Property] public float DrawDistance { get; set; } = 4096;
-	/// <summary>How many steps each ray from the viewer takes through the air (vol_samples).</summary>
+	/// <summary>
+	/// How many steps each ray from the viewer takes through the air (vol_samples). More of them also make the haze thicker.
+	/// </summary>
 	[Property] public int Samples { get; set; } = 16;
 
-	/// <summary>What the game multiplies the light of the shafts by, measured from pictures of the game.</summary>
-	[Property] public float Strength { get; set; } = 4 / 255f;
+	/// <summary>
+	/// What the light of the shafts is multiplied by. The game hands its shaders three times the sun's light, and the shader of the shafts
+	/// divides by 255.
+	/// </summary>
+	[Property] public float Strength { get; set; } = 3 / 255f;
 	/// <summary>Multiplies the scattering.</summary>
 	[Property] public float Density { get; set; } = 1;
-
-	/// <summary>The most steps that the shader takes, however many are asked for.</summary>
-	internal const int MaximumSamples = 64;
 
 	static Material material;
 
@@ -46,7 +49,7 @@ public sealed class MapSunShafts : BasePostProcess<MapSunShafts>
 		Attributes.Set( "SunShaftScattering", Scattering * Density );
 		Attributes.Set( "SunShaftMie", Mie.Clamp( 0, 0.99f ) );
 		Attributes.Set( "SunShaftDistance", DrawDistance );
-		Attributes.Set( "SunShaftSamples", (float)Samples.Clamp( 1, MaximumSamples ) );
+		Attributes.Set( "SunShaftSamples", (float)Math.Max( Samples, 1 ) );
 		Blit( BlitMode.Simple( material, Stage.BeforePostProcess, 100 ), "Source sun shafts" );
 	}
 }

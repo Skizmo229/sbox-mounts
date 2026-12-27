@@ -6,9 +6,9 @@ internal sealed partial class SourceMaterialBuilder
 {
 	private Material CreateWater( VmtParameters parameters, TextureTransforms transforms, MaterialAlpha alpha, TextureAnimation? animation, string resourceName )
 	{
-		var material = CreateShaderMaterial( "shaders/source1/water.shader", resourceName, translucent: true );
-		material.SetFeature( "F_RENDER_BACKFACES", parameters.Boolean( "$nocull" ) ? 1 : 0 );
 		var aboveWater = parameters.Boolean( "$abovewater", true );
+		var material = CreateShaderMaterial( WaterShader( aboveWater ), resourceName, translucent: true );
+		material.SetFeature( "F_RENDER_BACKFACES", parameters.Boolean( "$nocull" ) ? 1 : 0 );
 		var normal = parameters.String( "$normalmap" );
 		SurfaceTexture normalTexture = null;
 		if ( !string.IsNullOrWhiteSpace( normal ) )
@@ -49,8 +49,9 @@ internal sealed partial class SourceMaterialBuilder
 		material.Set( "g_vSourceCheapWaterDistances", new Vector2( parameters.Float( "$cheapwaterstartdistance", 500 ), parameters.Float( "$cheapwaterenddistance", 1000 ) ) );
 		material.Set( "g_flSourceWaterBlend", parameters.Float( "$reflectblendfactor", 1 ) );
 		material.Set( "g_flSourceBlurRefract", parameters.Boolean( "$blurrefract" ) );
+		var flows = BindFlow( material, parameters );
 		foreach ( var key in new[] { "$flowmap", "$basetexture", "$lightmapwaterfog" } )
-			if ( parameters.Contains( key ) )
+			if ( parameters.Contains( key ) && !(flows && key == "$flowmap") )
 				Log.Trace( $"{FullPath}: water {key} is not represented; rendering normal-map water without that input." );
 
 		transforms.Get( transforms.Contains( "$bumptransform" ) ? "$bumptransform" : "$normalmaptransform" ).Bind( material, "Normal" );

@@ -11,7 +11,7 @@ partial class MapLoader
 		if ( controller is null )
 			return null;
 
-		return CreateFog( world, controller, bsp.Hdr, radial: Host.HasRadialFog );
+		return CreateFog( world, controller, bsp.Hdr, radial: Host.UsesRadialFog );
 	}
 
 	internal static MapEntity SelectFogController( IEnumerable<MapEntity> entities )

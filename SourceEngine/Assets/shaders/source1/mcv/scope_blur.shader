@@ -1,6 +1,7 @@
-// The world behind a scope, out of focus while the eye is on the lens. ScopeBlurPass 0 gathers what lies past the gun at a quarter of
-// the screen's size, 1 and 2 blur that across and down, once to a middling and once to the full width, and 3 lays those over the scene
-// by each pixel's own distance.
+// Blurs the world around a scope while the player looks through the lens.
+//	ScopeBlurPass 0: gathers what is out of focus, at a quarter of the screen's size
+//	ScopeBlurPass 1, 2: blur that horizontally and vertically, once to a medium and once to the full width
+//	ScopeBlurPass 3: blends those over the scene by each pixel's distance
 #include "sbox/pass.slangh"
 #include "sbox/post/shared.slangh"
 #include "sbox/classes/depth.slangh"
@@ -20,18 +21,18 @@ SamplerState LinearClamp < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAM
 SamplerState PointClamp < Filter( POINT ); AddressU( CLAMP ); AddressV( CLAMP ); >;
 
 int ScopeBlurPass < Attribute( "ScopeBlurPass" ); >;
-// The widest a point spreads from its middle, in pixels of a picture 1080 high
+// Largest radius of the blur, in pixels of a screen 1080 high
 float ScopeBlurRadius < Attribute( "ScopeBlurRadius" ); >;
-// The share of that which the middling picture has
+// Radius of the medium blur, as a fraction of that
 float ScopeBlurMiddle < Attribute( "ScopeBlurMiddle" ); Default( 0.4 ); >;
-// How far passes 1 and 2 spread it, as a standard deviation in the same pixels
+// Standard deviation of passes 1 and 2, in the same pixels
 float ScopeBlurDeviation < Attribute( "ScopeBlurDeviation" ); >;
-// Where it starts to go soft, and how much further until it's as soft as it gets
+// x: distance where the blur starts, y: how much farther until it is at its largest, in inches
 float2 ScopeBlurFocus < Attribute( "ScopeBlurFocus" ); Default2( 60, 60 ); >;
 
-// Samples either way of a pixel, and how many deviations out the last one lies
-static const int Taps = 10;
-static const float Reach = 2.5;
+static const int TapsPerSide = 10;
+// The last tap is this many standard deviations from the pixel
+static const float KernelExtent = 2.5;
 
 struct VertexInput
 {
@@ -58,23 +59,24 @@ PixelInput MainVs( VertexInput i )
 float Softness( float2 pixel )
 {
 	float z = Depth::GetLinear( clamp( floor( pixel ), 0, g_vViewportSize - 1 ) + 0.5 );
-	// Nothing was drawn there: the sky
+	// The sky
 	if ( !( z > 0 && z < 1000000 ) ) return 1;
 	return saturate( ( z - ScopeBlurFocus.x ) / max( ScopeBlurFocus.y, 0.01 ) );
 }
 
-// Colour times its share, and the share: the gun and what is close by stay out of it, so they don't smear into the distance
+// Returns the color times its weight, and the weight. The gun and everything else in focus have none, so they don't smear into the
+// distance.
 float4 Gather( float2 uv )
 {
-	float2 middle = uv * g_vViewportSize;
+	float2 center = uv * g_vViewportSize;
 	float4 sum = 0;
 	[unroll]
 	for ( int n = 0; n < 4; n++ )
 	{
-		float2 at = middle + float2( n & 1, n >> 1 ) * 2 - 1;
-		float share = min( Softness( at - 0.5 ), Softness( at + 0.5 ) );
+		float2 at = center + float2( n & 1, n >> 1 ) * 2 - 1;
+		float weight = min( Softness( at - 0.5 ), Softness( at + 0.5 ) );
 		float3 color = min( ScopeBlurScene.SampleLevel( LinearClamp, at * g_vInvViewportSize, 0 ).rgb, 65000 );
-		sum += float4( color, 1 ) * share;
+		sum += float4( color, 1 ) * weight;
 	}
 	return sum / 4;
 }
@@ -83,24 +85,24 @@ float4 Blur( float2 uv, float2 axis )
 {
 	uint width, height, levels;
 	ScopeBlurInput.GetDimensions( 0, width, height, levels );
-	float2 step = axis / float2( width, height ) * ( ScopeBlurDeviation * height / 1080 * Reach / Taps );
+	float2 step = axis / float2( width, height ) * ( ScopeBlurDeviation * height / 1080 * KernelExtent / TapsPerSide );
 	float4 sum = 0;
 	float weight = 0;
 	[unroll]
-	for ( int k = -Taps; k <= Taps; k++ )
+	for ( int k = -TapsPerSide; k <= TapsPerSide; k++ )
 	{
-		float at = k * Reach / Taps;
-		float w = exp( -0.5 * at * at );
+		float deviations = k * KernelExtent / TapsPerSide;
+		float w = exp( -0.5 * deviations * deviations );
 		sum += ScopeBlurInput.SampleLevel( LinearClamp, uv + step * k, 0 ) * w;
 		weight += w;
 	}
 	return sum / weight;
 }
 
-float3 Layer( Texture2D from, float2 uv, float3 otherwise )
+float3 SampleLayer( Texture2D from, float2 uv, float3 fallback )
 {
 	float4 layer = from.SampleLevel( LinearClamp, uv, 0 );
-	return layer.a > 0.001 ? layer.rgb / layer.a : otherwise;
+	return layer.a > 0.001 ? layer.rgb / layer.a : fallback;
 }
 
 float4 Combine( PixelInput i )
@@ -109,14 +111,15 @@ float4 Combine( PixelInput i )
 	float radius = softness * ScopeBlurRadius * g_vViewportSize.y / 1080;
 	if ( radius <= 1 ) discard;
 	float4 scene = ScopeBlurScene.SampleLevel( PointClamp, i.uv, 0 );
-	float3 slight = Layer( ScopeBlurSlight, i.uv, scene.rgb );
-	float3 middling = Layer( ScopeBlurMiddling, i.uv, slight );
-	float3 full = Layer( ScopeBlurInput, i.uv, middling );
-	// Two pictures mixed spread light as far as one in between would when they're weighed by the squares of their widths
-	float squared = softness * softness, middle = ScopeBlurMiddle * ScopeBlurMiddle;
+	float3 slight = SampleLayer( ScopeBlurSlight, i.uv, scene.rgb );
+	float3 medium = SampleLayer( ScopeBlurMiddling, i.uv, slight );
+	float3 full = SampleLayer( ScopeBlurInput, i.uv, medium );
+	// Variances add up, so mixing two blurs by the squares of their radii spreads light as far as a single blur in between
+	float variance = softness * softness;
+	float mediumVariance = ScopeBlurMiddle * ScopeBlurMiddle;
 	float3 color = lerp( scene.rgb, slight, saturate( ( radius - 1 ) / 3 ) );
-	color = lerp( color, middling, saturate( squared / middle ) );
-	return float4( lerp( color, full, saturate( ( squared - middle ) / ( 1 - middle ) ) ), scene.a );
+	color = lerp( color, medium, saturate( variance / mediumVariance ) );
+	return float4( lerp( color, full, saturate( ( variance - mediumVariance ) / ( 1 - mediumVariance ) ) ), scene.a );
 }
 
 [shader( "pixel" )]

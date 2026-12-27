@@ -1,15 +1,13 @@
 using System;
-using Part = Source1.MapTrains.Part;
-using Kinds = Source1.MapTrains.Kinds;
+using static Source1.MapTrains;
 
 namespace Source1;
 
-// The scenery that moves along paths.
+// Scenery that moves along paths.
 partial class MapLoader
 {
 	/// <summary>
-	/// Loads path_track, a point of a path that a func_tracktrain moves along. The first point brings all the trains with it. The trains
-	/// themselves can start outside of the 3D skybox that their path goes through.
+	/// The first path_track of a map brings all of its trains, which themselves can start outside of the 3D skybox that their path is in.
 	/// </summary>
 	private sealed class TrainPathLoader : EntityLoader
 	{
@@ -18,126 +16,122 @@ partial class MapLoader
 
 	private sealed partial class EntityBuilder
 	{
-		/// <summary>Whether the trains of the map have been added.</summary>
-		bool _hasTrains;
+		bool _hasBuiltTrains;
 
-		/// <summary>
-		/// Adds the trains that carry props, with their paths and the entities that drive them. A train that carries nothing only times
-		/// other events, and those aren't handled.
-		/// </summary>
+		/// <summary>Adds the trains that carry props. The others only time other events, and those aren't handled.</summary>
 		public void BuildTrains()
 		{
-			if ( _hasTrains ) return;
-			_hasTrains = true;
-			var names = bsp.Entities.Where( entity => entity.Get( "classname" ) == "func_tracktrain" )
+			if ( _hasBuiltTrains ) return;
+			_hasBuiltTrains = true;
+			var trainNames = bsp.Entities.Where( entity => entity.Get( "classname" ) == "func_tracktrain" )
 				.Select( entity => entity.Get( "targetname" ) ).Where( name => !string.IsNullOrEmpty( name ) )
 				.ToHashSet( StringComparer.OrdinalIgnoreCase );
 			var props = bsp.Entities.Where( entity => entity.Get( "classname" ) == "prop_dynamic"
-				&& names.Contains( entity.Get( "parentname", "" ) ) ).ToArray();
+				&& trainNames.Contains( entity.Get( "parentname", "" ) ) ).ToArray();
 			if ( props.Length == 0 ) return;
 			var trains = new GameObject( World, false, "trains" ).AddComponent<MapTrains>();
 			foreach ( var prop in props )
 			{
-				trains.Riders.Add( new()
+				trains.CarriedProps.Add( new()
 				{
 					Name = prop.Get( "targetname", "" ),
-					Train = prop.Get( "parentname" ),
-					Place = new( prop.Vector( "origin" ), Rotation.From( prop.Angles ) )
+					TrainName = prop.Get( "parentname" ),
+					InitialTransform = new( prop.Vector( "origin" ), Rotation.From( prop.Angles ) )
 				} );
-				// Like its train, a prop can start outside of the 3D skybox, where nothing else would add it.
+				// A prop can start outside of the 3D skybox too, where nothing else would add it
 				if ( skybox && !bsp.IsActiveSkyboxEntity( prop, ReadEntityAngles ) )
 					FindEntityLoader( "prop_dynamic", owner.Host ).Load( this, prop );
 			}
-			AddTrainParts( trains );
+			AddTrainEntities( trains );
 			trains.GameObject.Enabled = true;
 		}
 
-		/// <summary>Adds every entity that has to do with the trains: those that tell them something, and those that they tell.</summary>
-		void AddTrainParts( MapTrains trains )
+		/// <summary>Adds every entity that is connected with the trains, directly or through others.</summary>
+		void AddTrainEntities( MapTrains trains )
 		{
-			var names = trains.Riders.SelectMany( rider => new[] { rider.Train, rider.Name } ).Where( name => name.Length > 0 )
+			var names = trains.CarriedProps.SelectMany( prop => new[] { prop.TrainName, prop.Name } ).Where( name => name.Length > 0 )
 				.ToHashSet( StringComparer.OrdinalIgnoreCase );
-			var left = bsp.Entities.Select( ReadTrainPart ).Where( part => part is not null ).ToList();
-			var parts = new List<Part>();
+			var remaining = bsp.Entities.Select( ReadTrainEntity ).Where( entity => entity is not null ).ToList();
+			var entities = new List<TrainEntity>();
 			while ( true )
 			{
-				var found = left.Where( part => names.Contains( part.Name ) || names.Contains( part.Next )
-					|| part.Lines.Any( line => names.Contains( line.Target ) ) ).ToArray();
+				var found = remaining.Where( entity => names.Contains( entity.Name ) || names.Contains( entity.NextPoint )
+					|| entity.Connections.Any( connection => names.Contains( connection.Target ) ) ).ToArray();
 				if ( found.Length == 0 ) break;
-				foreach ( var part in found )
+				foreach ( var entity in found )
 				{
-					left.Remove( part );
-					// A map can have the same sound several times over to make it louder.
-					bool IsSame( Part other ) => other.Name == part.Name && other.Sound == part.Sound;
-					if ( part.Kind == Kinds.Sound && parts.Any( IsSame ) ) continue;
-					parts.Add( part );
-					string[] others = [part.Name, part.Next, .. part.Lines.Select( line => line.Target )];
+					remaining.Remove( entity );
+					// A map can have the same sound several times to make it louder
+					bool IsSame( TrainEntity other ) => other.Name == entity.Name && other.SoundPath == entity.SoundPath;
+					if ( entity.Kind == TrainEntityKind.Sound && entities.Any( IsSame ) ) continue;
+					entities.Add( entity );
+					string[] others = [entity.Name, entity.NextPoint, .. entity.Connections.Select( connection => connection.Target )];
 					names.UnionWith( others.Where( name => name.Length > 0 ) );
 				}
 			}
-			trains.Parts = parts;
+			trains.Entities = entities;
 		}
 
-		/// <summary>One of the entities that can have to do with a train, or null for any other.</summary>
-		Part ReadTrainPart( MapEntity entity )
+		/// <summary>Null for an entity that can't be connected with a train.</summary>
+		TrainEntity ReadTrainEntity( MapEntity entity )
 		{
-			Kinds? kind = entity.Get( "classname" ) switch
+			TrainEntityKind? kind = entity.Get( "classname" ) switch
 			{
-				"path_track" => Kinds.Point,
-				"func_tracktrain" => Kinds.Train,
-				"math_counter" => Kinds.Counter,
-				"logic_timer" => Kinds.Timer,
-				"logic_relay" => Kinds.Relay,
-				"logic_auto" => Kinds.Start,
-				"ambient_generic" => Kinds.Sound,
+				"path_track" => TrainEntityKind.PathPoint,
+				"func_tracktrain" => TrainEntityKind.Train,
+				"math_counter" => TrainEntityKind.Counter,
+				"logic_timer" => TrainEntityKind.Timer,
+				"logic_relay" => TrainEntityKind.Relay,
+				"logic_auto" => TrainEntityKind.MapSpawn,
+				"ambient_generic" => TrainEntityKind.Sound,
 				_ => null
 			};
 			if ( kind is null ) return null;
-			var isTrain = kind == Kinds.Train;
-			var speed = entity.Number( "speed" );
-			var full = entity.Number( "startspeed" );
+			var isTrain = kind == TrainEntityKind.Train;
+			var initialSpeed = entity.Number( "speed" );
+			var maxSpeed = entity.Number( "startspeed" );
 			return new()
 			{
 				Kind = kind.Value,
 				Name = entity.Get( "targetname", "" ),
-				Next = isTrain || kind == Kinds.Point ? entity.Get( "target", "" ) : "",
+				NextPoint = isTrain || kind == TrainEntityKind.PathPoint ? entity.Get( "target", "" ) : "",
 				Position = entity.Vector( "origin" ),
-				Off = entity.Integer( "StartDisabled" ) != 0,
-				// The game calls the full speed of a train "startspeed", and "speed" is what it has at first.
-				Speed = full > 0 ? full : speed > 0 ? speed : 100,
-				Moves = isTrain && speed > 0,
-				Wheels = entity.Number( "wheels" ),
-				Height = entity.Number( "height" ),
-				Value = entity.Number( "startvalue" ),
+				StartsDisabled = entity.Integer( "StartDisabled" ) != 0,
+				// In the game, "startspeed" is a train's full speed and "speed" the one at first
+				MaxSpeed = maxSpeed > 0 ? maxSpeed : initialSpeed > 0 ? initialSpeed : 100,
+				StartsMoving = isTrain && initialSpeed > 0,
+				WheelBase = entity.Number( "wheels" ),
+				HeightAbovePath = entity.Number( "height" ),
+				InitialValue = entity.Number( "startvalue" ),
 				Min = entity.Number( "min" ),
 				Max = entity.Number( "max" ),
 				Interval = entity.Number( "RefireTime" ),
-				Sound = kind == Kinds.Sound ? SoundPath( entity.Get( "message", "" ) ) : null,
-				Lines = [.. ReadTrainLines( entity )]
+				SoundPath = kind == TrainEntityKind.Sound ? FindSoundPath( entity.Get( "message", "" ) ) : null,
+				Connections = [.. ReadOutputConnections( entity )]
 			};
 		}
 
-		/// <summary>The path of a sound, whose name can have marks in front that say how to play it. Null if the game lacks it.</summary>
-		string SoundPath( string wave )
+		/// <summary>The name can have characters in front that say how to play the sound. Null if the game lacks it.</summary>
+		string FindSoundPath( string wave )
 		{
 			var file = wave.Replace( '\\', '/' ).TrimStart( '*', '#', '~', ')', '/' );
 			return owner.Host.GetContentPath( $"sound/{file}", owner.ContentRoot ) is { } path ? $"{path}.vsnd" : null;
 		}
 
-		static IEnumerable<MapTrains.Line> ReadTrainLines( MapEntity entity )
+		static IEnumerable<OutputConnection> ReadOutputConnections( MapEntity entity )
 		{
 			foreach ( var (key, value) in entity.KeyValues )
 			{
 				if ( !value.Contains( '\x1b' ) ) continue;
-				var line = BspEntityConnection.Read( key, value );
+				var connection = BspEntityConnection.Read( key, value );
 				yield return new()
 				{
-					Event = key,
-					Target = line.Target,
-					Input = line.Input,
-					Value = line.Parameter,
-					Delay = line.Delay,
-					Once = line.FireCount == 1
+					Output = key,
+					Target = connection.Target,
+					Input = connection.Input,
+					Parameter = connection.Parameter,
+					Delay = connection.Delay,
+					FiresOnce = connection.FireCount == 1
 				};
 			}
 		}

@@ -138,7 +138,7 @@ public abstract partial class SourceGameMount : BaseGameMount
 				context.Add( ResourceType.Scene, $"{resource.Path}_skybox", new RespawnMapLoader( resource.Path, skybox: true ) { Flags = ResourceFlags.DeveloperOnly } );
 		}
 
-		MountModels( context, current.Resources.Where( resource => resource.Factory.Type == ResourceType.Model ).Select( resource => resource.Path ) );
+		MountExtraModels( context, current.Resources.Where( resource => resource.Factory.Type == ResourceType.Model ).Select( resource => resource.Path ) );
 		PlayerStarts = CommonPlayerStarts.Concat( PlayerStartClasses ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		MountDecals( context, current );
 		MountSoundscapes( context, current );

@@ -15,7 +15,7 @@ static partial class MountedEffects
 
 	public static GameObject Attach( string name, GameObject parent, string mountName, Transform? transform = null )
 	{
-		var prefab = Affordable( name, mountName );
+		var prefab = FindPrefabWithinLimit( name, mountName );
 		if ( !prefab.IsValid() || !parent.IsValid() ) return null;
 		var effect = prefab.Clone( new CloneConfig { Parent = parent, Transform = transform ?? Transform.Zero, StartEnabled = false } );
 		effect.NetworkMode = NetworkMode.Never;
@@ -36,7 +36,7 @@ static partial class MountedEffects
 
 	public static GameObject Spawn( string name, Transform transform, string mountName, Vector3? endPoint = null )
 	{
-		var prefab = Affordable( name, mountName );
+		var prefab = FindPrefabWithinLimit( name, mountName );
 		if ( !prefab.IsValid() ) return null;
 		var effect = prefab.Clone( new CloneConfig { Transform = transform, StartEnabled = false } );
 		effect.NetworkMode = NetworkMode.Never;

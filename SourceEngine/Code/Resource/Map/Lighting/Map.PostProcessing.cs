@@ -67,7 +67,7 @@ partial class MapLoader
 		private void BuildPostProcessing()
 		{
 			postProcessing = SourcePostProcessing.Read( bsp.Entities );
-			if ( owner.Host.HasTonemapCurves ) postProcessing.ReadCurves();
+			if ( owner.Host.ReadsTonemapCurves ) postProcessing.ReadCurves();
 			var volume = CreatePostProcessVolume( World, "source post processing", new SceneVolume { Type = SceneVolume.VolumeTypes.Infinite } );
 			AddGlobalEffects( postProcessing.Master, ConfigureTonemapping( volume, postProcessing.Global, bsp.Hdr, postProcessing.Rate ) );
 			var globalCorrections = postProcessing.Corrections.Values.Where( correction => correction.IsGlobal && correction.Enabled && correction.Weight > 0 ).ToArray();

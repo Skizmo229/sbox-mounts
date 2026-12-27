@@ -456,7 +456,7 @@ public partial class ProjectileWeapon : Weapon
 		var (origin, velocity) = LaunchTransform( eye, forward, inherited, style );
 		var radius = IsLauncher ? damage * 2 : ExplosionRadius;
 		attacker = ResolveLaunchAttacker( attacker );
-		if ( Kind == Projectile.Kinds.Grenade && style != ThrowStyle.Overhand && !OwnsUnderhandThrow )
+		if ( Kind == Projectile.Kinds.Grenade && style != ThrowStyle.Overhand && !UnderhandUsesOwnProjectile )
 		{
 			var roll = style == ThrowStyle.Roll;
 			var rotation = roll ? Rotation.From( 0, Rotation.LookAt( forward ).Yaw(), -90 ) : Rotation.Identity;

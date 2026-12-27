@@ -1,56 +1,53 @@
 namespace Source1.Mcv;
 
 /// <summary>
-/// An aircraft that somebody else's code can fly. The mount only makes its model: pointing ahead along x, standing on the ground, with a
-/// bone for all that turns round and nothing solid where that is. How the aircraft flies, what is in it and where people sit is up to
-/// whoever uses it.
+/// The model of an aircraft for an addon to fly: pointing ahead along x, standing on the ground, with a bone for all that turns and nothing
+/// solid where that is. How it flies and where people sit is up to the addon.
 /// </summary>
 internal sealed record AircraftShape
 {
+	/// <summary>Name of the part that is left when all of <see cref="BreakawayParts"/> are cut out.</summary>
+	internal const string RemainderPart = "body";
+
 	/// <summary>
-	/// Where all of the aircraft's model comes from, as for a vehicle. Only the pieces, how they are turned and moved, and the weight and
-	/// collision are used.
+	/// The model files, and how they are turned and moved. Of the rest of a vehicle's shape, only mass, collision and excluded boxes are
+	/// used.
 	/// </summary>
-	public required VehicleShape Whole { get; init; }
-	/// <summary>All that turns round: rotors, propellers and wheels.</summary>
-	public required Rotor[] Rotors { get; init; }
+	public required VehicleShape Airframe { get; init; }
+	/// <summary>Rotors, propellers and wheels.</summary>
+	public required SpinningPart[] SpinningParts { get; init; }
+	/// <summary>
+	/// The parts that the aircraft can come apart into. Each is cut out of what the parts before it leave, and has a model of its own with
+	/// the bones of the whole aircraft, so that all of them fit together.
+	/// </summary>
+	public BreakawayPart[] BreakawayParts { get; init; } = [];
 
 	/// <summary>A rotor, a propeller or a wheel.</summary>
-	/// <param name="Bone">The name of its bone.</param>
-	/// <param name="Hub">Its middle.</param>
-	/// <param name="Boxes">What goes round with it: all that lies wholly in one of these.</param>
-	public readonly record struct Rotor( string Bone, Vector3 Hub, params BBox[] Boxes );
+	/// <param name="Hub">The point that it turns about.</param>
+	/// <param name="Boxes">Whatever lies wholly in one of these turns with it.</param>
+	public readonly record struct SpinningPart( string Bone, Vector3 Hub, params BBox[] Boxes );
 
-	/// <summary>
-	/// The parts that the aircraft can come apart into, for whoever wants that. Each has a model of its own, with the same bones, so that
-	/// they all fit together. Each is cut out of what the parts before it leave, and what is left in the end is one more part.
-	/// </summary>
-	public Part[] Parts { get; init; } = [];
+	/// <summary>What lies in a box, of all that goes with one bone.</summary>
+	/// <param name="Name">The end of its model's name.</param>
+	/// <param name="Bone">Name of the bone, or null for the body.</param>
+	/// <param name="Box">Null for all that goes with the bone.</param>
+	public readonly record struct BreakawayPart( string Name, string Bone, BBox? Box = null );
 
-	/// <summary>A part that the aircraft can come apart into: what lies in a box, of all that goes with one bone.</summary>
-	/// <param name="Name">What the part is called in the name of its model.</param>
-	/// <param name="Bone">The bone, or null for the body.</param>
-	/// <param name="Box">The box, or null for all that goes with the bone.</param>
-	public readonly record struct Part( string Name, string Bone, BBox? Box = null );
-
-	/// <summary>The name of the part that is left in the end.</summary>
-	internal const string Rest = "body";
-
-	/// <summary>Where the model of a part is in the mount.</summary>
-	public string PathOf( string part )
-	{
-		var folder = System.IO.Path.GetDirectoryName( Whole.Path )?.Replace( '\\', '/' );
-		return $"{folder}/parts/{System.IO.Path.GetFileNameWithoutExtension( Whole.Path )}_{part}.mdl";
-	}
-
-	/// <summary>The body, and after it one bone for each of the rotors.</summary>
+	/// <summary>The body, and after it one bone for each spinning part.</summary>
 	public VehicleShape.Bone[] Bones =>
 	[
-		new( VehicleShape.Body, null, Transform.Zero ),
-		.. Rotors.Select( rotor => new VehicleShape.Bone( rotor.Bone, VehicleShape.Body, new( rotor.Hub ) ) )
+		new( VehicleShape.BodyBone, null, Transform.Zero ),
+		.. SpinningParts.Select( part => new VehicleShape.Bone( part.Bone, VehicleShape.BodyBone, new( part.Hub ) ) )
 	];
 
-	/// <summary>Which of the bones a piece of the model goes with, by the box around the piece. 0 is the body.</summary>
-	public byte BoneOf( BBox part ) =>
-		(byte)(System.Array.FindIndex( Rotors, rotor => rotor.Boxes.Any( box => box.Contains( part ) ) ) + 1);
+	/// <summary>Number in <see cref="Bones"/> of the bone that a piece of the model with these bounds goes with.</summary>
+	public byte FindBoneIndex( BBox bounds ) =>
+		(byte)(System.Array.FindIndex( SpinningParts, spinning => spinning.Boxes.Any( box => box.Contains( bounds ) ) ) + 1);
+
+	/// <summary>Path of a breakaway part's model in the mount.</summary>
+	public string GetPartPath( string partName )
+	{
+		var folder = System.IO.Path.GetDirectoryName( Airframe.Path )?.Replace( '\\', '/' );
+		return $"{folder}/parts/{System.IO.Path.GetFileNameWithoutExtension( Airframe.Path )}_{partName}.mdl";
+	}
 }

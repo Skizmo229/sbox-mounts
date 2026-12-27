@@ -244,7 +244,7 @@ public partial class ViewModel : BaseWeaponModel
 		var replacing = ReplaceHands && HandsModel.Length > 0;
 		if ( replacing && hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( data?.SeparateHandsModel ) ) ) return;
 		var retiring = !replacing && hands.IsValid();
-		UpdateSeparateHands( replacing && hands?.HasReplacement == true ? null : data?.HandsFor( Wearer?.Model ), !retiring );
+		UpdateSeparateHands( replacing && hands?.HasReplacement == true ? null : data?.HandsFor( ArmsBodyRenderer?.Model ), !retiring );
 		if ( retiring && (!_separateHands.IsValid() || _separateHands.Renderer.SceneModel.IsValid() && _separateHands.Renderer.Enabled) )
 		{
 			// Keep animating the current pair until the survivor mesh can take its place.
@@ -576,7 +576,7 @@ public partial class ViewModel : BaseWeaponModel
 		_reloading = false;
 		// A magazine can be ready while the action layer is still returning the hand to the grip.
 		if ( !_clips.Incremental && _animation?.Current is { } current && _animation.ActionLayers.ContainsKey( current ) ) return;
-		Play( (EndsWithEmptyReload ? null : ReloadStages.End) ?? IdleClip );
+		Play( (IsPlayingFullReload ? null : ReloadStages.End) ?? IdleClip );
 	}
 
 	public override void OnReloadCancel()

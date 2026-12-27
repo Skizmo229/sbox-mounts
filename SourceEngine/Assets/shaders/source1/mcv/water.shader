@@ -1,6 +1,6 @@
-// Military Conflict: Vietnam's Water, seen from above: what's behind the surface, tinted and fogged by the water's depth, with a
-// reflection of an environment map (or a planar one) added on top. Its ripples lie in world space and can follow a flow map: two
-// layers of them drift along the flow and fade into each other. The surface seen from below uses ../water.shader.
+// Military Conflict: Vietnam's Water, seen from above: the scene behind the surface, tinted and fogged by the water's depth, plus a planar
+// reflection or an environment map. With a flow map, the ripples lie in world space, and two layers of them drift along the flow and
+// cross-fade. The surface seen from below uses ../water.shader.
 import sbox.surface.v1;
 
 #include "../source_surface.slangh"
@@ -20,13 +20,13 @@ public struct McvWater : ISurface
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool SourceProxies;
 
-	// Each texture's sampling (SourceSample), and the animated normal map's frames by bindless slot
+	// Sampler settings of each texture, for SourceSample
 	int NormalSampling;
 	int SourceFlowSampling;
 	int SourceFlowNoiseSampling;
-	int SourceNormalFrames;
+	int SourceNormalFrames; // bindless slot of the animated normal map
 
-	// The planar captures (SourceWater): reflection and refraction views by bindless slot and where they lie in their targets
+	// Reflection and refraction views captured by the SourceWater component: bindless slots, and the viewports in their targets
 	[Attribute( "SourceEntityHeat" )] float SourceEntityHeat;
 	[Attribute( "SourceWaterReflectionIndex" )] int SourceWaterReflection;
 	[Attribute( "SourceWaterRefractionIndex" )] int SourceWaterRefraction;
@@ -52,10 +52,10 @@ public struct McvWater : ISurface
 	bool FogEnabled = true;
 
 	float SourceHasFlow;
-	// Repeats of the flow map for each of the mesh's texture coordinates, repeats of the ripples for each inch, their strength, and
-	// repeats of the noise for each inch
+	// x: repeats of the flow map per texture coordinate, y: repeats of the ripples per inch, z: strength of the ripples, w: repeats of the
+	// noise per inch
 	float4 SourceFlowScale = float4( 1, 0.01, 1, 0 );
-	// Seconds between two starts of a layer, and how far a layer drifts in that time, in repeats of the ripples
+	// x: half of the seconds that a layer of ripples runs before it restarts, y: how far it drifts in that time, in repeats of the ripples
 	float2 SourceFlowTime = float2( 1, 1 );
 
 	// alpha.hlsl's and frames.hlsl's: a wave with a period (x) waves the alpha; more than one frame (y) animates the normal
@@ -74,7 +74,7 @@ public struct McvWater : ISurface
 #include "../source_surface_methods.slangh"
 
 	static const float WaterRoughness = 0.02;
-	// The depth from which refraction, tint and reflection fade in at the shore, as a share of the depth that the water's fog reaches
+	// Depth where refraction and reflection start at the shore, as a fraction of the fog's depth
 	static const float ShoreDepth = 0.05;
 
 	float4 NormalTexel( float2 uv, float frame )
@@ -84,17 +84,16 @@ public struct McvWater : ISurface
 		return SourceSample( Normal, uv, NormalSampling );
 	}
 
-	// The ripples of a flow map
 	float3 FlowNormal( SurfaceInput i, float2 uv )
 	{
-		float2 place = float2( i.Position.x, -i.Position.y );
-		// Each spot starts its layers at a time of its own, so that the whole water doesn't pulse
+		float2 position = float2( i.Position.x, -i.Position.y );
+		// The noise offsets the phase from place to place, so that the water doesn't pulse as a whole
 		float phase = i.Time / ( 2 * SourceFlowTime.x )
-			+ SourceSample( SourceFlowNoise, place * SourceFlowScale.w, SourceFlowNoiseSampling ).g;
+			+ SourceSample( SourceFlowNoise, position * SourceFlowScale.w, SourceFlowNoiseSampling ).g;
 		float2 flow = SourceSample( SourceFlow, uv * SourceFlowScale.x, SourceFlowSampling ).xy * 2 - 1;
 		float2 drift = flow * SourceFlowTime.y;
-		float2 ripples = place * SourceFlowScale.y;
-		// A layer starts somewhere else each time, and is out of sight then
+		float2 ripples = position * SourceFlowScale.y;
+		// Each layer jumps to another part of the texture when it restarts, which happens while it is faded out
 		float first = frac( phase + 0.5 );
 		float second = frac( phase );
 		float2 firstUv = ripples + ( phase + 0.5 - first ) * 0.311 + 0.5 + first * drift;
@@ -104,7 +103,7 @@ public struct McvWater : ISurface
 		return float3( bump, sqrt( max( 1 - dot( bump, bump ), 0 ) ) );
 	}
 
-	// The normal in world space, and in w how far it bends what is seen through the water
+	// xyz: normal in world space, w: strength of the refraction
 	float4 WaterNormal( SurfaceInput i, float frame )
 	{
 		float2 uv = SourceUv( i.Uv, SourceNormalTransformU, SourceNormalTransformV, SourceNormalScroll,
@@ -137,15 +136,15 @@ public struct McvWater : ISurface
 		return clamp( position, 0, 1 / g_vInvViewportSize - 1 );
 	}
 
-	// What is behind the water at a pixel, and in w how deep the water is there, as a share of the depth that its fog reaches
-	float4 Behind( SurfaceInput i, float2 position )
+	// xyz: color of the scene behind the water at a pixel, w: depth of the water there, as a fraction of the fog's depth
+	float4 SceneBehind( SurfaceInput i, float2 position )
 	{
 		float2 uv = saturate( CalculateViewportUv( position ) );
 		if ( SourceWaterHasRefraction )
 		{
 			float4 captured = Bindless::GetTexture2D( SourceWaterRefraction ).SampleLevel( SourceTrilinearClamp,
 				SourceWaterRefractionViewport.xy + uv * SourceWaterRefractionViewport.zw, 0 );
-			// Whatever is drawn additively in that view, such as surf, also adds to the depth
+			// Additive things in that view, such as surf, also add to the alpha
 			return float4( captured.rgb, saturate( captured.a ) );
 		}
 		float3 scene = SourceScene.SampleLevel( SourceTrilinearClamp, uv * g_vFrameBufferCopyInvSizeAndUvScale.zw, 0 ).rgb;
@@ -154,9 +153,9 @@ public struct McvWater : ISurface
 			return float4( scene, 1 );
 		float3 receiver = Depth::GetWorldPosition( position );
 		float height = i.Camera.z - receiver.z;
-		float share = abs( height ) < 0.0001 ? 0 : saturate( ( i.Position.z - receiver.z ) / height );
+		float underwaterFraction = abs( height ) < 0.0001 ? 0 : saturate( ( i.Position.z - receiver.z ) / height );
 		float viewDepth = Depth::Linearize( Depth::GetNormalized( position ), position );
-		return float4( scene, saturate( share * viewDepth / max( SourceFogEnd - SourceFogStart, 0.001 ) ) );
+		return float4( scene, saturate( underwaterFraction * viewDepth / max( SourceFogEnd - SourceFogStart, 0.001 ) ) );
 	}
 
 	float3 Reflection( SurfaceInput i, float4 normal, float2 bend, float depth )
@@ -169,12 +168,12 @@ public struct McvWater : ISurface
 		}
 		if ( SourceHasEnvCube < 0.5 )
 			return 0;
-		// The game makes up for a planar reflection that it stores at a quarter of its brightness, and does so for environment maps too
+		// The game stores planar reflections at a quarter of their brightness and multiplies by 4, also for environment maps
 		const float gain = 4;
-		// The game keeps these maps in a format that ends at 16, which dims the sun in them
-		const float brightest = 16;
+		// The largest value in the game's format for these maps, which dims the sun in them
+		const float maxValue = 16;
 		float3 direction = 2 * dot( normal.xyz, i.View ) * normal.xyz - dot( normal.xyz, normal.xyz ) * i.View;
-		float3 mirrored = min( SourceEnvCubeLinear.Sample( SourceCubeSampler, direction ).rgb, brightest );
+		float3 mirrored = min( SourceEnvCubeLinear.Sample( SourceCubeSampler, direction ).rgb, maxValue );
 		return mirrored * SourceReflectTint * gain;
 	}
 #endif
@@ -189,13 +188,13 @@ public struct McvWater : ISurface
 		o.Unlit = true;
 		o.Fog = false;
 
-		// The ripples bend the view to the right and ahead by where they lean, level with the ground
+		// The ripples shift the view sideways and ahead by their slope
 		float2 ahead = normalize( i.CameraDirection.xy + 1e-5 );
 		float2 bend = float2( dot( normal.xy, float2( ahead.y, -ahead.x ) ), dot( normal.xy, ahead ) ) * normal.w;
 		float2 pixel = i.ScreenPosition.xy;
-		float4 straight = Behind( i, pixel );
-		float4 bent = Behind( i, pixel + bend * straight.w * SourceRefractAmount / g_vInvViewportSize );
-		// What the bent view finds in front of the water isn't behind it
+		float4 straight = SceneBehind( i, pixel );
+		float4 bent = SceneBehind( i, pixel + bend * straight.w * SourceRefractAmount / g_vInvViewportSize );
+		// A refracted ray that hits something in front of the water doesn't count
 		float4 behind = bent.w >= ShoreDepth ? bent : straight;
 		float depth = i.Skybox ? 1 : behind.w;
 

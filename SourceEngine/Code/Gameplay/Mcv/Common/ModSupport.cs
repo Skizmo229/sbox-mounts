@@ -1,10 +1,9 @@
 namespace Source1.Mcv;
 
 /// <summary>
-/// Tells addons what they can expect of this mount. Mods.md, one folder up, lists what each version brought. An addon should first look for
-/// this type by its name, because older versions of the mount don't have it.
+/// Tells addons what this mount offers them. Mods.md, one folder up, lists what each version brought. Older mounts don't have this type, so
+/// an addon should look for it by name first. It is a component because the scripts of an addon see no other classes.
 /// </summary>
-// This class is a component because the scripts of an addon don't see any other kind of class.
 [Hide]
 public sealed class ModSupport : Component
 {

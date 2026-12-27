@@ -3,7 +3,7 @@ using Source1.Valve;
 
 namespace Source1.Mcv;
 
-/// <summary>How Military Conflict: Vietnam's map files differ from those of other later Source games.</summary>
+/// <summary>How this game's map files differ from those of other later Source games.</summary>
 internal sealed class MapFormat : LaterMapFormat
 {
 	/// <summary>Static prop version 12 is CS:GO's version 11 followed by the prop's LOD distance scale.</summary>
@@ -16,8 +16,8 @@ internal sealed class MapFormat : LaterMapFormat
 	internal override int? MultiblendLump => 63;
 
 	/// <summary>
-	/// Only surfaces with these two materials are triggers. The trigger flag is also on thousands of ordinary walls and floors, up to two
-	/// in five of a map's surfaces.
+	/// The trigger flag is also on thousands of ordinary walls and floors, up to two in five of a map's surfaces. Only surfaces with these
+	/// two materials are triggers.
 	/// </summary>
 	internal override bool IsTriggerSurface( string material ) =>
 		material.StartsWith( "tools/toolstrigger", StringComparison.OrdinalIgnoreCase )

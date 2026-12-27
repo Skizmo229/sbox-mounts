@@ -12,7 +12,7 @@ internal sealed class ModelLoader( string fullPath, bool mirrored = false ) : Re
 	{
 		// A synchronous caller can wait for an existing worker read without pumping the main thread.
 		var pending = _prepared;
-		Host.WaitUndisturbed( pending );
+		Host.BlockUntilRead( pending );
 		var source = pending is null ? Host.ReadSourceModel( fullPath, animated: true ) : pending.GetAwaiter().GetResult();
 		var model = source.Build( Path, mirrored );
 		if ( model.IsValid() && !model.IsError )

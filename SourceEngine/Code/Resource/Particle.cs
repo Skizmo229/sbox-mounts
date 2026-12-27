@@ -33,7 +33,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 
 		var root = parent is null ? new GameObject( true, system.Name ) : new GameObject( parent, true, system.Name );
 		if ( parent is null ) root.AddComponent<TemporaryEffect>().BecomeOrphan = true;
-		if ( parent is null ) AddLimit( root, system );
+		if ( parent is null ) AddPlayLimit( root, system );
 
 		var import = new SystemImport( this, system, root, parentImport );
 		import.Run( delay );
@@ -294,7 +294,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 		{
 			var name = Name( op ).ToLowerInvariant();
 			if ( name is not ("color random" or "pre-age noise" or "lifetime pre-age noise") ) CheckStrengthFade( op );
-			if ( ExtraInitializer( name, op ) ) return;
+			if ( TryExtraInitializer( name, op ) ) return;
 			switch ( name )
 			{
 				case "pre-age noise":
@@ -537,7 +537,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 			switch ( field )
 			{
 				case LifetimeField:
-					effect.Lifetime = new ParticleFloat( Lasting( min ), Lasting( max ) );
+					effect.Lifetime = new ParticleFloat( ClampLifetime( min ), ClampLifetime( max ) );
 					break;
 				case RadiusField:
 					effect.InitialScale = new ParticleFloat( min * 2, max * 2 );
@@ -640,7 +640,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 			var name = Name( op ).ToLowerInvariant();
 			if ( name is not ("rotation spin roll" or "distance to control points scale" or "remap distance to control point to scalar")
 				&& (name != "oscillate scalar" || (int)op.Number( "oscillation field", 7 ) != 7) ) CheckStrengthFade( op );
-			if ( ExtraOperator( name, op ) ) return;
+			if ( TryExtraOperator( name, op ) ) return;
 			switch ( name )
 			{
 				case "movement basic":
@@ -758,7 +758,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 						break;
 					}
 					if ( !ControlPointZero( op, "control_point_number" ) ) break;
-					if ( StartsPastFade( op ) ) break;
+					if ( IsLockIneffective( op ) ) break;
 					var fadeStart = op.Number( "start_fadeout_min", 1 );
 					var fadeEnd = op.Number( "end_fadeout_max", 1 );
 					// Respawn's distance fade range lets go as the particle gets that far from the control point; at its launch
@@ -1145,7 +1145,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 		void ApplyVelocity()
 		{
 			if ( velocity.HasWorld ) effect.InitialVelocity = VectorRange( velocity.WorldMin, velocity.WorldMax );
-			if ( !velocity.HasLocal || AddLateVelocity() ) return;
+			if ( !velocity.HasLocal || TryAddLateVelocity() ) return;
 
 			var local = root.AddComponent<SourceParticleInitialVelocity>();
 			local.LocalSpace = true;
@@ -1269,7 +1269,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				ModelRenderer( op );
 				return;
 			}
-			if ( ExtraRenderer( name, op ) ) return;
+			if ( TryExtraRenderer( name, op ) ) return;
 			if ( name is not "render_animated_sprites" and not "render_sprite_trail" and not "render_rope" )
 			{
 				Skip( op );
@@ -1282,7 +1282,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				&& !loader.TryMaterial( material, name == "render_rope", out source, out parameters, out sourceTexture ) ) return;
 
 			// Visibility-proxy flashes are camera effects. Their flat texture would draw as a world-space rectangle.
-			if ( parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0 && !DrawsWhileVisible( op ) )
+			if ( parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0 && !TryAddVisibilityProxy( op ) )
 			{
 				Skip( op, "camera visibility proxy" );
 				return;
@@ -1312,7 +1312,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				effect.SnapToFrame = source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase ) && !parameters.Boolean( "$blendframes", true );
 				effect.SequenceTime = 0;
 				effect.SequenceId = new ParticleFloat( sequenceMin, sequenceMax + 0.999f );
-				ColorShapes( name, material, source, parameters, sourceTexture );
+				ApplyColoredShapes( name, material, source, parameters, sourceTexture );
 				effect.SequenceFitToLifetime = op.Boolean( "animation_fit_lifetime" );
 				var span = sheet.Sequences[sequenceMin].FrameSpan;
 				var rate = op.Number( "animation rate", trail ? 0.1f : 1 );
@@ -1323,7 +1323,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 					Unsupported.Add( "sequences with different durations (timed from the first)" );
 			}
 
-			if ( bend is null && source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
+			if ( refractNormal is null && source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
 			{
 				Unsupported.Add( $"Refract material, not drawn ({material})" );
 				return;
@@ -1350,7 +1350,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				return;
 			}
 
-			var renderer = bend is null ? AddRenderer( source, parameters, sourceTexture ) : AddRefractRenderer( parameters );
+			var renderer = refractNormal is null ? AddRenderer( source, parameters, sourceTexture ) : AddRefractRenderer( parameters );
 			spriteCard = source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase );
 			if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
 				effect.Tint = effect.Tint.WithAlpha( Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ) );

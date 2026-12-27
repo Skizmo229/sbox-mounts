@@ -3,35 +3,15 @@ using System;
 namespace Source1.Mcv;
 
 /// <summary>
-/// Lets any character's component say which side the character captures flags for. This goes before the rules in
-/// <see cref="Teams.SideOf"/>.
-/// </summary>
-public interface ICaptureTeam
-{
-	/// <summary>"US", "VC", "German", "Soviet" or "Zombies", or null for a character that can't capture flags.</summary>
-	string CaptureTeam { get; }
-}
-
-/// <summary>
-/// Says which side someone is on. Implemented by Soldier and Zombie (Npcs) and, for the uniform and the loadout of a player, by
-/// PlayerSoldier (Objects). Asked for by <see cref="Teams"/>.
-/// </summary>
-internal interface ITeamMember
-{
-	/// <summary>The side, or null for none.</summary>
-	Teams.FlagSide? Team { get; }
-}
-
-/// <summary>
-/// Tells who is on which side: players by the uniform they wear or the loadout they carry, the game's soldiers and zombies, and any
-/// character with <see cref="ICaptureTeam"/>. A player with neither uniform nor loadout is neutral.
+/// Tells who is on which side: players by the uniform that they wear or the loadout that they carry, the game's soldiers and zombies, and
+/// any character with <see cref="ICaptureTeam"/>. A player with neither uniform nor loadout is neutral.
 /// </summary>
 [Hide]
 public sealed class Teams : Component
 {
 	/// <summary>
-	/// The sides of the game's wars, which a flag can belong to. This type is inside a component because the engine only sends other
-	/// players types that it knows, and it knows the public types of components.
+	/// The sides of the game's wars, which a flag can belong to. Nested in a component because the engine only sends types that it knows to
+	/// other players, among them the public types of components.
 	/// </summary>
 	public enum FlagSide
 	{
@@ -39,20 +19,18 @@ public sealed class Teams : Component
 		US,
 		VC,
 		Zombies,
-		/// <summary>The Germans of the Second World War, who fight all the other sides.</summary>
+		/// <summary>Second World War. They fight all other sides.</summary>
 		German,
-		/// <summary>
-		/// The Soviets of the Second World War, who fight the Germans and are at peace with both sides of the war in Vietnam.
-		/// </summary>
+		/// <summary>Second World War. They fight the Germans, and are at peace with both sides of the war in Vietnam.</summary>
 		Soviet
 	}
 
 	/// <summary>Whether two sides leave each other and each other's flags alone.</summary>
-	internal static bool AtPeace( FlagSide one, FlagSide other ) => one == other
+	internal static bool AreAtPeace( FlagSide one, FlagSide other ) => one == other
 		|| one == FlagSide.Soviet && other is FlagSide.US or FlagSide.VC
 		|| other == FlagSide.Soviet && one is FlagSide.US or FlagSide.VC;
 
-	public static Color ColorOf( FlagSide side ) => side switch
+	public static Color GetTeamColor( FlagSide side ) => side switch
 	{
 		FlagSide.US => new Color( 0.35f, 0.6f, 1f ),
 		FlagSide.VC => new Color( 1f, 0.3f, 0.25f ),
@@ -62,7 +40,7 @@ public sealed class Teams : Component
 		_ => new Color( 0.85f, 0.85f, 0.85f )
 	};
 
-	public static string NameOf( FlagSide side ) => side switch
+	public static string GetTeamName( FlagSide side ) => side switch
 	{
 		FlagSide.US => "US",
 		FlagSide.VC => "Viet Cong",
@@ -72,7 +50,21 @@ public sealed class Teams : Component
 		_ => "no one"
 	};
 
-	/// <summary>The side that a word stands for, or null if it stands for none.</summary>
+	/// <summary>The side that someone captures flags for. Null for animals, characters of other games, and the dead.</summary>
+	public static FlagSide? GetCaptureTeam( GameObject go ) =>
+		go.IsValid() && Npcs.HealthOf( go ) is { Health: > 0 } ? GetTeam( go ) : null;
+
+	/// <summary>The side of someone alive or dead, or null for none.</summary>
+	internal static FlagSide? GetTeam( GameObject go )
+	{
+		if ( !go.IsValid() ) return null;
+		if ( go.Components.Get<ICaptureTeam>( FindMode.EnabledInSelf ) is { } own ) return Parse( own.CaptureTeam );
+		if ( go.GetComponent<PlayerController>() is { } player ) return GetPlayerTeam( player );
+		return go.GetComponent<ITeamMember>()?.Team;
+	}
+
+	internal static FlagSide GetPlayerTeam( PlayerController player ) => player.GetComponent<ITeamMember>()?.Team ?? FlagSide.Neutral;
+
 	static FlagSide? Parse( string team ) => team?.Trim().ToLowerInvariant() switch
 	{
 		"us" or "usa" or "american" => FlagSide.US,
@@ -83,26 +75,25 @@ public sealed class Teams : Component
 		_ => null
 	};
 
-	/// <summary>
-	/// The side that someone captures flags for, or null for those who can't capture any: animals, characters of other games, and the dead.
-	/// </summary>
-	public static FlagSide? SideOf( GameObject go ) => go.IsValid() && Npcs.HealthOf( go ) is { Health: > 0 } ? TeamOf( go ) : null;
-
-	/// <summary>The side that someone belongs to, alive or dead, or null for none.</summary>
-	internal static FlagSide? TeamOf( GameObject go )
-	{
-		if ( !go.IsValid() ) return null;
-		if ( go.Components.Get<ICaptureTeam>( FindMode.EnabledInSelf ) is { } own ) return Parse( own.CaptureTeam );
-		if ( go.GetComponent<PlayerController>() is { } player ) return OfPlayer( player );
-		return go.GetComponent<ITeamMember>()?.Team;
-	}
-
-	/// <summary>Everyone in a scene who may be on a side, once each.</summary>
-	internal static IEnumerable<GameObject> People( Scene scene ) => scene.GetAllComponents<PlayerController>().Select( x => x.GameObject )
+	/// <summary>Everyone who may be on a side.</summary>
+	internal static IEnumerable<GameObject> FindMembers( Scene scene ) => scene.GetAllComponents<PlayerController>()
+		.Select( x => x.GameObject )
 		.Concat( scene.GetAllComponents<ITeamMember>().OfType<Component>().Select( x => x.GameObject ) )
 		.Concat( scene.GetAllComponents<ICaptureTeam>().OfType<Component>().Select( x => x.GameObject ) )
 		.Distinct();
+}
 
-	/// <summary>The side a player is on by their uniform or loadout, or Neutral for a player with neither.</summary>
-	internal static FlagSide OfPlayer( PlayerController player ) => player.GetComponent<ITeamMember>()?.Team ?? FlagSide.Neutral;
+/// <summary>Lets any component say which side its character captures flags for, before all other rules of <see cref="Teams"/>.</summary>
+public interface ICaptureTeam
+{
+	/// <summary>"US", "VC", "German", "Soviet" or "Zombies", or null for a character that can't capture flags.</summary>
+	string CaptureTeam { get; }
+}
+
+/// <summary>
+/// Someone on a side: Soldier and Zombie (Npcs), and PlayerSoldier (Objects) for a player's uniform and loadout. For <see cref="Teams"/>.
+/// </summary>
+internal interface ITeamMember
+{
+	Teams.FlagSide? Team { get; }
 }

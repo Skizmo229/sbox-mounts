@@ -148,14 +148,14 @@ public sealed partial class WeaponWorldModel : BaseWeaponModel
 		ReleaseLeftHand();
 		Renderer.LocalTransform = _prefabGrip;
 		// Counter-Strike's dual Elites carry their second gun on the left hand bone.
-		var left = SecondGun ?? Renderer.Model.Bones.GetBone( "ValveBiped.Bip01_L_Hand" )
+		var left = LeftGunModelBone ?? Renderer.Model.Bones.GetBone( "ValveBiped.Bip01_L_Hand" )
 			?? (_weapon?.HoldType == WeaponHolds.DualPistols ? Renderer.Model.Bones.GetBone( "weapon_hand_L" ) : null);
 		if ( left is not null && Renderer.GetBoneObject( left ) is { } leftObject )
 		{
 			leftObject.Flags |= GameObjectFlags.ProceduralBone;
 			_leftHand = leftObject;
 		}
-		if ( HangsByGunBone() ) return;
+		if ( AttachesByGunBone() ) return;
 		var hand = Renderer.Model.Bones.GetBone( "ValveBiped.Bip01_R_Hand" );
 		if ( WristOffset( GameObject.Parent ) is not { } wrist ) return;
 		if ( hand is null && _weapon is Weapon { HoldGraph: not null }
@@ -194,7 +194,7 @@ public sealed partial class WeaponWorldModel : BaseWeaponModel
 		if ( !_leftHand.IsValid() ) return;
 		var hold = GameObject.Parent?.Components.GetInAncestors<SkinnedModelRenderer>()?.GetBoneObject( "hold_L" );
 		if ( hold is null || WristOffset( hold ) is not { } wrist ) return;
-		_leftHand.WorldTransform = _leftHand.Name == SecondGun?.Name ? SecondGunPlace( hold ) : _leftHand.Name == "weapon_hand_L" ? hold.WorldTransform : hold.WorldTransform.ToWorld( new Transform( wrist ) );
+		_leftHand.WorldTransform = _leftHand.Name == LeftGunModelBone?.Name ? GetLeftGunTransform( hold ) : _leftHand.Name == "weapon_hand_L" ? hold.WorldTransform : hold.WorldTransform.ToWorld( new Transform( wrist ) );
 	}
 
 	/// <summary>The holder's wrist, the hold bone's parent, relative to a hold bone object.</summary>

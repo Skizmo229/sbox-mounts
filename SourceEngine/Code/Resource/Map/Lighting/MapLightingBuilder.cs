@@ -162,12 +162,12 @@ internal sealed partial class MapLightingBuilder( BspFile bsp, MapLoader loader 
 			if ( light.Type == SkyLight )
 			{
 				var directional = go.AddComponent<DirectionalLight>();
-				directional.ContactShadows = loader.Host.HasContactShadows;
+				directional.ContactShadows = loader.Host.CastsContactShadows;
 				directional.IncludeStaticShadowCasters = true;
 				if ( !sunShadows )
 					directional.ShadowCascadeCount = 0;
-				else if ( loader.Host.SunShadows.Layers > 0 )
-					directional.ShadowCascadeCount = loader.Host.SunShadows.Layers;
+				else if ( loader.Host.SunShadowCascades > 0 )
+					directional.ShadowCascadeCount = loader.Host.SunShadowCascades;
 				component = directional;
 			}
 			else

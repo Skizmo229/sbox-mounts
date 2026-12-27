@@ -79,7 +79,7 @@ public partial class ViewModel
 		_burstAttacks = _plainClips.Burst is null ? [] : Activities( "ACT_VM_SECONDARYATTACK" );
 		_silencedClips = _plainClips.AttachSilencer is null ? null : WeaponClips.Resolve( model, this, "_SILENCED" );
 		_silencedAttacks = _silencedClips is null ? [] : Activities( "ACT_VM_PRIMARYATTACK_SILENCED" );
-		_switchedClips = ResolveSwitchedClips( model );
+		_alternateModeClips = ResolveAlternateModeClips( model );
 		_clips = _plainClips;
 		var suffix = (_weapon as Weapon)?.DeployedActivitySuffix ?? "_DEPLOYED";
 		_deployedFire = lookup.FindActivity( "ACT_VM_PRIMARYATTACK" + suffix );
@@ -90,7 +90,7 @@ public partial class ViewModel
 		if ( _pending == Draw ) _pending = DrawClip;
 		IsIncremental = _clips.Incremental;
 		_choices = [.. InteractionClips( lookup ), .. Choices( _plainClips ), .. _silencedClips is null ? [] : Choices( _silencedClips ),
-			.. _switchedClips is null ? [] : Choices( _switchedClips ),
+			.. _alternateModeClips is null ? [] : Choices( _alternateModeClips ),
 			.. _deployedClips is null ? [] : Choices( _deployedClips ), (_deployClip, false), (_undeployClip, false), (_deployedFire, false),
 			.. _hitSwings.Concat( _missSwings ).Concat( _primaryAttacks ).Concat( _burstAttacks ).Concat( _silencedAttacks ).Select( s => (s.Name, false) )];
 		if ( AdditionalActivityPrefix is { Length: > 0 } prefix )
@@ -139,7 +139,7 @@ public partial class ViewModel
 	void SelectClips() => _clips = _weapon switch
 	{
 		Weapon { UsesDeployedClips: true } => _deployedClips ?? _plainClips,
-		Weapon { UsesSwitchedClips: true } => _switchedClips ?? _plainClips,
+		Weapon { UsesAlternateModeClips: true } => _alternateModeClips ?? _plainClips,
 		BulletWeapon { Silenced: true } => _silencedClips ?? _plainClips,
 		_ => _plainClips
 	};

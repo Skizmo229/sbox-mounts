@@ -546,7 +546,7 @@ public sealed partial class AnimationPlayer : IDisposable
 				: null;
 			var incoming = action ?? _sequences.Get( name );
 			// The action already blends from its base pose using the authored fade.
-			var fromActionBase = action is not null && Current == BaseOf( action.Name );
+			var fromActionBase = action is not null && Current == GetActionBase( action.Name );
 			_fade = incoming is null || outgoing is null ? 0.08f
 				: !blend && (incoming.Snap || fromActionBase) ? 0 : MathF.Min( outgoing.FadeOut, incoming.FadeIn );
 			Current = name;

@@ -53,7 +53,7 @@ internal sealed partial class SourceModelBuilder
 			var sourceName = mdl.GetBodyPartName( part );
 			if ( string.IsNullOrWhiteSpace( sourceName ) )
 				sourceName = $"bodypart_{part}";
-			else if ( Host.BodyGroupTitle( FullPath, sourceName ) is { Length: > 0 } title )
+			else if ( Host.GetBodyGroupTitle( FullPath, sourceName ) is { Length: > 0 } title )
 				sourceName = title;
 			var name = sourceName;
 			for ( var suffix = 1; !usedNames.Add( name ); suffix++ )

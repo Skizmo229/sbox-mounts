@@ -20,7 +20,7 @@ partial class MapLoader
 			LocalScale = new Vector3( scale )
 		};
 		var component = skybox.AddComponent<Skybox3D>( false );
-		component.FogOverride = CreateFog( skybox, camera, bsp.Hdr, enabled: false, radial: Host.HasRadialFog );
+		component.FogOverride = CreateFog( skybox, camera, bsp.Hdr, enabled: false, radial: Host.UsesRadialFog );
 		component.SkyboxScene = scene;
 		component.Enabled = true;
 	}
@@ -51,7 +51,7 @@ partial class MapLoader
 			renderer.Enabled = true;
 		}
 
-		BuildWater( bsp, content, CreateFog( content, bsp.SkyCamera, bsp.Hdr, enabled: false, radial: Host.HasRadialFog ), skybox: true );
+		BuildWater( bsp, content, CreateFog( content, bsp.SkyCamera, bsp.Hdr, enabled: false, radial: Host.UsesRadialFog ), skybox: true );
 		BuildDetailSprites( bsp, content, skybox: true );
 		BuildWorldPhysics( bsp, content, skybox: true );
 		BuildEntities( bsp, content, skybox: true );

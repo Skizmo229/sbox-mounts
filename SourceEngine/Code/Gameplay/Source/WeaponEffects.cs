@@ -408,7 +408,7 @@ static partial class WeaponEffects
 			MountedEffects.Spawn( "slime_splash_03", new Transform( position, Rotation.LookAt( Vector3.Up ) ), mount );
 			return;
 		}
-		if ( WaterParticle( position, mount, size ) ) return;
+		if ( TrySpawnWaterParticle( position, mount, size ) ) return;
 		FlatQuad.WaterRipple( position, Vector3.Up, mount );
 		SplashDrops( position, mount, explosion: false );
 		SplashPlume( position, mount, 1 );

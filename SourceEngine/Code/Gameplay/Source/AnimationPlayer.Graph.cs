@@ -11,7 +11,7 @@ public sealed partial class AnimationPlayer
 		builder.WithSkeleton( targetSkeleton ?? _model.AnimationSkeleton() );
 		var clips = _model.AnimationClips();
 		var actions = ActionLayers.Values.SelectMany( variants => variants ).DistinctBy( s => s.Name ).ToDictionary( s => s.Name );
-		var maskedCells = MaskedCells( actions.Values );
+		var maskedCells = FindMaskedCells( actions.Values );
 		var fitted = retarget is null ? null : new Dictionary<string, Clip>( StringComparer.OrdinalIgnoreCase );
 		Clip ResolveClip( string name )
 		{
@@ -123,7 +123,7 @@ public sealed partial class AnimationPlayer
 
 		GraphBuilder.Node Parameter( SourceModelSequenceData.BlendAxis axis )
 		{
-			axis = SharedRange( axis );
+			axis = WidenToSharedRange( axis );
 			_axes.TryAdd( axis.Parameter, axis );
 			if ( poseParameters.TryGetValue( axis.Parameter, out var existing ) )
 				return existing;
@@ -186,7 +186,7 @@ public sealed partial class AnimationPlayer
 				GraphBuilder.Node pose;
 				if ( sequence.Delta )
 				{
-					var stand = BaseOf( name );
+					var stand = GetActionBase( name );
 					var layers = builder.Layers( aimedIdles.TryGetValue( stand, out var aimedIdle ) ? aimedIdle : aimedIdles[stand] = Playback( stand, true, solve: false ) );
 					foreach ( var target in sequence.IkTargets )
 						if ( GripHands is null || GripHands.ContainsKey( target.Bone ) )
@@ -196,12 +196,12 @@ public sealed partial class AnimationPlayer
 					pose = layers;
 					targets = targets.Concat( _sequences.Get( stand ).IkTargets ).DistinctBy( target => target.Bone );
 				}
-				else pose = WithRemainder( builder, Playback( name, loop, solve: false, cycle: cycle ), sequence, clip => builder.TimeControlledClip( ResolveClip( clip ), cycle, new() { SampleRootMotion = false } ) );
+				else pose = AddUnmaskedMotion( builder, Playback( name, loop, solve: false, cycle: cycle ), sequence, clip => builder.TimeControlledClip( ResolveClip( clip ), cycle, new() { SampleRootMotion = false } ) );
 
 				pose = SolveGrips( pose, targets );
 				if ( sequence.Snap ) return pose;
 				var fade = builder.Layers( pose );
-				fade.AddLayer( Playback( BaseOf( name ), true ), new() { Weight = idleWeight } );
+				fade.AddLayer( Playback( GetActionBase( name ), true ), new() { Weight = idleWeight } );
 				return fade;
 			}
 			if ( !clipLayers.TryGetValue( name, out var companions ) || companions.Length == 0 )
@@ -216,7 +216,7 @@ public sealed partial class AnimationPlayer
 					if ( companion.BlendGrid.All( cell => _model.AnimationClips()[cell].FrameCount <= 1 ) )
 						poseGrids[companion.Name] = grid;
 				}
-				layered.AddLayer( grid, new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true, Weight = LayerWeight( builder, _sequences.Get( name ), companion.Name, poseParameters ) } );
+				layered.AddLayer( grid, new() { BlendMode = GraphBuilder.LayerBlendMode.Additive, IgnoreEvents = true, Weight = CreateLayerWeight( builder, _sequences.Get( name ), companion.Name, poseParameters ) } );
 			}
 			GraphBuilder.Node result = adjustPose?.Invoke( name, layered ) ?? layered;
 			if ( !solve ) return result;

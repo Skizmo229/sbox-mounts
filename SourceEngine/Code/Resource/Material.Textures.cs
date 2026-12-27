@@ -150,11 +150,11 @@ internal sealed partial class SourceMaterialBuilder
 		path = VmtFile.NormalizePath( path, ".vtf" );
 		if ( UsesBlackTextureFallback( path ) )
 			return new SurfaceTexture( Texture.Black, new VtfHeader { Width = 1, Height = 1, Frames = 1, HiResFormat = VtfFormat.RGBA8888 } );
-		if ( IsBuiltInWhite( path ) ) return PlainWhite();
+		if ( IsBuiltInWhite( path ) ) return CreateWhiteTexture();
 
 		var source = Host.GetSourceTexture( path, contentRoot );
 		var selectedFrame = animation?.StaticFrame ?? (animation.HasValue ? 0 : frame);
-		if ( (animation?.StaticFrame is not null || Host.WrapsMissingTextureFrames) && (selectedFrame < 0 || selectedFrame >= source.Header.Frames) )
+		if ( (animation?.StaticFrame is not null || Host.FallsBackToFirstTextureFrame) && (selectedFrame < 0 || selectedFrame >= source.Header.Frames) )
 			selectedFrame = 0;
 		var animated = animation is { FrameRate: > 0 };
 		var texture = animated ? source.GetAnimationFrames() : source.GetFrame( selectedFrame );

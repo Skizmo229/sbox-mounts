@@ -1,4 +1,4 @@
-// Source's detail sprites, such as grass: alpha-tested cards drawn in their baked light and the live sun, with a light sway.
+// Source's detail sprites, such as grass: alpha-tested cards that sway, in their baked light and the live sun.
 import sbox.surface.v1;
 
 #include "sbox/system.slangh"
@@ -9,8 +9,8 @@ import sbox.surface.v1;
 public struct DetailSpriteVertex
 {
 	float3 Position : POSITION;
-	float3 Rise : NORMAL;   // from the foot of the card to this corner
-	float4 Right : TANGENT; // the card's right, and how far along it this corner's foot is from the card's origin
+	float3 Rise : NORMAL;   // from the card's foot to this corner
+	float4 Right : TANGENT; // xyz: the card's right, w: distance along it from the card's origin to this corner's foot
 	float4 Light : COLOR0;  // sRGB
 	float2 Uv : TEXCOORD0;
 }
@@ -24,7 +24,7 @@ public struct DetailSprite : ISurface
 	[Srgb, Opacity] Texture2D Color;
 	[Sampler( Filter.Anisotropic, Address.Wrap )] SamplerState CardFilter;
 	float AlphaReference = 0.7;
-	float3 LiveSun; // what the live sun adds, linear
+	float3 LiveSun; // what the live sun adds to a card in baked sunlight, linear
 
 	public SurfaceVertex BuildVertex( VertexInput v, VertexStageInput s, out Varyings values )
 	{
@@ -33,17 +33,17 @@ public struct DetailSprite : ISurface
 		float3 corner = mul( s.ObjectToWorld, float4( v.Position, 1 ) );
 		float3 foot = corner - rise;
 		float3 origin = foot - mul( (float3x3)s.ObjectToWorld, v.Right.xyz * v.Right.w );
-		// Cards far away are a bit larger, and one right at the camera sinks into the ground, so that it doesn't cover the view
-		float away = distance( origin, s.Camera );
-		float size = 0.95 + 0.2 * smoothstep( 1000, 3000, away );
+		// Distant cards are a bit larger. Cards right at the camera shrink into the ground, so that they don't cover the view.
+		float cameraDistance = distance( origin, s.Camera );
+		float size = 0.95 + 0.2 * smoothstep( 1000, 3000, cameraDistance );
 		foot = origin + ( foot - origin ) * size;
-		rise *= size * smoothstep( 20, 60, away );
-		// The game's grass sway (CS:GO's grass shader): the card's top bends along its own right by a wave over the card's origin,
-		// and ripples a little on all three axes by a slower wave over the corner's own place. h is the corner's height on the card.
-		float h = length( rise ) * ( rise.z < 0 ? -1 : 1 );
+		rise *= size * smoothstep( 20, 60, cameraDistance );
+		// Sway of CS:GO's grass shader: the top bends along the card's right by a wave over the card's origin, and ripples a little on all
+		// three axes by a slower wave over the corner's position
+		float height = length( rise ) * ( rise.z < 0 ? -1 : 1 );
 		float3 right = normalize( mul( (float3x3)s.ObjectToWorld, v.Right.xyz ) );
-		float bend = 0.016 * h * ( sin( origin.x + s.Time ) + sin( origin.y + 2 * s.Time ) );
-		float ripple = 0.004 * h * ( sin( 1.5 * s.Time + 0.003 * corner.y ) + sin( s.Time + 0.005 * corner.x ) );
+		float bend = 0.016 * height * ( sin( origin.x + s.Time ) + sin( origin.y + 2 * s.Time ) );
+		float ripple = 0.004 * height * ( sin( 1.5 * s.Time + 0.003 * corner.y ) + sin( s.Time + 0.005 * corner.x ) );
 		SurfaceVertex o = {};
 		o.Position = foot + rise + right * bend + ripple;
 		o.Uv = v.Uv;
@@ -51,7 +51,6 @@ public struct DetailSprite : ISurface
 		return o;
 	}
 
-	// The card's picture, half a size sharper than usual
 	float4 Texel( SurfaceInput i )
 	{
 #if PROGRAM != VFX_PROGRAM_VS
@@ -70,8 +69,8 @@ public struct DetailSprite : ISurface
 		o.Unlit = true;
 	}
 
-	// The game's grass shader: a card in baked sunlight gets some of the live sun on top, and half of its light in a live shadow. A card
-	// that is in the shade anyway keeps its baked light.
+	// As in the game's grass shader, a card in baked sunlight gets some of the live sun on top, and half of its light in a live shadow. A
+	// card in baked shade keeps its light.
 	float3 LightOf( SurfaceInput i )
 	{
 		float3 baked = SrgbGammaToLinear( i.VertexTint.rgb );

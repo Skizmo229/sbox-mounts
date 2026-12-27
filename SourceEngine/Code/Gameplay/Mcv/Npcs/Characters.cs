@@ -1,16 +1,24 @@
+using System;
 using Sandbox.Npcs;
 
 namespace Source1.Mcv;
 
-/// <summary>Finds out who was found or hit, and where.</summary>
+/// <summary>Questions about players and NPCs alike.</summary>
 static class Characters
 {
-	/// <summary>The player or the NPC that a physics object belongs to, or null for anything else.</summary>
-	internal static GameObject Of( GameObject thing ) =>
-		thing.GetComponentInParent<PlayerController>()?.GameObject ?? thing.GetComponentInParent<BaseNpc>()?.GameObject;
+	/// <summary>The player or NPC that a physics object belongs to, or null.</summary>
+	internal static GameObject FindOwner( GameObject child ) =>
+		child.GetComponentInParent<PlayerController>()?.GameObject ?? child.GetComponentInParent<BaseNpc>()?.GameObject;
 
-	/// <summary>The part of the body that was hit, as the names of the flinch clips have it.</summary>
-	internal static string HitPart( DamageInfo damage ) => NpcFlinch.HitRegion( damage ).Gesture switch
+	/// <summary>The nearest living player or NPC within a radius in inches that passes the filter, or null.</summary>
+	internal static GameObject FindNearest( Scene scene, Vector3 position, float radius, Func<GameObject, bool> filter ) =>
+		scene.FindInPhysics( new Sphere( position, radius ) )
+			.Select( FindOwner )
+			.Where( person => person.IsValid() && filter( person ) && Npcs.HealthOf( person ) is { Health: > 0 } )
+			.OrderBy( person => person.WorldPosition.DistanceSquared( position ) ).FirstOrDefault();
+
+	/// <summary>The part of the body that was hit, as in the names of the game's flinch clips.</summary>
+	internal static string GetFlinchRegion( DamageInfo damage ) => NpcFlinch.HitRegion( damage ).Gesture switch
 	{
 		"ACT_GESTURE_FLINCH_HEAD" => "head",
 		"ACT_GESTURE_FLINCH_STOMACH" => "stomach",

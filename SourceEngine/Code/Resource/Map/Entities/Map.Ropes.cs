@@ -173,7 +173,7 @@ partial class MapLoader
 				if ( a.IsValid() ) cable.StartOffset = a.WorldTransform.PointToLocal( cable.WorldPosition );
 				if ( b.IsValid() ) cable.EndOffset = b.WorldTransform.PointToLocal( cable.WorldTransform.PointToWorld( cable.LocalPoints[^1] ) );
 			}
-			if ( !skybox && ropeSurfaces.Count > 0 && owner.Host.DrawsCablesTogether ) World.AddComponent<MapCables>();
+			if ( !skybox && ropeSurfaces.Count > 0 && owner.Host.BatchesMapCables ) World.AddComponent<MapCables>();
 
 			GameObject FindAnchor( string name ) => string.IsNullOrWhiteSpace( name ) ? null
 				: World.Scene.Directory.FindByName( name ).FirstOrDefault( o => o.Tags.Has( "source1_entity" ) );

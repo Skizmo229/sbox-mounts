@@ -63,7 +63,7 @@ partial class MapLoader
 			"env_soundscape" => new SoundscapeEntityLoader(),
 			var pickup when mount?.MapPickup( pickup ) is { } definition => new UsablePickupLoader( definition.Model, definition.Configure ),
 			var spawn when (mount?.PlayerStarts ?? SourceGameMount.CommonPlayerStarts).Contains( spawn ) => new SpawnEntityLoader(),
-			var other => FindExtraLoader( other, mount )
+			var other => FindMountSpecificLoader( other, mount )
 		};
 
 	private abstract class EntityLoader
@@ -91,7 +91,7 @@ partial class MapLoader
 				builder.BuildProp( prop );
 		List<MapEntity> portalWindows = [];
 		List<MapEntity> hostageSpawns = [];
-		foreach ( var entity in StartingEntities( bsp ) )
+		foreach ( var entity in GetStartingEntities( bsp ) )
 		{
 			var className = entity.Get( "classname" );
 			if ( !skybox && className == "func_areaportalwindow" ) portalWindows.Add( entity );

@@ -15,33 +15,28 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 
 	[Property] public string MountName { get; set; } = "mcv";
 	/// <summary>The weapon that the crate gives, by the name of its prefab: dynamite or c4.</summary>
-	[Property] public string Weapon { get; set; } = "dynamite";
+	[Property] public string WeaponName { get; set; } = "dynamite";
 	/// <summary>Who can take from the crate (the game's explosive_owner). A player's side is that of their uniform or loadout.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public Sides Side { get; set; }
 	/// <summary>How many one player can take before they have to wait, or 0 for no limit.</summary>
-	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 10 ), Step( 1 )] public int MostPerPlayer { get; set; } = 3;
-	/// <summary>Seconds until a player can take another one for each that they took.</summary>
+	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 10 ), Step( 1 )] public int MaxPerPlayer { get; set; } = 3;
+	/// <summary>Seconds until a player gets back each one that they took.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Range( 0, 300 ), Step( 5 )] public float RefillDelay { get; set; } = 60;
 
 	/// <summary>
-	/// For each player, by the id of their connection, the times at which they can again take each of the ones that they took. A player who
-	/// comes back from the dead is a new object, so that object's id wouldn't do.
+	/// When each player gets back those that they took. By the id of their connection, because their object changes when they come back
+	/// from the dead.
 	/// </summary>
-	readonly Dictionary<Guid, List<TimeUntil>> _taken = [];
+	readonly Dictionary<Guid, List<TimeUntil>> _refillTimes = [];
 
-	string PrefabPath => $"mount://{MountName}/entities/weapons/{Weapon}.prefab";
-	/// <summary>What the messages to players call the explosive.</summary>
-	string Explosive => string.Equals( Weapon, "c4", StringComparison.OrdinalIgnoreCase ) ? "C4" : "dynamite";
-
-	/// <summary>The explosive of this crate that someone already carries, or null.</summary>
-	BaseInventoryItem Carried( BaseInventoryComponent inventory ) => inventory.Items.FirstOrDefault( item =>
-		string.Equals( item.GameObject.PrefabInstanceSource, PrefabPath, StringComparison.OrdinalIgnoreCase ) );
+	string PrefabPath => $"mount://{MountName}/entities/weapons/{WeaponName}.prefab";
+	string ExplosiveTitle => string.Equals( WeaponName, "c4", StringComparison.OrdinalIgnoreCase ) ? "C4" : "dynamite";
 
 	bool IPressable.CanPress( IPressable.Event e ) => e.Source?.GetComponentInParent<PlayerController>().IsValid() == true;
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) =>
 		new IPressable.Tooltip( "Explosives", "local_fire_department",
-			Side == Sides.Both ? $"Take {Explosive}" : $"Take {Explosive} ({Side} only)" );
+			Side == Sides.Both ? $"Take {ExplosiveTitle}" : $"Take {ExplosiveTitle} ({Side} only)" );
 
 	bool IPressable.Press( IPressable.Event e )
 	{
@@ -53,71 +48,73 @@ public sealed class DynamiteCrate : Component, Component.IPressable
 	[Rpc.Host]
 	void Take( GameObject source )
 	{
-		var player = source?.Root.GetComponent<PlayerController>();
-		if ( !player.IsValid() || (Rpc.Caller is not null && player.Network.Owner != Rpc.Caller) ) return;
-		var eye = player.EyeTransform.Position;
-		if ( eye.Distance( GameObject.GetBounds().ClosestPoint( eye ) ) > player.ReachLength ) return;
+		if ( PlayerRequest.FindSender( source ) is not { } player || !PlayerRequest.IsInReach( player, GameObject ) ) return;
 		if ( player.GetComponent<BaseInventoryComponent>() is not { } inventory ) return;
 
-		var side = Teams.OfPlayer( player );
+		var side = Teams.GetPlayerTeam( player );
 		if ( Side != Sides.Both && side.ToString() != Side.ToString() )
 		{
-			Aid.Refuse( player, "Your team doesn't own these explosives." );
+			SupplyRules.Refuse( player, "Your team doesn't own these explosives." );
 			return;
 		}
 
-		var held = Carried( inventory );
+		var held = FindCarried( inventory );
 		if ( held is BaseCombatWeapon weapon && (weapon.PrimaryAmmoType is null || weapon.Inventory.GetAmmo( weapon.PrimaryAmmoType ) > 0) )
 		{
-			Aid.Refuse( player, $"You already carry {Explosive}." );
+			SupplyRules.Refuse( player, $"You already carry {ExplosiveTitle}." );
 			return;
 		}
 
-		// The ones whose time is up don't count anymore.
+		// Those whose time is up don't count anymore.
 		var id = player.Network.Owner?.Id ?? player.GameObject.Id;
-		var taken = _taken.TryGetValue( id, out var list ) ? list : _taken[id] = [];
+		var taken = _refillTimes.TryGetValue( id, out var list ) ? list : _refillTimes[id] = [];
 		taken.RemoveAll( back => back );
-		if ( MostPerPlayer > 0 && taken.Count >= MostPerPlayer )
+		if ( MaxPerPlayer > 0 && taken.Count >= MaxPerPlayer )
 		{
 			var wait = (int)MathF.Ceiling( taken.Min( back => (float)back ) );
-			Aid.Refuse( player, $"You have wasted enough explosives. More in {wait} s." );
+			SupplyRules.Refuse( player, $"You have wasted enough explosives. More in {wait} s." );
 			return;
 		}
 
-		// A player whose last one is used up still has the item. It only needs a round.
-		BaseInventoryItem given = null;
-		if ( held is BaseCombatWeapon empty && empty.PrimaryAmmoType is { } ammo )
-		{
-			inventory.SetAmmo( ammo, 1 );
-			given = empty;
-		}
-		else if ( GameObject.GetPrefab( PrefabPath ) is { } prefab ) given = inventory.Pickup( prefab );
+		var given = Give( inventory, held );
 		if ( given is null )
 		{
-			Aid.Refuse( player, $"You can't carry any {Explosive}." );
+			SupplyRules.Refuse( player, $"You can't carry any {ExplosiveTitle}." );
 			return;
 		}
 		if ( inventory.ActiveItem != given ) inventory.Switch( given );
 		taken.Add( RefillDelay );
-		Aid.PlaySound( "BaseCombatCharacter.AmmoPickup", WorldPosition );
-		Hint.Tell( player, MostPerPlayer > 0
-			? $"You took {Explosive} ({MostPerPlayer - taken.Count} more for now)." : $"You took {Explosive}." );
+		SupplyRules.PlaySound( "BaseCombatCharacter.AmmoPickup", WorldPosition );
+		Hint.ShowTo( player, MaxPerPlayer > 0
+			? $"You took {ExplosiveTitle} ({MaxPerPlayer - taken.Count} more for now)." : $"You took {ExplosiveTitle}." );
 	}
 
-	/// <summary>A crate for the spawn menu, with one of the game's models.</summary>
-	internal static EntityDefinition Definition( string mount, string name, string title, string model ) =>
+	/// <summary>The explosive of this crate that someone already carries, or null.</summary>
+	BaseInventoryItem FindCarried( BaseInventoryComponent inventory ) => inventory.Items.FirstOrDefault( item =>
+		string.Equals( item.GameObject.PrefabInstanceSource, PrefabPath, StringComparison.OrdinalIgnoreCase ) );
+
+	/// <summary>Adds one to an inventory, or returns null if it doesn't fit.</summary>
+	/// <param name="held">The item of a player whose last one is used up. It only needs a round.</param>
+	BaseInventoryItem Give( BaseInventoryComponent inventory, BaseInventoryItem held )
+	{
+		if ( held is BaseCombatWeapon empty && empty.PrimaryAmmoType is { } ammo )
+		{
+			inventory.SetAmmo( ammo, 1 );
+			return empty;
+		}
+		return GameObject.GetPrefab( PrefabPath ) is { } prefab ? inventory.Pickup( prefab ) : null;
+	}
+
+	internal static EntityDefinition CreateDefinition( string mount, string name, string title, string model ) =>
 		new( mount, EntityKind.Building, name, title, model, null )
 		{
 			Description = "Press use to take dynamite",
 			RequiredPrefabs = ["entities/weapons/dynamite.prefab"],
 			Build = p =>
 			{
-				p.Root.NetworkMode = NetworkMode.Object;
-				p.Root.Tags.Add( "removable" );
-				p.AddModel( p.Root );
-				p.Model.Collider = p.Root.AddComponent<ModelCollider>();
+				PlaceablePrefab.AddBody( p, p.Root );
 				p.Root.AddComponent<DynamiteCrate>().MountName = mount;
-				MenuPicture.Thing.Set( p.Root );
+				ThumbnailView.Item.AddTo( p.Root );
 			}
 		};
 }

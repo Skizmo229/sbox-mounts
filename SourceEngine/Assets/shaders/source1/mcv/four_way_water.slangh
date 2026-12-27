@@ -1,11 +1,11 @@
-	// lightmapped_4wayblend.shader's ground under water, for maps that know the baked sun's light (Military Conflict: Vietnam): the water
-	// in front of it colors it, and its alpha tells the water above how deep it lies, like the ground of generic_surface_body.slangh.
+	// Ground under water for lightmapped_4wayblend.shader, on maps that store the baked sun's light (Military Conflict: Vietnam): fogs the
+	// ground by the water in front of it, and stores the depth in alpha for the water's surface, as generic_surface_body.slangh does.
 	float4 UnderWater( SurfaceInput<Varyings> i, float4 color )
 	{
 		float viewDepth = 1 / i.ScreenPosition.w;
 		float belowSurface = SourceWaterFogPlane.w - dot( i.Position, SourceWaterFogPlane.xyz );
 		float belowEye = dot( i.Camera - i.Position, SourceWaterFogPlane.xyz );
-		float share = belowEye > 0 ? saturate( belowSurface / belowEye ) : 0;
-		float fog = saturate( share * viewDepth * SourceWaterFog.w );
+		float underwaterFraction = belowEye > 0 ? saturate( belowSurface / belowEye ) : 0;
+		float fog = saturate( underwaterFraction * viewDepth * SourceWaterFog.w );
 		return float4( lerp( color.rgb, SourceWaterFog.rgb, fog ), fog );
 	}

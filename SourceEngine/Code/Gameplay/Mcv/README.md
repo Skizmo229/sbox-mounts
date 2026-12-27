@@ -1,27 +1,70 @@
 # Military Conflict: Vietnam
 
-How the mount for Military Conflict: Vietnam (`mcv`) is laid out, for people who work on it. If you're making an addon that uses it, read [Mods.md](Mods.md) instead.
+An [s&box](https://sbox.game/) mount for [Military Conflict: Vietnam](https://store.steampowered.com/app/1012110) (`mcv`): its maps, models, materials, sounds, weapons and soldiers, plus vehicles that you can drive.
 
-The game is a 2018 fork of the CS:GO branch of Source, so its maps, models, materials and sounds go through the same code as the other Source games' do. This page covers what's extra.
+Everything of the game comes from the player's own copy, which has to be installed on Steam. This repository has none of its files.
+
+The game is a 2018 fork of the CS:GO branch of Source, so most of it goes through the same code as the other Source games in this repository. This documentation covers what's extra.
+
+| Page | For |
+| --- | --- |
+| [Mods.md](Mods.md) | Addon makers: paths, components and sounds that an addon can count on |
+| [Docs/Settings.md](Docs/Settings.md) | Server owners and players: all console settings |
+| [Docs/Maps.md](Docs/Maps.md) | How maps get their light, sky, water, grass, weather and moving scenery |
+| [Docs/Weapons.md](Docs/Weapons.md) | From the game's weapon scripts to weapons, and everything that isn't a gun |
+| [Docs/Firearms.md](Docs/Firearms.md) | Guns: spread, recoil, penetration, view models, arms, reloads |
+| [Docs/Npcs.md](Docs/Npcs.md) | Soldiers, zombies and animals |
+| [Docs/Vehicles.md](Docs/Vehicles.md) | What vehicles and aircraft are made of, and how to add one |
+| [Docs/Driving.md](Docs/Driving.md) | The physics of wheels, tracks, boats, bikes and trailers |
+| [Docs/VehicleGuns.md](Docs/VehicleGuns.md) | Turrets, mounted guns and missiles, and how vehicles are put together |
+| [Docs/SharedCode.md](Docs/SharedCode.md) | The mount's switches, what all parts share, the live sky, flags, lockers and crates |
+| [Docs/Contributing.md](Docs/Contributing.md) | Everybody who changes this code: rules, pitfalls and style |
+
+## What works
+
+| | |
+| --- | --- |
+| **Maps** | All 17, with the game's lightmaps, tonemapping, fog, sun shafts, ambient occlusion, volumetric clouds, water, rain, swaying trees and grass. `mcv_church` shows the error material in two places, where the game itself lacks the materials |
+| **Weapons** | All 319 weapon scripts: guns, launchers, grenades, mines, flamethrowers, melee, binoculars with air strikes, medical and ammunition supplies |
+| **NPCs** | US and Viet Cong soldiers in six classes, German, American and Soviet soldiers of the Second World War, 16 kinds of zombies, and animals. Soldiers fight each other, other games' NPCs and hostile players |
+| **Vehicles** | 69 to drive, row, ride, tow or man, from the bicycle to the M107, with boats and amphibious tanks |
+| **To place by hand** | Capturable flags, dynamite, uniform lockers and loadout crates |
+| **Aircraft** | Models with moving rotors, guns and break-off pieces. An addon has to make them fly |
+
+Not there, on purpose:
+
+- The AI of the game's bots, its game modes, and its movement, stamina and accuracy. NPCs use s&box's own AI, and players move as in any s&box game.
+- Real vehicles. In the game they are only scenery, so their engines, handling and seats are made for this mount, from published numbers of the real ones.
+
+Known gaps: the heat haze of fire and explosions isn't drawn, and the contents of `point_template` entities don't spawn.
 
 ## Where things are
 
-Every file that is only for this game is in a folder named `Mcv` (`mcv` for shaders) or ends in `.Mcv.cs`.
+Every file that is only for this game is in a folder named `Mcv` (`mcv` for shaders). The paths below are under `SourceEngine`.
 
 | Folder | What's in it |
 | --- | --- |
-| `Code/Mounts/Mcv` | The mount class, the list of what it switches on, and the tables that say which weapons, NPCs, vehicles and objects exist |
+| `Code/Mounts/Mcv` | The mount class, the list of what it switches on, and the tables that say which weapons, NPCs, vehicles and objects exist. **Start with `Mount.cs`** |
 | `Code/Gameplay/Mcv` | How those behave in play |
 | `Code/Formats/Mcv` | Differences in the game's map (`.bsp`) and model (`.mdl`) files |
 | `Code/Resource/Mcv` | Turning the game's maps, models, materials, particles and sounds into s&box's |
-| `Code/Resource/Map/Entities/Mcv` | Map entities: rain, ropes, spotlight beams, particle systems, flags, air strike blockers, bushes that rustle, scenery that moves |
-| `Code/Components/Mcv` | Components on maps and particles: bloom, ambient occlusion, sun shafts, cables, props that fade with distance, scenery that moves |
-| `Assets/shaders/source1/mcv` | Shaders for the live sky, swaying trees, grass, cables and the effects above |
+| `Code/Resource/Map/Entities/Mcv` | Map entities: rain, ropes, spotlight beams, particle systems, sound triggers, scenery that moves |
+| `Code/Components/Mcv` | Components on maps and particles, such as bloom, ambient occlusion, sun shafts and cables |
+| `Assets/shaders/source1/mcv` | Shaders for the sky, water, trees, grass, cables and screen effects |
 | `Editor/Mcv` | Makes the mount's console settings work while this project is open in the editor |
+
+### From the game's files to the spawn menu
+
+1. `MilitaryConflictVietnam` (`Mounts/Mcv/Mount.cs`) lists the game's content and says what differs from other Source games. The shared code asks it through the switches in `SourceGameMount.Mcv.cs`.
+2. While mounting, each part of the gameplay adds its prefabs: weapons and soldiers from the game's scripts and loadout files, zombies, animals and vehicles from tables in code.
+3. A prefab is built when somebody spawns it or its picture is needed. Its model is read from the game's files at that moment. Models that the game doesn't have, such as a vehicle with wheels that turn, are put together from the game's by a `...ModelLoader`.
+4. The spawn menu gets a page for each kind under Your Spawnlists. The Entities tab lists the same things in alphabetical order.
+
+In multiplayer the host simulates: vehicles, NPCs, damage, supplies and flags. The other machines get synced properties and play sounds and effects by themselves. The player who holds a weapon fires it on their own machine, as with every s&box weapon.
 
 ## The parts of the gameplay
 
-The gameplay is in parts, so that one can be left out or moved to an addon. Each has a folder in `Gameplay/Mcv` and one in `Mounts/Mcv`.
+The gameplay is in parts, so that one can be left out or moved to an addon. Each has a folder in `Gameplay/Mcv`, and each but `Common` has one in `Mounts/Mcv`.
 
 | Part | Builds on | What it is |
 | --- | --- | --- |
@@ -30,66 +73,32 @@ The gameplay is in parts, so that one can be left out or moved to an addon. Each
 | `Npcs` | `Common`, `Weapons` | Soldiers, zombies and animals |
 | `Objects` | `Common`, `Weapons`, `Npcs` | Flags, dynamite, uniform lockers, loadout crates |
 | `Vehicles` | `Common` | Everything to drive, tow, row or man, and the guns on tripods |
-| `Aircraft` | `Common`, `Vehicles` | Models and guns of aircraft. An addon makes them fly |
+| `Aircraft` | `Common`, `Vehicles` | Models and guns of aircraft |
 
-A part never names anything of a part that it doesn't build on. Where two of them meet, as when a box of ammunition is set down against a vehicle's gun, they do so through an interface in `Common/Links.cs`.
+A part never names anything of a part that it doesn't build on. Where two of them meet, as when a box of ammunition is set down against a vehicle's gun, they do so through an interface in `Common/PartInterfaces.cs`.
 
 To leave a part out, turn it off in `Mounts/Mcv/Gameplay.cs`, or delete its two folders and those of whatever builds on it. The mount has to build and run either way.
 
 ## Sides
 
-A player is neutral until they put on a uniform at a locker or take a loadout from a crate. A uniform counts before a loadout, and a loadout counts for as long as the player has one of its weapons. Neutral players can't capture flags, and soldiers leave them alone until they are attacked. `Gameplay/Mcv/Common/Teams.cs` tells who is on which side, and `Gameplay/Mcv/Npcs/Soldier.Sides.cs` whom a soldier fights.
-
-## Changing shared code
-
-The rest of the Source code serves about twenty other games, and none of them may change because of this one.
-
-- New behavior in shared code is a switch on `SourceGameMount`: a `virtual` member in `Mounts/Mcv/SourceGameMount.Mcv.cs` that does nothing by default, and an `override` in `Mounts/Mcv/Mount.cs`.
-- The shared file gets a call of one line. The code behind it goes in a partial class in an `Mcv` folder.
+A player is neutral until they put on a uniform at a locker or take a loadout from a crate. A uniform counts before a loadout, and a loadout counts for as long as the player has one of its weapons. Neutral players can't capture flags, and soldiers leave them alone until they are attacked. `Common/Teams.cs` tells who is on which side, and `Npcs/Soldiers/Soldier.Sides.cs` whom a soldier fights.
 
 ## Adding something
 
 | To add | Where |
 | --- | --- |
-| A weapon | Nothing to do. `Mounts/Mcv/Weapons/Weapons.cs` makes one for every script the game has in `scripts/weapon_*.txt`, and sorts it into the spawn menu by the type in the script |
-| A vehicle, trailer or boat | A `VehicleDefinition` in the `Mounts/Mcv/Vehicles` file for its kind, and its name under a heading in `Vehicles.cs` |
-| A gun on a tripod | A `GunKind` in `Guns()`, in `Mounts/Mcv/Vehicles/MountedGuns.cs` |
-| A zombie or animal | A row in `Mounts/Mcv/Npcs/Zombies.cs` or `Animals.cs` |
-| An army | An entry in `Army.All`, in `Gameplay/Mcv/Npcs/Army.cs`. Its soldiers, locker and crate follow from that |
-| Something to place by hand | `Objectives()` in `Mounts/Mcv/Objects/Objectives.cs`, and a heading for it in `ListObjects` there |
-| A picture for the spawn menu | `MenuPicture` in `Gameplay/Mcv/Common/MenuPicture.cs` has an angle, a size and a light for each kind of item. An item sets one of them in its `Build` step. Weapons, lockers and NPCs have a model of their own for the picture |
-
-The Sandbox game's spawn menu shows all of this in two places. Under Your Spawnlists there is a page for each kind with headings, which every part fills in with its `List...` method (`Mounts/Mcv/Mount.cs` declares them). The Entities tab only has one list in alphabetical order for each game, so titles there start with what a thing is, such as "Tank: T-55".
+| A weapon | Nothing to do. `Mounts/Mcv/Weapons` makes one for every script the game has in `scripts/weapon_*.txt`, and sorts it into the spawn menu by the type in the script |
+| A vehicle, trailer or boat | A `VehicleDefinition` in the `Mounts/Mcv/Vehicles` folder for its kind, and its name under a heading in `Vehicles.cs`. [Docs/Vehicles.md](Docs/Vehicles.md) goes through it step by step |
+| A gun on a tripod | A row in `GetMountedGunKinds()`, in `Mounts/Mcv/Vehicles/MountedGuns.cs` |
+| A zombie or animal | An entry in `Mounts/Mcv/Npcs/ZombieDefinitions.cs` or `AnimalDefinitions.cs` |
+| An army | An entry in `Army.All`, in `Gameplay/Mcv/Npcs/Soldiers/Loadouts/Army.cs`, and what [Docs/Npcs.md](Docs/Npcs.md#adding-something) lists |
+| Something to place by hand | `PlaceableObjects()` in `Mounts/Mcv/Objects/Objects.cs`, and a heading for it in `AddObjectPages` there |
+| A picture for the spawn menu | `ThumbnailView` in `Gameplay/Mcv/Common/SpawnMenu` has an angle, a size and a light for each kind of item. An item adds one of them to its prefab |
 
 If an addon could use what you added, list it in [Mods.md](Mods.md) and raise `ModSupport.Version`.
 
-## Console settings
+## Credits
 
-Players find most of these in the game's settings under Military Conflict: Vietnam. The ones marked "Server" are the host's and apply to everybody.
-
-| Setting | Default | Whose | What it does |
-| --- | --- | --- | --- |
-| `mcv_sky_live` | on | Player | Draws the sky live with its clouds. Off shows the game's still picture of it |
-| `r_rainparticledensity` | 1 | Player | How much rain, ash and fog there is, from 0 to 10 |
-| `mcv_menu_names` | on | Player | Shows the names under this mount's icons in the spawn menu, and on an addon's spawnlist that needs this mount |
-| `mcv_own_arms` | on | Server | Weapons show your own player model's arms in first person. Off shows a soldier's |
-| `mcv_objective_flags` | off | Server | Shows the flags of the conquest and capture the flag modes on maps |
-| `mcv_demolition_objects` | off | Server | Shows the explosives and crates of the demolition mode on maps |
-| `mcv_npc_loadout_year` | any | Server | US and VC soldiers only carry weapons first made by this year |
-| `mcv_npc_loadout_special` | off | Server | US and VC soldiers carry the game's special loadout |
-| `mcv_npc_ww2_all_weapons` | off | Server | WW2 American and German soldiers carry any weapon their country made by 1945 |
-| `mcv_binoculars_all_strikes` | off | Server | Binoculars of both sides call all four strikes |
-| `mcv_tripwire_width` | 0.08 | Server | Thickness of the wire of newly placed mines, in inches. Only how it looks |
-| `mcv_tripwire_color` | plain wire | Server | Color of that wire, such as `red` or `#59574d` |
-| `mcv_barrage_shells` | 7 | Server | Shells in a creeping barrage |
-| `mcv_barrage_step` | 384 | Server | Inches from one shell to the next |
-| `mcv_barrage_spread` | 268.8 | Server | Inches a shell may land from its step |
-| `mcv_barrage_delay` | 6 | Server | Seconds from the call to the first shell |
-| `mcv_barrage_gap_min`, `mcv_barrage_gap_max` | 0.4, 0.6 | Server | Seconds between shells |
-| `mcv_barrage_damage` | 125 | Server | Damage at the center of a shell's blast |
-| `mcv_barrage_radius` | 384 | Server | Radius of a shell's blast, in inches |
-
-## Left out on purpose
-
-- The AI of the game's bots, its game modes, and its movement, stamina and accuracy. NPCs use s&box's own AI and players move as they do in any s&box game. Flags and dynamite are there to place by hand.
-- Vehicles are only models in the game. Their engines, handling and seats are made for this mount, from the real ones' published numbers.
+- Military Conflict: Vietnam and everything in it belong to its developers.
+- The sky uses the model of Lukas Hosek and Alexander Wilkie. Their tables are in `Common/Sky/HosekWilkieData.cs`, under the license at the top of that file.
+- The numbers of real vehicles and weapons come from the sources named at each entry.

@@ -19,7 +19,7 @@ public abstract partial class Weapon : BaseCombatWeapon
 	/// <summary>The authored wrist position in the held model when the model has no wrist bone of its own.</summary>
 	internal virtual ValueTask<Vector3?> GetGripPosition( Model worldModel ) => default;
 
-	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * PushShare.Of( target );
+	protected override float GetHitForce( GameObject target, float force ) => force * DamageForce.PushScale * PushScaling.GetScale( target );
 
 	WeaponSetup _setup;
 	protected SourceGameMount ContentMount => Sandbox.Mounting.Directory.Get( MountContent.OfWeapon( this ) ) as SourceGameMount;
@@ -96,7 +96,7 @@ public abstract partial class Weapon : BaseCombatWeapon
 	protected override void UpdateBodyAnimations( SkinnedModelRenderer body )
 	{
 		base.UpdateBodyAnimations( body );
-		if ( HoldGraph is null || !IsActive || ContentMount?.FitsWeaponHolds( body.Model ) != true ) return;
+		if ( HoldGraph is null || !IsActive || ContentMount?.SupportsWeaponHolds( body.Model ) != true ) return;
 		var slots = body.Animation.ExternalGraphs;
 		if ( !slots.Contains( "hold_pose" ) ) return;
 		if ( !slots.IsConnected( "hold_pose" ) )

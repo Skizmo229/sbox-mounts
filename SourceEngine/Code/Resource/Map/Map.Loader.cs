@@ -19,7 +19,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 	protected override Texture GetThumbnail()
 	{
 		var name = System.IO.Path.GetFileNameWithoutExtension( FullPath );
-		var image = Host.MapPicture( name )
+		var image = Host.FindMapThumbnail( name )
 			?? Host.GetContentPath( $"maps/thumb/{name}.png" )
 			?? Host.GetContentPath( $"maps/{name}.png" );
 		return image is null ? null : Texture.Load( $"{image}.vtex", false );
@@ -114,7 +114,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 
 		var atmosphere = BuildFog( bsp, world );
 		BuildWater( bsp, geometry, atmosphere );
-		BuildExtras( bsp, world, geometry );
+		BuildMountExtras( bsp, world, geometry );
 		// Clips are siblings of the geometry so they don't inherit its world tag.
 		BuildWorldPhysics( bsp, geometry, clipParent: world );
 		var worldBrushes = GetModelBrushes( bsp, 0 );

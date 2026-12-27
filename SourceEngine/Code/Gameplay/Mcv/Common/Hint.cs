@@ -6,28 +6,29 @@ namespace Source1.Mcv;
 [Hide]
 public sealed class Hint : Component
 {
-	/// <summary>Seconds that a hint stays, and that it takes to fade at the end of that time.</summary>
-	const float Duration = 4, Fade = 0.5f;
-	Label _label;
-	TimeUntil _end;
+	/// <summary>In seconds, with the fade at the end.</summary>
+	const float DisplayDuration = 4;
+	const float FadeDuration = 0.5f;
 
-	/// <summary>Shows a hint to one player. Called on the host.</summary>
-	internal static void Tell( PlayerController player, string text )
+	Label _label;
+	TimeUntil _displayEnds;
+
+	/// <summary>Shows a hint to one player. Runs on the host.</summary>
+	internal static void ShowTo( PlayerController player, string text )
 	{
 		if ( !player.IsValid() ) return;
 		using var recipient = Rpc.FilterInclude( player.Network.Owner ?? Connection.Local );
-		Receive( player, text );
+		ShowIfLocal( player, text );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	static void Receive( PlayerController player, string text )
+	static void ShowIfLocal( PlayerController player, string text )
 	{
 		if ( player.IsValid() && !player.IsProxy ) Show( player.Scene, text );
 	}
 
-	/// <summary>
-	/// Shows a hint to the player at this machine, in white or in a color that the hint is about, such as a smoke grenade's.
-	/// </summary>
+	/// <summary>Shows a hint to the player at this machine.</summary>
+	/// <param name="color">The color of what the hint is about, such as a smoke grenade's, or null for white.</param>
 	internal static void Show( Scene scene, string text, Color? color = null )
 	{
 		if ( Application.IsDedicatedServer ) return;
@@ -47,22 +48,21 @@ public sealed class Hint : Component
 			hint._label.Style.PaddingLeft = hint._label.Style.PaddingRight = 16;
 			hint._label.Style.PaddingTop = hint._label.Style.PaddingBottom = 8;
 		}
-		var shade = color ?? Color.White;
-		// A dark color, such as black smoke's, couldn't be read on the dark background, so the background is light and the letters are
-		// black. Dark letters on a light background look thinner than light ones on a dark one, even in bold, so they also get a black
-		// outline.
-		var dark = 0.2126f * shade.r + 0.7152f * shade.g + 0.0722f * shade.b < 0.35f;
-		hint._label.Style.FontColor = dark ? Color.Black : shade;
+		var textColor = color ?? Color.White;
+		// A dark color, such as black smoke's, can't be read on the dark background. So the background is then light and the letters are
+		// black, with an outline, because dark letters on a light background look thinner than the reverse.
+		var isDark = 0.2126f * textColor.r + 0.7152f * textColor.g + 0.0722f * textColor.b < 0.35f;
+		hint._label.Style.FontColor = isDark ? Color.Black : textColor;
 		hint._label.Style.TextStrokeColor = Color.Black;
-		hint._label.Style.TextStrokeWidth = dark ? 1 : 0;
-		hint._label.Style.BackgroundColor = dark ? Color.White.WithAlpha( 0.85f ) : Color.Black.WithAlpha( 0.55f );
+		hint._label.Style.TextStrokeWidth = isDark ? 1 : 0;
+		hint._label.Style.BackgroundColor = isDark ? Color.White.WithAlpha( 0.85f ) : Color.Black.WithAlpha( 0.55f );
 		hint._label.Text = text;
-		hint._end = Duration;
+		hint._displayEnds = DisplayDuration;
 	}
 
 	protected override void OnUpdate()
 	{
-		if ( _end ) GameObject.Destroy();
-		else _label.Style.Opacity = (_end / Fade).Clamp( 0, 1 );
+		if ( _displayEnds ) GameObject.Destroy();
+		else _label.Style.Opacity = (_displayEnds / FadeDuration).Clamp( 0, 1 );
 	}
 }

@@ -43,7 +43,7 @@ public sealed partial class SourceMapCable : Component, Component.ExecuteInEdito
 	{
 		if ( Application.IsDedicatedServer ) return;
 		line = GetComponent<LineRenderer>( true );
-		DrawAlone();
+		LeaveBatch();
 		nodes = null;
 		remainder = 0;
 		resizedLength = null;
@@ -58,7 +58,7 @@ public sealed partial class SourceMapCable : Component, Component.ExecuteInEdito
 
 	protected override void OnUpdate()
 	{
-		if ( !Application.IsDedicatedServer && !StaysDrawnTogether() ) UpdatePoints();
+		if ( !Application.IsDedicatedServer && !TryStayBatched() ) UpdatePoints();
 	}
 
 	internal void SetImpulse( Vector3 force )

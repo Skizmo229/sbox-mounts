@@ -55,7 +55,7 @@ partial class MapLoader
 					area.Enabled = true;
 					continue;
 				}
-				GetBody( hull.SurfaceName, UnseenKind( hull ) ).AddHull( CollectionsMarshal.AsSpan( hull.Vertices ) );
+				GetBody( hull.SurfaceName, GetCollisionKind( hull ) ).AddHull( CollectionsMarshal.AsSpan( hull.Vertices ) );
 			}
 			foreach ( var mesh in meshes )
 			{

@@ -60,7 +60,7 @@ internal partial class BspFile
 		PhysCollideData = ReadRaw( stream, fileStart, lumps[29] );
 		VertNormals = ReadLump<Vector3>( stream, fileStart, lumps[30] );
 		VertNormalIndices = ReadLump<ushort>( stream, fileStart, lumps[31] );
-		ReadExtras( stream, fileStart, lumps, format );
+		ReadFormatExtras( stream, fileStart, lumps, format );
 		ValidateGeometry();
 		if ( lumps[45].version == 0 )
 			ReadOverlays( ReadRaw( stream, fileStart, lumps[45] ) );

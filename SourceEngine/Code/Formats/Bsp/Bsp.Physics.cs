@@ -62,7 +62,7 @@ internal partial class BspFile
 		ReadSpatialData( stream, fileStart, lumps );
 		collisionBrushes = ReadLump<CollisionBrush>( stream, fileStart, lumps[18] );
 		collisionBrushSides = ReadLump<CollisionBrushSide>( stream, fileStart, lumps[19] );
-		SplitThinSides();
+		ClearThinSideMarks();
 		leafBrushes = ReadLump<ushort>( stream, fileStart, lumps[17] );
 		foreach ( int brush in leafBrushes )
 			ValidateRange( brush, 1, collisionBrushes.Length, "BSP leaf brush" );

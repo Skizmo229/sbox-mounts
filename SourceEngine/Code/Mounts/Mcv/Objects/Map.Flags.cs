@@ -2,12 +2,12 @@ using System;
 
 namespace Source1;
 
-/// <summary>Makes the flags of a map's conquest mode ones that can be captured.</summary>
+// Makes the flags of a map's conquest mode ones that can be captured.
 partial class MapLoader
 {
 	private sealed partial class EntityBuilder
 	{
-		/// <summary>Lets a conquest flag be captured. The map has an area for it, a box that has the flag's name.</summary>
+		/// <summary>Lets a conquest flag be captured from the area that the map has for it: a box with the flag's name.</summary>
 		/// <param name="instance">The flag's object on the map.</param>
 		partial void AddControlPoint( MapEntity point, GameObject instance )
 		{
@@ -17,7 +17,7 @@ partial class MapLoader
 				|| !path.StartsWith( '*' ) || !int.TryParse( path.AsSpan( 1 ), out var index )
 				|| index <= 0 || index >= bsp.Models.Length ) return;
 			var toFlag = zone.Vector( "origin" ) - point.Vector( "origin" );
-			Mcv.CaptureFlag.AddTo( World, instance, owner.Host.Ident, point, zone,
+			Mcv.CaptureFlag.AddToMap( World, instance, owner.Host.Ident, point, zone,
 				new BBox( bsp.Models[index].Mins + toFlag, bsp.Models[index].Maxs + toFlag ) );
 		}
 	}

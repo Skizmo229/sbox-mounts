@@ -57,7 +57,7 @@ internal sealed partial class SourceMaterialBuilder
 			"particlesphere" => CreateParticleSphere( resourceName ),
 			"black" => CreateBlack( resourceName ),
 			"eyes" or "eyerefract" => CreateEye( shaderName == "eyerefract", parameters, resourceName ),
-			"unlittwotexture" when Host.HasFlowingWater && parameters.Boolean( "$beachfoam" ) => CreateSurf( parameters, resourceName ),
+			"unlittwotexture" when Host.DrawsBeachFoam && parameters.Boolean( "$beachfoam" ) => CreateSurf( parameters, resourceName ),
 			"unlittwotexture" => CreateTwoTexture( parameters, transforms, animation, resourceName ),
 			"decalmodulate" => CreateDecalModulate( resourceName ),
 			"modulate" => CreateModulate( parameters, transforms, alpha, animation, resourceName ),

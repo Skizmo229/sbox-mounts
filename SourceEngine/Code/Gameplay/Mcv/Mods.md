@@ -1,6 +1,6 @@
 # Addons for the Military Conflict: Vietnam mount
 
-For people who make an s&box addon that uses this mount. How the mount itself is laid out is in [README.md](README.md).
+For people who make an s&box addon that uses this mount. [README.md](README.md) is about the mount itself.
 
 An addon can't hold compiled C#, only scripts (`.csx`), prefabs and assets. So guns, tracks, soldiers and other heavy code are in the mount, and an addon puts them together or adds to them. This page lists what an addon can count on.
 
@@ -85,7 +85,7 @@ gun_m60_door gun_ah1_chin gun_mi4_gondola arms_ah1 arms_oh6 arms_a1 arms_f4
 
 - `gun_m60_door` goes at a door or window, turned to face out. It fits any aircraft.
 - The other two `gun_` prefabs go at the aircraft's origin. All three `gun_` prefabs bring their gunner's seat.
-- `arms_` prefabs are the pilot's weapons. They go at the aircraft's origin, and work for whoever sits in the seat (`BaseChair`) on an object named `pilot_seat`, which the addon makes. They reload after the aircraft has stood still for 15 seconds.
+- `arms_` prefabs are the pilot's weapons. They go at the aircraft's origin, and work for whoever sits in the seat (`BaseChair`) on an object named `pilot_seat`, which the addon makes. Every 15 seconds that the aircraft stands still, each weapon gets 38.5% of its rounds back. Bombs don't drop below a height of 600 inches.
 
 | Prefab | Left mouse button | Right mouse button | Reload key |
 | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ A script can use these by name, such as `GetComponent<Source1.Mcv.VehicleCrew>()
 | `Source1.Mcv.Firearm` | guns | everything in `BaseCombatWeapon`. The only component here that a script can derive from |
 | `Source1.Mcv.Melee`, `GrenadeWeapon`, `Launcher` | the other weapons | everything in `BaseCombatWeapon` |
 | `Source1.Mcv.Soldier` | soldiers | `Side` ("US", "VC", "WW2_US", "WW2_GER", "WW2_SOV"), `Role`, `Health` |
-| `Source1.Mcv.Zombie`, `Animal` | zombies and animals | `Health`, `WalkSpeed`, `RunSpeed` |
+| `Source1.Mcv.Zombie`, `Animal` | zombies, and animals except the fish | `Health`, `WalkSpeed`, `RunSpeed`. For an `Animal`, a speed of 0 means that of its animation |
 | `Source1.Mcv.VehicleCrew` | vehicles | `Driver`, `Passengers`, `Inside` |
 | `Source1.Mcv.VehicleSeat` | their seats | everything in `BaseChair`, such as `IsOccupied` and `GetOccupant()` |
 | `Source1.Mcv.VehicleHealth` | vehicles | `Crew` |

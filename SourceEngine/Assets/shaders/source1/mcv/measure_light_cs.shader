@@ -1,4 +1,4 @@
-// Military Conflict: Vietnam's exposure. Counts how bright the middle of the screen is, by powers of two, for MapBloom to read back.
+// Military Conflict: Vietnam's exposure: a histogram of the brightness (log2) of the middle of the screen, which MapBloom reads back.
 
 #include "sbox/pass.slangh"
 
@@ -11,7 +11,7 @@ RWStructuredBuffer<uint> Counts < Attribute( "LightCounts" ); >;
 SamplerState PointClamp < Filter( POINT ); AddressU( CLAMP ); AddressV( CLAMP ); >;
 
 float2 Samples < Attribute( "LightSamples" ); >;
-// The darkest and the brightest power of two that are told apart
+// x: log2 of the darkest bucket, y: of the brightest
 float2 Range < Attribute( "LightRange" ); >;
 
 [numthreads( 8, 8, 1 )]
@@ -19,7 +19,7 @@ void MainCs( uint2 id : SV_DispatchThreadID )
 {
 	uint buckets, stride;
 	Counts.GetDimensions( buckets, stride );
-	// The game measures the middle of the screen
+	// The game leaves out the edges of the screen
 	float2 uv = ( id + 0.5 ) / Samples;
 	float light = dot( SceneColor.SampleLevel( PointClamp, 0.5 + ( uv - 0.5 ) * float2( 0.9, 0.85 ), 0 ).rgb, float3( 0.3, 0.59, 0.11 ) );
 	float bucket = light > 0 ? ( log2( light ) - Range.x ) / ( Range.y - Range.x ) * buckets : 0;

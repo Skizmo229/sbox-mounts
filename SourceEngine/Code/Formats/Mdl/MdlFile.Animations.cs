@@ -583,7 +583,7 @@ internal sealed partial class MdlFile
 					metadata.PoseBlend = ramp;
 				}
 				var deltaLayers = DeltaLayers( source, index );
-				FindFades( source, index, metadata );
+				ReadLayerFades( source, index, metadata );
 				liveLayers = delta ? [] : deltaLayers.Where( layer => IsBlendGrid( layer.Source, layer.Index )
 					&& (layer.Source.Sequences[layer.Index].Flags & SequencePost) != 0 ).ToHashSet();
 				// A timed aim layer can occupy the parent's grid. Each cell then carries its authored
@@ -685,7 +685,7 @@ internal sealed partial class MdlFile
 				axes.Add( Axis( grid.Source, grid.Index, 1 ) );
 			if ( axes.Contains( null ) )
 				return;
-			if ( height == 1 ) width = (axes[0] = WithFade( source, index, axes[0] )).Positions.Length;
+			if ( height == 1 ) width = (axes[0] = ExtendAxisByFade( source, index, axes[0] )).Positions.Length;
 
 			var single = true;
 
@@ -722,7 +722,7 @@ internal sealed partial class MdlFile
 					AddUnlayeredClip( clip, rate, (sequence.Flags & SequenceLooping) != 0, frameCount,
 						() => Bake( source, index, frameCount, baseCell, parameters, masked, omit: liveLayers ) );
 				clips[cell] = clip;
-				blendCells[clip] = (source, index, baseCell, parameters);
+				blendCells[clip] = new( source, index, baseCell, parameters );
 				sameAnimation?.Add( animation, clip );
 			}
 
@@ -1056,7 +1056,7 @@ internal sealed partial class MdlFile
 			var poseBuffer = ikBones.Count > 0 || groundChains.Count > 0 ? new Transform[bind.Length] : null;
 			var covered = masked ? new bool[bind.Length] : null;
 			var ik = NewIkContext();
-			var holds = masked ? default : PlainHolds( omit );
+			var holds = masked ? default : CreateHandIk( omit );
 			Dictionary<string, float[]> releases = null;
 			Dictionary<string, float[][]> contacts = null;
 			for ( var frame = 0; frame < frameCount; frame++ )
@@ -1095,8 +1095,8 @@ internal sealed partial class MdlFile
 						throw new InvalidDataException( "Non-finite or degenerate animation pose." );
 					pose[bone].Rotation = q.Normal;
 				}
-				GatherHolds( holds, source, index, cycle, cell, parameters );
-				frames[frame] = WithIkBones( pose, buffers, delta && Rules.PlainLayers ? null : holds.Rules ?? ik, delta );
+				GatherHandIk( holds, source, index, cycle, cell, parameters );
+				frames[frame] = WithIkBones( pose, buffers, delta && Rules.AppliesHandIkOnce ? null : holds.Rules ?? ik, delta );
 				if ( !delta && !masked && ik is not null ) BakeGround( frames[frame], pose, buffers, ik, frame, frameCount, ref contacts );
 				if ( masked && ik is not null ) RecordReleases( ik, frame, frameCount, ref releases );
 			}
@@ -1202,7 +1202,7 @@ internal sealed partial class MdlFile
 					if ( !driven )
 						layerCycle = (position - blend.Start) / (blend.End - blend.Start);
 				}
-				else layerWeight = weight * FadedIn( source, layer, blend, parameters );
+				else layerWeight = weight * ComputeFadeInWeight( source, layer, blend, parameters );
 				int child = BinaryPrimitives.ReadInt16LittleEndian( layer );
 				if ( Defined( source, child ) is not { } resolved || omit?.Contains( resolved ) == true )
 					continue;

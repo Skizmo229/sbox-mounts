@@ -3,163 +3,256 @@ using System;
 namespace Source1;
 
 /// <summary>
-/// The switches for what Military Conflict: Vietnam does that the other games' mounts don't. The shared code asks these members, and each
-/// one changes nothing until a mount overrides it.
+/// Switches for what the Source branch of Military Conflict: Vietnam and CS:GO does differently. Shared code asks them, and a mount turns
+/// them on by overriding them. The defaults are how all other mounts behave.
 /// </summary>
 public abstract partial class SourceGameMount
 {
-	private sealed partial class FileIndex
-	{
-		/// <summary>The paths of the models' materials by their file names, for <see cref="FindModelMaterial"/>.</summary>
-		public Dictionary<string, string> ModelMaterials;
-		/// <summary>The picture of <see cref="GetScopeRenderTarget"/>.</summary>
-		public Texture ScopeRenderTarget;
-	}
-
 	// Particles
 
 	/// <summary>
-	/// Whether to read what CS:GO's branch adds to Source: animation layers that a pose parameter fades in, and more of what particle
-	/// systems can do. That is colors by the light, simple alpha fades, a top speed, colors from a control point, dynamic lights, glows
-	/// that walls hide, very short lives, and a cheaper system in place of a costly one. CS:GO itself has these too, but hasn't been tried
-	/// with them.
+	/// Reads the particle functions that CS:GO's branch added: color by the light, simple alpha fades, a maximum velocity, color from a
+	/// control point, dynamic lights, glows that walls hide, and cheaper systems in place of costly ones. Also raises lifetimes that are
+	/// too short for s&amp;box to end. Otherwise all of this is ignored. CS:GO's own mount hasn't been tried with it.
 	/// </summary>
-	internal virtual bool HasFadedContent => false;
+	internal virtual bool SupportsCsgoParticles => false;
 	/// <summary>
-	/// Whether particle systems that make less than one particle a second make any. Otherwise they make none, because s&amp;box drops the
-	/// fraction of a rate.
+	/// Emits particles for systems that make less than one a second. Otherwise they make none, because s&amp;box drops the fraction.
 	/// </summary>
-	internal virtual bool HasSlowEmitters => false;
+	internal virtual bool SupportsFractionalEmissionRates => false;
 	/// <summary>
-	/// Whether particles that start at a parent system's particles end at once when the parent has none, as Source's do. Otherwise they
-	/// live on at the effect's own place.
+	/// Ends particles that start at a parent system's particles when the parent has none, and keeps the others from being locked to their
+	/// control point instead, as in Source. Otherwise all of them live on at the effect's origin.
 	/// </summary>
-	internal virtual bool EndsParentlessParticles => false;
+	internal virtual bool EndsOrphanedParticles => false;
 	/// <summary>
-	/// Whether particle sprites that take their shape from one picture and their color from another are drawn that way. Otherwise both come
-	/// from the picture with the shape.
+	/// Draws $dualsequence sprites with the shape of their first sequence and the color of their second. Otherwise the first gives both.
 	/// </summary>
-	internal virtual bool HasTwoPartSprites => false;
+	internal virtual bool SupportsDualSequenceSprites => false;
 	/// <summary>
-	/// Whether glowing particle sprites are sorted together with smoke, sprite by sprite. Otherwise all glowing sprites on the map are
-	/// drawn before or after all the smoke on it, whichever has its middle farther away, and a blast's smoke can hide the fire in front of
-	/// it.
+	/// Sorts additive sprites among smoke, one by one. Otherwise all additive sprites of a map are drawn before or after all of its smoke,
+	/// whichever has its center farther away, and a blast's smoke can hide the fire in front of it.
 	/// </summary>
-	internal virtual bool SortsGlowingSprites => false;
+	internal virtual bool SortsAdditiveSprites => false;
 	/// <summary>
-	/// Whether particle sprites keep to their material's limits on the screen: they fade out as they fill it ("$startfadesize"), and get no
-	/// smaller or larger than set ("$minsize", "$maxsize").
+	/// Fades sprites out as they fill the screen ($startfadesize) and keeps their size on it within $minsize and $maxsize. Otherwise these
+	/// limits are ignored.
 	/// </summary>
-	internal virtual bool LimitsSpriteSize => false;
-	/// <summary>
-	/// Whether particles of a PCF file whose material is Refract are drawn as refraction. Otherwise those particles aren't drawn.
-	/// </summary>
-	internal virtual bool RefractsParticles( string pcf ) => false;
-	/// <summary>
-	/// The particle system of a splash, or of a ripple when something enters the water too softly for a splash. Null leaves the white
-	/// splashes of Half-Life 2.
-	/// </summary>
-	internal virtual string WaterParticle( WaterImpact.Sizes size ) => null;
+	internal virtual bool LimitsSpriteScreenSize => false;
+	/// <summary>Draws the particles of a PCF file whose material is Refract. Otherwise they are left out.</summary>
+	internal virtual bool DrawsRefractParticles( string pcfPath ) => false;
+	/// <summary>The particle system of a splash or ripple, or null for the white splashes of Half-Life 2.</summary>
+	internal virtual string GetWaterParticle( WaterImpact.Sizes size ) => null;
 
-	// Animations and models
+	// Animations
 
-	/// <summary>Whether an aiming pose that a model stores as two frames is read, as one of a single frame is.</summary>
-	internal virtual bool HasTwoFramePoses => false;
+	/// <summary>Reads animation layers that a pose parameter fades in. Otherwise they are left out.</summary>
+	internal virtual bool ReadsFadedLayers => false;
 	/// <summary>
-	/// Whether clips of view models have more than one additive layer that holds the hands with IK. The hold then goes to the clip under
-	/// the layers, once.
+	/// Reads aim poses that a model stores as two frames. Otherwise only those of one frame count, and such a model can't aim.
 	/// </summary>
-	internal virtual bool HasPlainLayers => false;
-	/// <summary>The rules for reading a model's animations, from the switches above.</summary>
-	internal MdlFile.LayerRules LayerRules => new( HasFadedContent, HasTwoFramePoses, HasPlainLayers );
+	internal virtual bool ReadsTwoFramePoses => false;
 	/// <summary>
-	/// Whether a load that needs a model still being read on a worker waits without letting the main thread run anything else. The engine's
-	/// own wait does run queued work, and whatever in that work asks for the same model, or for the prefab that needs it, gets null.
+	/// Applies the hands' IK hold of a view model's clip once, below its additive layers. Otherwise every layer applies it, and the holds
+	/// add up.
 	/// </summary>
-	internal virtual bool LoadsModelsUndisturbed => false;
+	internal virtual bool AppliesHandIkOnce => false;
+	/// <summary>The three switches above, for the reader of a model's animations.</summary>
+	internal MdlFile.LayerRules LayerRules => new( ReadsFadedLayers, ReadsTwoFramePoses, AppliesHandIkOnce );
+
+	// Models
 
 	/// <summary>
-	/// Whether a weapon asks for the spawn menu's picture of itself once the weapon is in a scene. Otherwise its prefab asks while the
-	/// prefab is being built. Now and then that picture is worked on at once, asks for the unfinished prefab and gets null. The engine then
-	/// keeps an empty picture, and the weapon's tile in the spawn menu stays empty until the game restarts.
+	/// Blocks the main thread while a worker reads a model that is needed at once. Otherwise the engine runs queued work meanwhile, and
+	/// whatever in it asks for the same model, or for the prefab that needs it, gets null.
 	/// </summary>
-	internal virtual bool HasLateWeaponPictures => false;
-
-	/// <summary>Waits for a model that a worker is reading, for a mount with <see cref="LoadsModelsUndisturbed"/>.</summary>
-	internal void WaitUndisturbed( Task reading )
-	{
-		if ( LoadsModelsUndisturbed )
-			while ( reading?.IsCompleted == false ) { }
-	}
-
-	/// <summary>A readable name for a model's bodygroup, or null to keep the one in the model's file. Only the name changes.</summary>
-	internal virtual string BodyGroupTitle( string model, string part ) => null;
-	/// <summary>A readable name for a choice of a model's bodygroup, or null to keep the one in the model's file.</summary>
-	internal virtual string BodyGroupChoiceTitle( string model, string part, int choice, int count ) => null;
+	internal virtual bool BlocksWhileModelsLoad => false;
 	/// <summary>
-	/// Whether a model with two eyeballs gets the bones eye_L and eye_R at their centers, with the eyeballs skinned to them, so
-	/// that tools that turn eye bones (the Sandbox's eye poser) can turn them. Unposed, the bones sit still and change nothing.
+	/// Leaves it to a weapon in the scene to ask for its spawn menu thumbnail. Otherwise the weapon's prefab asks while it is being built.
+	/// If the thumbnail is then made right away, it finds no prefab, and the tile stays empty until the game restarts.
 	/// </summary>
-	internal virtual bool HasEyeBones => false;
-	/// <summary>The path of a model whose face shapes this model borrows if it has none of its own, or null.</summary>
-	internal virtual string FaceShapeDonor( string model ) => null;
-
-	/// <summary>Registers more versions of a game's models, beside those that its files hold.</summary>
-	private protected virtual void MountModels( MountContext context, IEnumerable<string> models ) { }
+	internal virtual bool DefersWeaponIcons => false;
+	/// <summary>
+	/// Adds the bones eye_L and eye_R at the centers of a model's two eyeballs, for the Sandbox's eye poser. Otherwise it can't turn them.
+	/// </summary>
+	internal virtual bool AddsEyeBones => false;
+	/// <summary>The model whose face shapes a model borrows if it has none, or null.</summary>
+	internal virtual string GetFaceShapeDonor( string modelPath ) => null;
+	/// <summary>A readable name for a model's bodygroup, or null to keep the one in its file.</summary>
+	internal virtual string GetBodyGroupTitle( string modelPath, string part ) => null;
+	/// <summary>A readable name for a choice of a bodygroup, or null to keep the one in the model's file.</summary>
+	internal virtual string GetBodyGroupChoiceTitle( string modelPath, string part, int choice, int count ) => null;
+	/// <summary>Registers models that the mount makes itself, beside those in the game's files.</summary>
+	private protected virtual void MountExtraModels( MountContext context, IEnumerable<string> models ) { }
 
 	// Materials
 
 	/// <summary>
-	/// Whether a material that asks for a frame its texture doesn't have gets the first frame, as in Source. Otherwise the material fails
-	/// to load.
+	/// Shows a texture's first frame when a material asks for one that the texture doesn't have, as Source does. Otherwise the material
+	/// fails to load.
 	/// </summary>
-	internal virtual bool WrapsMissingTextureFrames => false;
+	internal virtual bool FallsBackToFirstTextureFrame => false;
 	/// <summary>
-	/// Whether water is drawn the way Military Conflict: Vietnam does it: with ripples in world space that can follow a flow map, and
-	/// reflections that are added on top. Also whether a material with $beachfoam draws surf.
+	/// Draws water with ripples in world space, which can follow a $flowmap, and with reflections added on top. Otherwise it is drawn by
+	/// the shader that the other games share.
 	/// </summary>
-	internal virtual bool HasFlowingWater => false;
-	/// <summary>Whether VertexLitGeneric materials with $treeswayenabled move their vertices in the wind.</summary>
-	internal virtual bool HasTreeSway => false;
+	internal virtual bool DrawsFlowingWater => false;
 	/// <summary>
-	/// Whether an $alphatestreference of 0 means the usual cutoff, as in Source. Otherwise it means a surface without holes.
+	/// Draws UnlitTwoTexture materials with $beachfoam as surf. Otherwise the patterns in their texture show as red, green and blue.
 	/// </summary>
-	internal virtual bool ZeroAlphaReferenceIsDefault => false;
-	/// <summary>Whether $phong of LightmappedGeneric puts a highlight of the sun on map surfaces, as in CS:GO.</summary>
-	internal virtual bool HasWorldPhong => false;
-	/// <summary>Whether $srgbtint tints a surface, as in CS:GO.</summary>
-	internal virtual bool HasSrgbTint => false;
-	/// <summary>Whether materials can name the plain white texture that Source's engine makes itself ("white").</summary>
-	internal virtual bool HasWhiteTexture => false;
-	/// <summary>The name of the material to use when a model names one that its game doesn't ship, or null.</summary>
-	internal virtual string ReplacementMaterial( string name ) => null;
+	internal virtual bool DrawsBeachFoam => false;
+	/// <summary>Moves VertexLitGeneric materials with $treeswayenabled in the wind. Otherwise they stand still.</summary>
+	internal virtual bool SupportsTreeSway => false;
+	/// <summary>Reads an $alphatestreference of 0 as the usual cutoff, as Source does. Otherwise it closes the surface's holes.</summary>
+	internal virtual bool IgnoresZeroAlphaReference => false;
+	/// <summary>Gives LightmappedGeneric surfaces with $phong a highlight of the sun, as in CS:GO. Otherwise they have none.</summary>
+	internal virtual bool SupportsWorldPhong => false;
+	/// <summary>Tints a surface by $srgbtint, as in CS:GO. Otherwise it is ignored.</summary>
+	internal virtual bool SupportsSrgbTint => false;
+	/// <summary>Provides the plain white texture "white", which Source's engine makes itself. Otherwise materials can't use it.</summary>
+	internal virtual bool ProvidesWhiteTexture => false;
+	/// <summary>The material to use when a model names one that the game doesn't ship, or null.</summary>
+	internal virtual string FindReplacementMaterial( string name ) => null;
 
-	/// <summary>The file name of a material in lower case, without the folder and extension that a model may name it with.</summary>
-	private protected static string MaterialName( string name )
+	// Map entities and props
+
+	/// <summary>
+	/// What makes a prop of this model usable, such as a box of supplies, or null for scenery. Given the prop, it adds and returns the
+	/// component.
+	/// </summary>
+	internal virtual Func<GameObject, Component> GetPropInteraction( Model model ) => null;
+	/// <summary>Whether an entity is a flag of one game mode. The map keeps these hidden (<see cref="Mcv.MapObjectives"/>).</summary>
+	internal virtual bool IsObjectiveFlag( string className ) => false;
+	/// <summary>Whether an entity is an explosive of one game mode, or a crate that hands them out. The map keeps both hidden.</summary>
+	internal virtual bool IsDemolitionObject( string className ) => false;
+	/// <summary>
+	/// Leaves out the entities that a point_template holds, such as a plane's wreckage. Otherwise they are there from the start. Nothing
+	/// spawns them later in either case.
+	/// </summary>
+	internal virtual bool SkipsTemplatedEntities => false;
+	/// <summary>
+	/// Lets props that are flagged as debris pass through characters and each other, by <see cref="WorldCollisionOnlyTag"/>. Otherwise they
+	/// bump into both.
+	/// </summary>
+	internal virtual bool LimitsDebrisCollision => false;
+	/// <summary>The tag of what touches only the map and bullets, by the Sandbox game's collision rules.</summary>
+	internal const string WorldCollisionOnlyTag = "nocollide_props";
+	/// <summary>
+	/// Gives a static prop no collision if its model's $contents stop neither people nor bullets. Such models only block the view of bots.
+	/// Otherwise they are solid.
+	/// </summary>
+	internal virtual bool RespectsPropContents => false;
+	/// <summary>Fades props out at the distance that the map gives them. Otherwise they show at any distance.</summary>
+	internal virtual bool FadesDistantProps => false;
+	/// <summary>
+	/// Lets sight lines and blasts through player clips. Otherwise these stop them. Clips that people walk on always do, because the
+	/// player's controller finds the floor with a trace.
+	/// </summary>
+	internal virtual bool HidesPlayerClipsFromTraces => false;
+	/// <summary>
+	/// Draws all of a map's still cables at once and swings them on the graphics card. Otherwise each cable draws itself, which is slow.
+	/// </summary>
+	internal virtual bool BatchesMapCables => false;
+	/// <summary>Lights ropes by the place where they hang. Otherwise they are as bright by night as by day.</summary>
+	internal virtual bool LightsRopes => false;
+	/// <summary>Plays the effects of info_particle_system, such as chimney smoke and insects. Otherwise they are left out.</summary>
+	internal virtual bool PlacesMapParticles => false;
+	/// <summary>
+	/// Plays CS:GO's particle precipitation: the three systems that a func_precipitation names, around the viewer, but not inside a
+	/// func_precipitation_blocker. Otherwise these entities are left out.
+	/// </summary>
+	internal virtual bool SupportsParticlePrecipitation => false;
+	/// <summary>Draws the light beams of point_spotlight, such as under hangar lamps. Otherwise they are left out.</summary>
+	internal virtual bool DrawsSpotlightBeams => false;
+	/// <summary>Brightness of those beams, relative to what Source's formula gives.</summary>
+	internal virtual float SpotlightBeamBrightnessScale => 1;
+	/// <summary>
+	/// Moves props that hang on a func_tracktrain, such as a plane that lands in the distance. Otherwise they stand still.
+	/// </summary>
+	internal virtual bool RunsTrackTrains => false;
+	/// <summary>The picture of a map for s&amp;box's menus. Null looks for one beside the map, where Garry's Mod has them.</summary>
+	/// <param name="mapName">The map's file name, without its extension.</param>
+	internal virtual string FindMapThumbnail( string mapName ) => null;
+
+	// Light, sky and post-processing of maps
+
+	/// <summary>
+	/// Uses the tonemapping curve and exposure scale that env_tonemap_controller picks. Otherwise the curve is linear.
+	/// </summary>
+	internal virtual bool ReadsTonemapCurves => false;
+	/// <summary>Lets only bright light bloom, and sets the exposure by Source's own rule. Otherwise s&amp;box does both.</summary>
+	internal virtual bool UsesSourceBloomAndExposure => false;
+	/// <summary>Uses CS:GO's screen-space ambient occlusion. Otherwise the player's camera uses s&amp;box's.</summary>
+	internal virtual bool UsesSourceAmbientOcclusion => false;
+	/// <summary>Draws sun shafts for a light_environment with volumetrics. Otherwise there are none.</summary>
+	internal virtual bool DrawsSunShafts => false;
+	/// <summary>Thickens fog with the distance from the eye. Otherwise it thickens with the depth ahead of the eye.</summary>
+	internal virtual bool UsesRadialFog => false;
+	/// <summary>
+	/// How far from the viewer the sun casts live shadows, in inches. Only the baked shadows are farther out. 0 leaves it to the engine.
+	/// </summary>
+	internal virtual float SunShadowDistance => 0;
+	/// <summary>How many cascades those shadows have. 0 leaves it to the engine.</summary>
+	internal virtual int SunShadowCascades => 0;
+	/// <summary>
+	/// Adds the engine's contact shadows to the sun: short ones, traced in screen space. On by default.
+	/// </summary>
+	internal virtual bool CastsContactShadows => true;
+	/// <summary>
+	/// The material of a panorama that one of the map's entities names. It replaces the six-sided sky in the map's settings. Null keeps
+	/// that.
+	/// </summary>
+	internal virtual string FindSkyPanorama( BspFile bsp, string contentRoot ) => null;
+	/// <summary>Called once the map's sky is built, to add to it or draw it live.</summary>
+	internal virtual void ConfigureSky( GameObject sky, SkyBox2D box, BspFile bsp, string contentRoot ) { }
+
+	// NPCs, and weapons in third person
+
+	/// <summary>
+	/// Lets an NPC that spawns above the ground fall onto it. Otherwise it hangs there and never acts, because the engine gives an NPC's
+	/// body to physics only when it leaves or reaches the ground.
+	/// </summary>
+	internal virtual bool DropsSpawnedNpcs => false;
+	/// <summary>Whether a player's body has the skeleton that the poses for holding weapons are made for.</summary>
+	internal virtual bool SupportsWeaponHolds( Model body ) => body?.ResourcePath == "models/citizen_human/human.vmdl";
+	/// <summary>Places a weapon in this body's hand by the anchor of its hold pose. Otherwise its grip is aligned to the wrist.</summary>
+	internal virtual bool AnchorsWeaponHold( Model body ) => true;
+	/// <summary>Hangs held guns by their main bone. Otherwise a gun's hand bone, if its model has one, goes to the holder's hand.</summary>
+	internal virtual bool IgnoresHandBones => false;
+
+	// What the switches need
+
+	/// <summary>Waits for a model that a worker is reading, if <see cref="BlocksWhileModelsLoad"/> is on.</summary>
+	internal void BlockUntilRead( Task pendingRead )
+	{
+		if ( BlocksWhileModelsLoad )
+			while ( pendingRead?.IsCompleted == false ) { }
+	}
+
+	/// <summary>A material's file name in lower case, without the folder and extension that a model may give.</summary>
+	private protected static string GetMaterialFileName( string name )
 	{
 		name = name[(name.LastIndexOfAny( ['/', '\\'] ) + 1)..].ToLowerInvariant();
 		return name.EndsWith( ".vmt", StringComparison.Ordinal ) ? name[..^".vmt".Length] : name;
 	}
 
-	/// <summary>
-	/// Finds a material by its file name alone in all folders under materials/models, or null. The result has no extension and doesn't
-	/// start with materials/.
-	/// </summary>
+	/// <summary>Finds a material by its file name in any folder under materials/models, or null.</summary>
+	/// <returns>The path without materials/ and the extension.</returns>
 	private protected string FindModelMaterial( string name )
 	{
-		Dictionary<string, string> names;
+		Dictionary<string, string> pathsByName;
 		lock ( indexLock )
-			names = index.ModelMaterials ??= index.Files.Keys
+			pathsByName = index.ModelMaterials ??= index.Files.Keys
 				.Where( path => path.StartsWith( "materials/models/", StringComparison.OrdinalIgnoreCase )
 					&& path.EndsWith( ".vmt", StringComparison.OrdinalIgnoreCase ) )
 				.Select( path => path["materials/".Length..^".vmt".Length] )
 				.GroupBy( path => path[(path.LastIndexOf( '/' ) + 1)..], StringComparer.OrdinalIgnoreCase )
 				.ToDictionary( group => group.Key, group => group.Order( StringComparer.OrdinalIgnoreCase ).First(),
 					StringComparer.OrdinalIgnoreCase );
-		return names.GetValueOrDefault( MaterialName( name ) );
+		return pathsByName.GetValueOrDefault( GetMaterialFileName( name ) );
 	}
 
-	/// <summary>CS:GO's _rt_SniperScope: the picture that the lenses of all its scopes show. The scope in use draws it.</summary>
+	/// <summary>CS:GO's _rt_SniperScope: the texture on the lenses of all scopes. The scope in use draws it.</summary>
 	internal Texture GetScopeRenderTarget()
 	{
 		lock ( indexLock )
@@ -170,107 +263,10 @@ public abstract partial class SourceGameMount
 		}
 	}
 
-	// Map entities and props
-
-	/// <summary>
-	/// What turns a prop of this model into something to use, such as a box of supplies: given the prop, it adds and returns the component.
-	/// Null for scenery.
-	/// </summary>
-	internal virtual Func<GameObject, Component> PropUse( Model model ) => null;
-	/// <summary>Whether an entity is a flag that belongs to a game mode. The map keeps these flags hidden.</summary>
-	internal virtual bool IsObjectiveFlag( string className ) => false;
-	/// <summary>
-	/// Whether an entity is an explosive that belongs to a game mode, or a crate that hands them out. The map keeps both hidden.
-	/// </summary>
-	internal virtual bool IsDemolitionObject( string className ) => false;
-	/// <summary>
-	/// Whether to leave out what a point_template holds until something spawns it, such as a plane's wreckage. Nothing spawns it here yet.
-	/// </summary>
-	internal virtual bool HoldsTemplates => false;
-	/// <summary>The tag that lets something touch only the map and bullets, by the Sandbox game's own collision rules.</summary>
-	internal const string LooseDebrisTag = "nocollide_props";
-	/// <summary>Whether physics props flagged as debris pass through characters and each other.</summary>
-	internal virtual bool HasLooseDebris => false;
-	/// <summary>
-	/// Whether static props stop only what their models' $contents say. Some models stop neither people nor bullets, and are only there to
-	/// block the view of bots.
-	/// </summary>
-	internal virtual bool HasPassableProps => false;
-	/// <summary>Whether props are left out beyond the distance that the map gives them.</summary>
-	internal virtual bool FadesDistantProps => false;
-	/// <summary>
-	/// Whether NPCs see, and blasts go, through a map's player clips. Traces then only find the clips that people walk on, because the
-	/// player's controller looks for the floor with a trace.
-	/// </summary>
-	internal virtual bool SeesThroughClips => false;
-	/// <summary>Whether a map's still cables are all drawn at once, and swing on the graphics card.</summary>
-	internal virtual bool DrawsCablesTogether => false;
-	/// <summary>Whether ropes have the light of the place where they hang. Otherwise they are as bright by night as by day.</summary>
-	internal virtual bool LightsRopes => false;
-	/// <summary>
-	/// Whether to play the effects that a map places with info_particle_system, such as chimney smoke, insects and blowing leaves.
-	/// </summary>
-	internal virtual bool HasMapParticles => false;
-	/// <summary>
-	/// Whether a func_precipitation of the particle type plays the three particle systems that the map names around the viewer, as in
-	/// CS:GO. func_precipitation_blocker then keeps the particles out of its volume.
-	/// </summary>
-	internal virtual bool HasParticlePrecipitation => false;
-	/// <summary>Whether to draw the light beams that a map places with point_spotlight, such as under hangar lamps.</summary>
-	internal virtual bool HasMapSpotlights => false;
-	/// <summary>
-	/// Multiplies the brightness of those beams, for a game whose own pictures show them darker than Source's rule makes them.
-	/// </summary>
-	internal virtual float MapSpotlightBeamScale => 1;
-	/// <summary>
-	/// The path of the picture that stands for a map in s&amp;box's menus. Null looks for one beside the map, where Garry's Mod has them.
-	/// </summary>
-	/// <param name="map">The name of the map's file, without its folder and extension.</param>
-	internal virtual string MapPicture( string map ) => null;
-	/// <summary>Whether props move that a map puts on a func_tracktrain, such as a plane that lands in the distance.</summary>
-	internal virtual bool HasMapTrains => false;
-
-	// The light and look of maps
-
-	/// <summary>Whether a map's env_tonemap_controller also picks a tonemapping curve and the brightness that goes into it.</summary>
-	internal virtual bool HasTonemapCurves => false;
-	/// <summary>Whether only bright light takes part in bloom, and the exposure follows Source's own rule.</summary>
-	internal virtual bool HasWeightedBloom => false;
-	/// <summary>Whether to use the game's own screen-space ambient occlusion instead of s&amp;box's.</summary>
-	internal virtual bool HasMapAmbientOcclusion => false;
-	/// <summary>Whether a light_environment with volumetrics draws sun shafts.</summary>
-	internal virtual bool HasMapSunShafts => false;
-	/// <summary>Whether fog thickens with the distance from the eye. Otherwise it thickens with the depth ahead of the eye.</summary>
-	internal virtual bool HasRadialFog => false;
-	/// <summary>
-	/// How far from the viewer the sun's live shadows are drawn, in inches, and in how many layers (cascades). Only the baked shadows are
-	/// farther out. 0 leaves either number to the engine.
-	/// </summary>
-	internal virtual (float Range, int Layers) SunShadows => default;
-	/// <summary>Whether the sun also casts the engine's contact shadows: short ones, worked out from what is on the screen.</summary>
-	internal virtual bool HasContactShadows => true;
-	/// <summary>
-	/// The material of a picture of the whole sky, which one of the map's entities names, or null. It takes the place of the six-sided sky
-	/// in the map's settings.
-	/// </summary>
-	internal virtual string SkyPanorama( BspFile bsp, string contentRoot ) => null;
-	/// <summary>Lets a game add to the map's sky once it is built, such as to draw it live.</summary>
-	internal virtual void DressSky( GameObject sky, SkyBox2D box, BspFile bsp, string contentRoot ) { }
-
-	// NPCs, and weapons in third person
-
-	/// <summary>
-	/// Whether an NPC that is put down a little above the ground falls onto it. The engine gives an NPC's body to physics only when it
-	/// leaves or reaches the ground, so one that starts out in the air with a still body would hang there and never do anything.
-	/// </summary>
-	internal virtual bool NpcsFallWhenSpawned => false;
-	/// <summary>Whether a player's body has the skeleton that the poses for holding weapons are made for.</summary>
-	internal virtual bool FitsWeaponHolds( Model body ) => body?.ResourcePath == "models/citizen_human/human.vmdl";
-	/// <summary>
-	/// Whether held guns hang by their main bone alone, even if their model has a hand bone too. Otherwise a gun's hand bone goes to the
-	/// holder's hand.
-	/// </summary>
-	internal virtual bool IgnoresHandBones => false;
-	/// <summary>Whether a weapon that has such a pose is placed in the hand of this body by the pose's own anchor.</summary>
-	internal virtual bool AnchorsWeaponHold( Model body ) => true;
+	private sealed partial class FileIndex
+	{
+		/// <summary>The paths of the models' materials by file name, for <see cref="FindModelMaterial"/>.</summary>
+		public Dictionary<string, string> ModelMaterials;
+		public Texture ScopeRenderTarget;
+	}
 }

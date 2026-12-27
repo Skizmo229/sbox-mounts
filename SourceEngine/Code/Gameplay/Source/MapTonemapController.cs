@@ -22,7 +22,7 @@ public sealed partial class MapTonemapController : Component, IMapInput
 			tonemapping.MinimumExposure = value;
 			tonemapping.MaximumExposure = Math.Max( value, tonemapping.MaximumExposure );
 		}
-		EachWeighted( bloom => (bloom.MinimumExposure, bloom.MaximumExposure) = (value, Math.Max( value, bloom.MaximumExposure )) );
+		ForEachWeightedBloom( bloom => (bloom.MinimumExposure, bloom.MaximumExposure) = (value, Math.Max( value, bloom.MaximumExposure )) );
 	}
 
 	public void SetAutoExposureMax( float value )
@@ -30,7 +30,7 @@ public sealed partial class MapTonemapController : Component, IMapInput
 		if ( value <= 0 ) value = DefaultMaximum;
 		foreach ( var tonemapping in Tonemappers.Where( x => x.IsValid() ) )
 			tonemapping.MaximumExposure = Math.Max( tonemapping.MinimumExposure, value );
-		EachWeighted( bloom => bloom.MaximumExposure = Math.Max( bloom.MinimumExposure, value ) );
+		ForEachWeightedBloom( bloom => bloom.MaximumExposure = Math.Max( bloom.MinimumExposure, value ) );
 	}
 
 	public void UseDefaultAutoExposure()
@@ -40,21 +40,21 @@ public sealed partial class MapTonemapController : Component, IMapInput
 			tonemapping.MinimumExposure = DefaultMinimum;
 			tonemapping.MaximumExposure = DefaultMaximum;
 		}
-		EachWeighted( bloom => (bloom.MinimumExposure, bloom.MaximumExposure) = (DefaultMinimum, DefaultMaximum) );
+		ForEachWeightedBloom( bloom => (bloom.MinimumExposure, bloom.MaximumExposure) = (DefaultMinimum, DefaultMaximum) );
 	}
 
 	public void SetTonemapRate( float value )
 	{
 		foreach ( var tonemapping in Tonemappers.Where( x => x.IsValid() ) )
 			tonemapping.Rate = Math.Max( 0, value );
-		EachWeighted( bloom => bloom.Rate = Math.Max( 0, value ) );
+		ForEachWeightedBloom( bloom => bloom.Rate = Math.Max( 0, value ) );
 	}
 
 	public void SetBloomScale( float value )
 	{
 		foreach ( var bloom in Blooms.Where( x => x.IsValid() ) )
 			bloom.Strength = Math.Max( 0, value );
-		EachWeighted( bloom => bloom.Scale = Math.Max( 0, value ) );
+		ForEachWeightedBloom( bloom => bloom.Scale = Math.Max( 0, value ) );
 	}
 
 	Doo.Block IMapInput.BuildInput( string input, string parameter, bool hasUser )

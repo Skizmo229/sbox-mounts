@@ -50,7 +50,7 @@ public sealed partial class WaterImpact : Component, Component.ITriggerListener
 	static void BroadcastSplash( Vector3 position, string mount, bool slime, bool rippleOnly )
 	{
 		if ( Application.IsDedicatedServer ) return;
-		if ( rippleOnly && WeaponEffects.WaterParticle( position, mount, Sizes.Ripple ) ) return;
+		if ( rippleOnly && WeaponEffects.TrySpawnWaterParticle( position, mount, Sizes.Ripple ) ) return;
 		if ( rippleOnly ) FlatQuad.WaterRipple( position, Vector3.Up, mount );
 		else WeaponEffects.WaterSplash( position, mount, slime );
 	}

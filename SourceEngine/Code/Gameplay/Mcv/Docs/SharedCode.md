@@ -96,4 +96,4 @@ A player in a uniform keeps their own body, which goes on holding weapons and be
 - Of the flags on maps, only those of conquest can be captured. Those of capture the flag are only shown.
 - A player whose body isn't built like a person's keeps it when they put on a uniform, because `SoldierRetargeter` has no pose for it.
 - `Hint` shows one line at a time. A new one replaces the last.
-- With a US or Viet Cong player or soldier beside a flag, Soviets there aren't counted.
+- With a US or Viet Cong player or soldier beside a flag, Soviets there aren't counted, except at a flag of their own.

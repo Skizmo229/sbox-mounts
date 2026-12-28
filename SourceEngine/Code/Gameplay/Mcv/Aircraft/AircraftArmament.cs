@@ -62,7 +62,8 @@ public sealed class AircraftArmament : Component
 	void SetTriggers( PlayerController player, bool[] triggers )
 	{
 		if ( !player.IsValid() || player != Occupant || Rpc.Caller != Connection.Local && player.Network.Owner != Rpc.Caller ) return;
-		(_shooter, _triggers) = (player, triggers);
+		// A broken client could send no list at all.
+		(_shooter, _triggers) = (player, triggers ?? []);
 	}
 
 	protected override void OnFixedUpdate()

@@ -190,8 +190,10 @@ public sealed partial class CaptureFlag : Component
 			counts[side] = counts.GetValueOrDefault( side ) + 1;
 			if ( side != Owner ) attackersAreWw2 &= person.GetComponent<Soldier>()?.Army?.IsWw2 == true;
 		}
-		// The Soviets fight neither side of the Vietnam War. If they blocked each other, both would stand there forever.
-		if ( counts.ContainsKey( FlagSide.US ) || counts.ContainsKey( FlagSide.VC ) ) counts.Remove( FlagSide.Soviet );
+		// The Soviets fight neither side of the Vietnam War. If they blocked each other, both would stand there forever. So the Soviets give
+		// way to them, except at a flag of their own.
+		if ( Owner != FlagSide.Soviet && (counts.ContainsKey( FlagSide.US ) || counts.ContainsKey( FlagSide.VC )) )
+			counts.Remove( FlagSide.Soviet );
 		return (counts, attackersAreWw2);
 	}
 

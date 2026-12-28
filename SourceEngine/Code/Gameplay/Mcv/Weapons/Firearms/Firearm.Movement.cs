@@ -22,6 +22,8 @@ public partial class Firearm
 	float _airborneSpread;
 
 	bool IsSprintHeld => Input.Down( Owner.AltMoveButton ) != Owner.RunByDefault;
+	/// <summary>Whether a key has just started a sprint. For a player who runs by default, that is letting go of the key for walking.</summary>
+	bool WasSprintKeyUsed => Owner.RunByDefault ? Input.Released( Owner.AltMoveButton ) : Input.Pressed( Owner.AltMoveButton );
 	bool IsSprinting => IsSprintHeld && Owner.IsOnGround && !Owner.IsDucking && IsMoving;
 	bool IsMoving => HorizontalSpeed > MinMovingSpeed;
 	float HorizontalSpeed => Owner.Velocity.WithZ( 0 ).Length;

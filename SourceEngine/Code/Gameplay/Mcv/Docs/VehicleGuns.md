@@ -94,4 +94,3 @@ pitch = atan2( height, reach ) - asin( BoreHeight / distance from the trunnion )
 
 - A turret's collision is a round shape that doesn't turn with it.
 - Boxes and discs are for one model of the game. If an update of the game changes the model, they have to be measured again.
-- With two single-shot guns on a vehicle, the vehicle's list of facts shows the loading time of only one.

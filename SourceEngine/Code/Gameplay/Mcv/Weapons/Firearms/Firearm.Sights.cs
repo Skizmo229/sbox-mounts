@@ -37,7 +37,7 @@ public partial class Firearm : PlayerController.IEvents
 		// Use + attack2 is the special attack, unless the sights are up already.
 		var isSpecialAttack = _specialHeld || !_aiming && Input.Down( "use" ) && HasSpecialAction( script );
 		// Breaking into a sprint takes the sights down until the sprint ends or attack2 is pressed again.
-		if ( _aiming && IsSprinting && Input.AnalogMove.x > 0 && Input.Pressed( Owner.AltMoveButton ) ) _sprintCanceledAim = true;
+		if ( _aiming && IsSprinting && Input.AnalogMove.x > 0 && WasSprintKeyUsed ) _sprintCanceledAim = true;
 		else if ( !IsSprintHeld || !Input.Down( "attack2" ) ) _sprintCanceledAim = false;
 
 		var wantsSights = CanAim && Input.Down( "attack2" ) && !_sprintCanceledAim && !isSpecialAttack

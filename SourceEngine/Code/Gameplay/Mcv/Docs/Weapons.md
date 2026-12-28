@@ -68,7 +68,7 @@ The wire runs between the attachments `wire_start` on the stake and `wire_end` o
 - The first round is dropped 6 seconds after the call, from 3000 inches up at 3000 in/s, so it lands about a second later.
 - The next one follows after a random interval between `MinInterval` and `MaxInterval`. The part of it above 0.99 seconds counts twice.
 - Rounds fall from the open sky and hit the roof above the mark, as in the game.
-- Napalm leaves a `NapalmFire`. Phosphorus throws `PhosphorusFragment`s when its bomb lands.
+- When its bomb has exploded, napalm leaves a `NapalmFire`, and phosphorus throws `PhosphorusFragment`s.
 
 ## Supplies
 
@@ -95,7 +95,6 @@ The wire runs between the attachments `wire_start` on the stake and `wire_end` o
 
 ## Known limits
 
-- Napalm's fire is lit when the bomb is dropped, about a second before it lands.
 - With intervals above 0.99 seconds, the shells of a barrage are farther apart than the settings say, up to 9 seconds for a setting of 5.
 - Someone who joins while a smoke grenade burns sees its fog for the full 20 seconds from then on.
 - A trace can leave out at most eight tags. The engine's bullet traces use all of them, so no tag may be added to those.

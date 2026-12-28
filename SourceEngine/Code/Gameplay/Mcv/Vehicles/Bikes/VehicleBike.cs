@@ -90,8 +90,7 @@ public sealed partial class VehicleBike : Component
 
 	/// <summary>The seats that were taken when the masses were last set, one bit each. -1 before the first time.</summary>
 	int _occupiedSeats = -1;
-	/// <summary>Speed that the steering was last limited for.</summary>
-	float _steeringSpeedMph;
+	readonly CorneringLimit _corneringLimit = new();
 	/// <summary>Velocity in the last tick.</summary>
 	Vector3 _lastVelocity;
 	TimeSince _sinceKnockDown;
@@ -115,7 +114,7 @@ public sealed partial class VehicleBike : Component
 	{
 		if ( !Networking.IsHost || GetComponent<Rigidbody>() is not { } body ) return;
 		UpdateRiderMass();
-		LimitSteering( body );
+		_corneringLimit.Apply( Vehicle, body, Wheelbase, MaxCorneringG );
 		var velocity = body.Velocity;
 		var jolt = (velocity - _lastVelocity).WithZ( 0 );
 		_lastVelocity = velocity;
@@ -200,28 +199,6 @@ public sealed partial class VehicleBike : Component
 
 	/// <summary>Roll of the physics body in degrees. Right is positive.</summary>
 	float Roll => -MathF.Asin( Vector3.Cross( WorldRotation.Up, Vector3.Up ).Dot( WorldRotation.Forward ).Clamp( -1, 1 ) ).RadianToDegree();
-
-	/// <summary>Turns the bars no further than <see cref="MaxCorneringG"/> allows at the current speed.</summary>
-	/// <remarks>
-	/// The Sandbox game's vehicle steers less the faster it goes, in a straight line between a slow and a fast speed. That line lies above
-	/// what a bike can do, so this keeps moving its fast end to the current speed.
-	/// </remarks>
-	void LimitSteering( Rigidbody body )
-	{
-		if ( Wheelbase <= 0 || !Vehicle.IsValid() ) return;
-		if ( Game.TypeLibrary.GetPropertyValue( Vehicle, "Steering" ) is not { } steering ) return;
-		if ( Game.TypeLibrary.GetPropertyValue( steering, "SpeedSlow" ) is not float slow ) return;
-		if ( Game.TypeLibrary.GetPropertyValue( steering, "DegreesSlow" ) is not float maxDegrees ) return;
-		var speed = MathF.Max( MathF.Abs( body.Velocity.Dot( WorldRotation.Forward ) ) / Units.InchesPerSecondPerMph, slow + 0.5f );
-		if ( MathF.Abs( speed - _steeringSpeedMph ) < 0.25f ) return;
-		_steeringSpeedMph = speed;
-		var inches = speed * Units.InchesPerSecondPerMph;
-		var angle = MathF.Atan( Wheelbase * MaxCorneringG * Units.Gravity / (inches * inches) );
-		var degrees = MathF.Min( angle.RadianToDegree(), maxDegrees );
-		Game.TypeLibrary.SetProperty( steering, "SpeedFast", speed );
-		Game.TypeLibrary.SetProperty( steering, "DegreesFast", degrees );
-		Game.TypeLibrary.SetProperty( steering, "DegreesBoost", degrees );
-	}
 
 	/// <summary>Adds the riders' mass, which can be more than the bike's, when somebody gets on or off.</summary>
 	void UpdateRiderMass()

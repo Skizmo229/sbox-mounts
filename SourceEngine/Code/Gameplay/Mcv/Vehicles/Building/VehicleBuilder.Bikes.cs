@@ -10,7 +10,7 @@ internal sealed partial class VehicleBuilder
 	/// carries most of the weight, and at 0.6 the bike slid around.
 	/// </summary>
 	const float MaxBikeCornering = 0.45f;
-	/// <summary>Speed below which the bars turn all the way.</summary>
+	/// <summary>Speed below which the bars turn all the way. A cyclo's too.</summary>
 	const float BikeFullSteeringSpeedMph = 5;
 
 	/// <summary>
@@ -139,6 +139,7 @@ internal sealed partial class VehicleBuilder
 		cyclo.Vehicle = _vehicle.Component;
 		cyclo.Renderer = _renderer;
 		cyclo.CrankRatio = shape.CrankRatio;
+		cyclo.Wheelbase = MathF.Abs( _shape.FrontWheel.x - _shape.RearWheel.x );
 		cyclo.Frame = bones[CycloShape.FrameBone];
 		cyclo.Wheel = bones[CycloShape.WheelBone];
 		cyclo.Crank = bones[CycloShape.CrankBone];
@@ -147,6 +148,7 @@ internal sealed partial class VehicleBuilder
 		var rightGrip = shape.LeftGrip.WithY( -shape.LeftGrip.y );
 		_vehicle.Set( "LeftHand", AddPoint( _root, "grip_left", new( shape.LeftGrip, OverhandGrip ) ) )
 			.Set( "RightHand", AddPoint( _root, "grip_right", new( rightGrip, OverhandGrip ) ) )
+			.Set( "Steering.SpeedSlow", BikeFullSteeringSpeedMph )
 			.Set( "DriverTilt", 10f )
 			.Set( "MaxSway", 0f )
 			.Set( "FootPressAngle", 0f );

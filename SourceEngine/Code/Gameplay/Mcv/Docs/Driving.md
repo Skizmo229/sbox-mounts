@@ -18,7 +18,7 @@ It's a class of another game that this mount can't reference. `SandboxVehicle` r
 | `VehicleHull` | boats, amphibious vehicles | Buoyancy, planing, jets or oars |
 | `VehicleWake`, `VehicleOars`, `VehicleLongTailMotor`, `VehicleHose` | boats, and the wake also on amphibious vehicles | What can be seen and heard of those |
 | `VehicleBike` | the bicycle, the moped and the motor scooter | Balance, lean, falling over, pedals |
-| `VehicleCyclo` | the cyclo | Poses the rider's half, which swings behind the platform |
+| `VehicleCyclo` | the cyclo | Poses the rider's half, which swings behind the platform. Limits the steering |
 | `VehicleTrailer` | trailers, towed guns | Hitching, wheels, spread legs, drawbar. No Sandbox vehicle |
 | `VehicleCrew`, `VehicleSeat` | everything with seats | Getting in, changing seats, seating soldiers |
 | `VehicleHealth` | all | Crashes, the explosion, the wreck |
@@ -73,7 +73,9 @@ Every link of a belt has a bone. All links look alike, so each one only moves up
 
 ## Bikes
 
-The Sandbox game's vehicle stands on two points for each wheel of the bike, a little to either side. While somebody is aboard, the physics body is held upright and only the drawn bike leans, by atan(speed × yaw rate / gravity). That is why the riders' mass is never put higher than the bike's own center of mass: an upright body with a high one would roll over in a turn. `LimitSteering` keeps the front wheel within what 0.45 g allows at the current speed.
+The Sandbox game's vehicle stands on two points for each wheel of the bike, a little to either side. While somebody is aboard, the physics body is held upright and only the drawn bike leans, by atan(speed × yaw rate / gravity). That is why the riders' mass is never put higher than the bike's own center of mass: an upright body with a high one would roll over in a turn. `CorneringLimit` keeps the front wheel within what 0.45 g allows at the current speed.
+
+The cyclo has the same limit at 0.25 g. It stands on three wheels, isn't held upright, and tips over at about 0.4 g.
 
 ## Trailers
 

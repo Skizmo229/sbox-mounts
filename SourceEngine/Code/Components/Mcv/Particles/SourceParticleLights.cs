@@ -28,9 +28,12 @@ public sealed class SourceParticleLights : Component
 	struct LightSlot
 	{
 		internal PointLight Light;
+		/// <summary>The particle that has the light, or null once it has ended.</summary>
+		internal Particle Particle;
+		/// <summary>When that particle was born. The engine uses the object of an ended particle again for a new one.</summary>
+		internal float BornTime;
 		internal Color Color;
-		/// <summary>Whether a particle holds the light.</summary>
-		internal bool IsInUse;
+		/// <summary>Since the particle ended.</summary>
 		internal TimeSince SinceReleased;
 	}
 
@@ -44,35 +47,65 @@ public sealed class SourceParticleLights : Component
 		foreach ( ref var slot in _slots.AsSpan() )
 		{
 			if ( slot.Light.IsValid() ) slot.Light.DestroyGameObject();
-			(slot.Light, slot.IsInUse) = (null, false);
+			slot = default;
 		}
 	}
 
 	protected override void OnUpdate()
 	{
 		if ( Application.IsDedicatedServer || !_effect.IsValid() ) return;
-		var i = 0;
-		foreach ( var particle in _effect.Particles )
+		var particles = _effect.Particles;
+		foreach ( ref var slot in _slots.AsSpan() )
+			if ( slot.Particle is { } held && (held.BornTime != slot.BornTime || !particles.Contains( held )) )
+				(slot.Particle, slot.SinceReleased) = (null, 0);
+		foreach ( var particle in particles )
 		{
-			if ( i >= MaxLights ) break;
-			ref var slot = ref _slots[i++];
-			if ( !slot.Light.IsValid() ) slot.Light = CreateLight();
-			if ( !slot.IsInUse ) PickColorAndRadius( ref slot, particle );
-			slot.IsInUse = true;
+			if ( HasLight( particle ) ) continue;
+			var free = FindFreeSlot();
+			if ( free < 0 ) break;
+			GiveLight( ref _slots[free], particle );
+		}
+		foreach ( ref var slot in _slots.AsSpan() ) UpdateLight( ref slot );
+	}
+
+	bool HasLight( Particle particle )
+	{
+		foreach ( ref var slot in _slots.AsSpan() )
+			if ( slot.Particle == particle ) return true;
+		return false;
+	}
+
+	/// <summary>The slot whose particle ended first, as its light has faded the most, or -1 if all of them are in use.</summary>
+	int FindFreeSlot()
+	{
+		var free = -1;
+		for ( var i = 0; i < MaxLights; i++ )
+			if ( _slots[i].Particle is null && (free < 0 || _slots[i].SinceReleased > _slots[free].SinceReleased) ) free = i;
+		return free;
+	}
+
+	void GiveLight( ref LightSlot slot, Particle particle )
+	{
+		if ( !slot.Light.IsValid() ) slot.Light = CreateLight();
+		(slot.Particle, slot.BornTime) = (particle, particle.BornTime);
+		PickColorAndRadius( ref slot, particle );
+	}
+
+	/// <summary>Moves a light along with its particle, or fades it out if that has ended.</summary>
+	void UpdateLight( ref LightSlot slot )
+	{
+		if ( !slot.Light.IsValid() ) return;
+		if ( slot.Particle is { } particle )
+		{
 			slot.Light.Enabled = true;
 			slot.Light.WorldPosition = particle.Position;
 			slot.Light.LightColor = slot.Color;
+			return;
 		}
-		// The rest of the lights have lost their particle, so they fade
-		for ( ; i < MaxLights; i++ )
-		{
-			ref var slot = ref _slots[i];
-			if ( !slot.Light.IsValid() || !slot.Light.Enabled ) continue;
-			if ( slot.IsInUse ) (slot.IsInUse, slot.SinceReleased) = (false, 0);
-			var remaining = FadeOutDuration > 0 ? 1 - slot.SinceReleased / FadeOutDuration : 0;
-			slot.Light.Enabled = remaining > 0;
-			slot.Light.LightColor = slot.Color * Math.Max( remaining, 0 );
-		}
+		if ( !slot.Light.Enabled ) return;
+		var remaining = FadeOutDuration > 0 ? 1 - slot.SinceReleased / FadeOutDuration : 0;
+		slot.Light.Enabled = remaining > 0;
+		slot.Light.LightColor = slot.Color * Math.Max( remaining, 0 );
 	}
 
 	PointLight CreateLight()

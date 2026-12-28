@@ -31,12 +31,11 @@ public sealed partial class Strike : Component
 	TimeUntil _nextIncomingSound;
 	bool _isIncomingSoundPending;
 
-	/// <summary>Where a falling bomb will hit, and how many seconds after it was dropped.</summary>
-	readonly record struct Impact( float Delay, Vector3 Position, Vector3 Normal );
+	/// <summary>A falling bomb, and the ground that it will hit.</summary>
+	readonly record struct FallingBomb( ExplosiveRound Round, Vector3 Ground, Vector3 Normal );
 
-	/// <summary>The phosphorus bomb that is falling, or null.</summary>
-	Impact? _phosphorusImpact;
-	TimeSince _sincePhosphorusDrop;
+	/// <summary>The napalm or phosphorus bomb whose fire or fragments are still to come, or null.</summary>
+	FallingBomb? _bomb;
 
 	/// <summary>Starts a strike. Called on the host.</summary>
 	/// <param name="target">The mark around which the rounds fall.</param>
@@ -61,13 +60,13 @@ public sealed partial class Strike : Component
 		if ( !Networking.IsHost ) return;
 		var profile = StrikeProfile.Get( _kind );
 		UpdateIncomingSounds( profile );
-		// The fragments fly when their bomb has landed.
-		if ( _phosphorusImpact is { } impact && _sincePhosphorusDrop >= impact.Delay )
+		// A round is gone once it has exploded. How long it falls can't be foretold, because a busy computer skips some of its steps.
+		if ( _bomb is { } bomb && !bomb.Round.IsValid() )
 		{
-			_phosphorusImpact = null;
-			PhosphorusFragment.Scatter( _attacker, _mount, impact.Position, impact.Normal, profile.Radius );
+			_bomb = null;
+			StartGroundEffects( bomb, profile );
 		}
-		if ( _nextRound > 0 || _phosphorusImpact is not null ) return;
+		if ( _nextRound > 0 || _bomb is not null ) return;
 		if ( _roundsLeft-- <= 0 )
 		{
 			GameObject.Destroy();
@@ -120,7 +119,9 @@ public sealed partial class Strike : Component
 		round.IgniteRadius = profile.Ignites ? profile.Radius : 0;
 		round.ScreenShake = new( profile.ShakeReach, 32, 0.7f );
 		KillIcon.Attach( round.GameObject, profile.KillIconName );
-		if ( _kind is Kinds.Napalm or Kinds.Phosphorus ) StartGroundEffects( start, above, profile.KillIconName );
+		if ( _kind is not (Kinds.Napalm or Kinds.Phosphorus) ) return;
+		var ground = Scene.Trace.Ray( start, above + Vector3.Down * 2000 ).WithoutTags( TraceTags.NonGround ).Run();
+		if ( ground.Hit ) _bomb = new( round, ground.EndPosition, ground.Normal );
 	}
 
 	/// <summary>The point at a height above another one, or just under the sky. Ignores roofs and floors in between.</summary>
@@ -139,20 +140,15 @@ public sealed partial class Strike : Component
 		return position.WithZ( Math.Min( position.z, top ) );
 	}
 
-	/// <summary>Lights the fire of a napalm bomb, or prepares the fragments of a phosphorus bomb.</summary>
-	/// <param name="start">Where the bomb is dropped.</param>
-	/// <param name="above">Just above where it should land.</param>
-	void StartGroundEffects( Vector3 start, Vector3 above, string killIcon )
+	/// <summary>Lights the fire of a napalm bomb that has landed, or throws the fragments of a phosphorus bomb.</summary>
+	void StartGroundEffects( FallingBomb bomb, in StrikeProfile profile )
 	{
-		var ground = Scene.Trace.Ray( start, above + Vector3.Down * 2000 ).WithoutTags( TraceTags.NonGround ).Run();
-		if ( !ground.Hit ) return;
-		if ( _kind == Kinds.Napalm )
+		if ( _kind == Kinds.Phosphorus )
 		{
-			var fire = GroundFire.Ignite<NapalmFire>( ground.EndPosition + Vector3.Up, _attacker, _mount );
-			KillIcon.Attach( fire.GameObject, killIcon );
+			PhosphorusFragment.Scatter( _attacker, _mount, bomb.Ground, bomb.Normal, profile.Radius );
 			return;
 		}
-		_phosphorusImpact = new( ground.Distance / FallSpeed, ground.EndPosition, ground.Normal );
-		_sincePhosphorusDrop = 0;
+		var fire = GroundFire.Ignite<NapalmFire>( bomb.Ground + Vector3.Up, _attacker, _mount );
+		KillIcon.Attach( fire.GameObject, profile.KillIconName );
 	}
 }

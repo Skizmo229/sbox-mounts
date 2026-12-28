@@ -2,6 +2,7 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// Poses the rider's half of a cyclo, on every machine. It swings behind the platform, which is the vehicle, as far as its wheel steers.
+/// The host keeps the rider from turning so sharply that the cyclo tips over.
 /// </summary>
 [Title( "Vehicle Cyclo" )]
 [Category( "Military Conflict: Vietnam" )]
@@ -23,11 +24,22 @@ public sealed class VehicleCyclo : Component
 	[Property] public List<GameObject> Feet { get; set; } = [];
 	/// <summary>Turns of the cranks for each turn of the wheel.</summary>
 	[Property] public float CrankRatio { get; set; } = 1;
+	/// <summary>Distance between the axles, in inches.</summary>
+	[Property] public float Wheelbase { get; set; }
+	/// <summary>Highest lateral acceleration that the rider turns with, in g. On its three wheels, the cyclo tips over at about 0.4.</summary>
+	[Property] public float MaxCorneringG { get; set; } = 0.25f;
 
+	readonly CorneringLimit _corneringLimit = new();
 	float _wheelAngle, _crankAngle;
 
 	protected override void OnEnabled() =>
 		VehiclePoseSystem.TakeOverBones( Pedals.Append( Frame ).Append( Wheel ).Append( Crank ) );
+
+	protected override void OnFixedUpdate()
+	{
+		if ( Networking.IsHost && GetComponent<Rigidbody>() is { } body )
+			_corneringLimit.Apply( Vehicle, body, Wheelbase, MaxCorneringG );
+	}
 
 	internal void Pose()
 	{

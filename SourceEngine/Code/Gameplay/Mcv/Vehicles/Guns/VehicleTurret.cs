@@ -175,7 +175,8 @@ public sealed partial class VehicleTurret : Component, ICameraModifier, ITakesAm
 	{
 		if ( !IsAimer( player ) ) return;
 		_aimer = player;
-		_triggers = down;
+		// A broken client could send no list at all.
+		_triggers = down ?? [];
 	}
 
 	protected override void OnFixedUpdate()

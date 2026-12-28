@@ -30,7 +30,7 @@ internal static class VehicleFacts
 		{
 			var gun = mount.MainGun;
 			facts[mount.Name] = $"{gun.Title}, {gun.Capacity:N0} {(gun.BlastRadius > 0 ? "shells" : "rounds")}";
-			if ( gun.RoundsPerLoad == 1 ) facts["Reloading"] = $"{gun.ReloadTime:0.#} s";
+			if ( gun.RoundsPerLoad == 1 ) AddReloadTime( facts, mount.Name, $"{gun.ReloadTime:0.#} s" );
 		}
 		if ( vehicle.Turret is { } turret ) AddTurret( facts, turret, vehicle.Shape.Turret );
 		return facts;
@@ -88,13 +88,23 @@ internal static class VehicleFacts
 		var gun = turret.MainGun;
 		facts["Main gun"] = $"{gun.Title}, {gun.Capacity} {(gun.FlameReach > 0 ? "gallons" : "shells")}";
 		if ( gun.FlameReach > 0 ) facts["Burns for"] = $"{gun.Capacity / gun.FireRate:0} s";
-		else if ( shape.Muzzles.Length > 0 ) facts["Reloading"] = $"{gun.ReloadTime:0.#} s for all {gun.RoundsPerLoad}";
-		else if ( gun.RoundsPerLoad == 1 ) facts["Reloading"] = $"{gun.ReloadTime:0.#} s";
+		else if ( shape.Muzzles.Length > 0 )
+			AddReloadTime( facts, "Main gun", $"{gun.ReloadTime:0.#} s for all {gun.RoundsPerLoad}" );
+		else if ( gun.RoundsPerLoad == 1 ) AddReloadTime( facts, "Main gun", $"{gun.ReloadTime:0.#} s" );
 		else facts["Rate of fire"] = $"{gun.FireRate * 60:0} a minute";
 		var traverseArc = turret.YawRange.y - turret.YawRange.x;
 		facts["Turret"] = traverseArc >= 360
 			? $"{360 / turret.TraverseSpeed:0} s to go round"
 			: $"{traverseArc / turret.TraverseSpeed:0} s across its {traverseArc:0} degrees";
+	}
+
+	/// <summary>
+	/// Adds how long a gun takes to load, below the gun itself. The heading only says which gun it is if another one has the plain heading.
+	/// </summary>
+	static void AddReloadTime( Dictionary<string, string> facts, string gunName, string time )
+	{
+		const string heading = "Reloading";
+		facts[facts.ContainsKey( heading ) ? $"{heading} ({gunName})" : heading] = time;
 	}
 
 	static string GetWeight( VehicleDefinition vehicle ) =>

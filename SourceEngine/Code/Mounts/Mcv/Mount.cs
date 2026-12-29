@@ -49,10 +49,11 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool SupportsDualSequenceSprites => true;
 	/// <summary>For the fireballs of rockets and shells.</summary>
 	internal override bool SortsAdditiveSprites => true;
-	/// <summary>For smoke, fire and splashes right in front of the eye, and the glow of distant flares.</summary>
-	internal override bool LimitsSpriteScreenSize => true;
+	/// <summary>For smoke, fire and splashes right in front of the eye.</summary>
+	internal override bool FadesScreenFillingSprites => true;
 	/// <summary>
-	/// Only the streaks of rain. The heat haze of explosions, fire and muzzle smoke is in other files and isn't drawn yet.
+	/// Only the streaks of rain. The heat haze of explosions, fire and muzzle smoke is in other files. The engine bends a copy of the scene
+	/// from before anything translucent was drawn, so the haze would wipe out the flames and smoke behind it.
 	/// </summary>
 	internal override bool DrawsRefractParticles( string pcfPath ) =>
 		pcfPath.Equals( "particles/vietnam_precipitation_effects.pcf", StringComparison.OrdinalIgnoreCase );
@@ -211,6 +212,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// </summary>
 	internal override float SpotlightBeamBrightnessScale => 0.38f;
 	internal override bool RunsTrackTrains => true;
+	internal override bool CullsFromFinalView => true;
 
 	/// <summary>
 	/// The map's picture in the game's play menu. A map with _night_ in its name that has none gets the picture of the same place by day.

@@ -63,6 +63,32 @@ partial class MapLoader
 		}
 	}
 
+	/// <summary>Portal's fizzlers, no-portal volumes and portal bumpers: invisible, non-solid brushes that portals check.</summary>
+	private sealed class PortalVolumeLoader( Portals.PortalVolume.Kinds kind ) : BrushEntityLoader
+	{
+		public override bool IsSolid( MapEntity entity ) => false;
+
+		public override bool AddInteraction( EntityBuilder builder, MapEntity entity, GameObject instance, BspModel model )
+		{
+			if ( instance.GetComponent<ModelRenderer>() is { } renderer ) renderer.Enabled = false;
+			MakeNetworkRoot( instance );
+			var volume = instance.AddComponent<Portals.PortalVolume>();
+			volume.Kind = kind;
+			volume.Bounds = new BBox( model.Mins, model.Maxs );
+			volume.Active = kind == Portals.PortalVolume.Kinds.Cleanser
+				? entity.Integer( "StartDisabled" ) == 0
+				: (entity.Integer( "spawnflags" ) & 1) == 0;
+			if ( kind == Portals.PortalVolume.Kinds.Cleanser )
+			{
+				volume.OnDissolve = builder.BuildOutput( entity, "OnDissolve", true );
+				volume.OnFizzle = builder.BuildOutput( entity, "OnFizzle", true );
+				volume.OnDissolveBox = builder.BuildOutput( entity, "OnDissolveBox", true );
+			}
+			builder.RegisterEntityIO( entity, volume );
+			return false;
+		}
+	}
+
 	private sealed class ConveyorEntityLoader : WallEntityLoader
 	{
 		public override bool HasUnsupportedBehavior => true;
@@ -139,7 +165,7 @@ partial class MapLoader
 				throw new InvalidDataException( $"{owner.FullPath}: brush entity '{entity.Get( "classname" )}' has invalid model '{path}'." );
 			if ( !brushModels.TryGetValue( index, out var model ) )
 			{
-				model = owner.BuildWorldModel( bsp, useAggregates: false, modelIndex: index, skybox: skybox );
+				model = owner.BuildWorldModel( bsp, modelIndex: index, skybox: skybox );
 				brushModels.Add( index, model );
 			}
 
@@ -173,6 +199,11 @@ partial class MapLoader
 			var moving = !skybox && loader.AddInteraction( this, entity, instance, bsp.Models[index] );
 			moving |= entity.Get( "parentname" ) is { Length: > 0 };
 			instance.IsStatic = !moving;
+			if ( !moving && owner._visibility is not null )
+			{
+				foreach ( var renderer in instance.GetComponents<ModelRenderer>( true ) )
+					owner._visibility.Add( renderer, renderer.Model.Bounds.Transform( instance.WorldTransform ) );
+			}
 			if ( loader.IsSolid( entity ) )
 			{
 				var mass = owner.BuildWorldPhysics( bsp, instance, modelIndex: index, staticCollider: !moving );

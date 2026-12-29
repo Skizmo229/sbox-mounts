@@ -15,6 +15,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 	private FaceSurface[] _faceSurfaces;
 	private SourceMaterialOverrides _bakedShadowBindings;
 	private BspLightingContext _lighting;
+	private VisibilityBuilder _visibility;
 
 	protected override Texture GetThumbnail()
 	{
@@ -58,6 +59,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 		finally
 		{
 			_lighting = null;
+			_visibility = null;
 		}
 	}
 
@@ -90,7 +92,7 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 			return;
 		}
 
-		var model = BuildWorldModel( bsp );
+		if ( bsp.ClusterCount > 0 ) _visibility = new VisibilityBuilder( bsp );
 		var world = new GameObject( true, "worldspawn" );
 		var geometry = new GameObject( true, "world" )
 		{
@@ -98,18 +100,17 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 			IsStatic = true
 		};
 		geometry.Tags.Add( "world" );
-		model.AddRenderers( geometry, Color.White );
-		foreach ( var aggregate in model.Aggregates )
+		if ( _visibility is null )
 		{
-			var child = new GameObject( true, aggregate.Model.ResourceName );
-			child.Parent = geometry;
-			child.IsStatic = true;
-			child.Tags.Add( "world" );
-			var renderer = child.AddComponent<AggregateRenderer>( false );
-			renderer.Fragments = aggregate.Fragments;
-			if ( aggregate.ShadowTwoSided ) renderer.RenderType = ModelRenderer.ShadowRenderType.TwoSided;
-			renderer.Model = aggregate.Model;
-			renderer.Enabled = true;
+			BuildWorldModel( bsp ).AddRenderers( geometry, Color.White );
+		}
+		else
+		{
+			foreach ( var faces in _visibility.WorldFaces() )
+			{
+				var model = BuildWorldModel( bsp, faces: faces );
+				model.AddRenderers( geometry, Color.White, visibility: _visibility, area: faces.Key );
+			}
 		}
 
 		var atmosphere = BuildFog( bsp, world );
@@ -119,8 +120,10 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 		BuildWorldPhysics( bsp, geometry, clipParent: world );
 		var worldBrushes = GetModelBrushes( bsp, 0 );
 		BuildBrushLadders( bsp, world, worldBrushes );
+		BuildPortalSurfaceFlags( bsp, geometry, worldBrushes );
 		AddShadowBlocker( BuildHiddenShadowModels( bsp, 0, worldBrushes ), geometry );
 		BuildEntities( bsp, world );
+		_visibility?.Build( world, Host.CullsFromFinalView );
 		BuildLightProbes( world, lightingBuilder, probes );
 		BuildCubemaps( bsp, world );
 		BuildSkybox3D( bsp, world );

@@ -58,7 +58,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 		return root;
 	}
 
-	bool TryMaterial( string material, bool rope, out VmtFile source, out VmtParameters parameters, out SourceTexture texture )
+	bool TryMaterial( string material, out VmtFile source, out VmtParameters parameters, out SourceTexture texture )
 	{
 		source = null;
 		parameters = default;
@@ -68,7 +68,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 			var asset = Host.GetSourceMaterial( material );
 			source = asset.Source;
 			parameters = new VmtParameters( VmtFile.SelectParameters( source ), material );
-			var path = rope ? asset.BeamTexturePath : asset.BaseTexturePath;
+			var path = asset.BeamTexturePath;
 			if ( string.IsNullOrWhiteSpace( path ) )
 			{
 				unsupported.Add( $"{source.ShaderName} material without a base texture: {material}" );
@@ -121,6 +121,8 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 		int sequenceMax;
 		float alphaMin = 1;
 		float alphaMax = 1;
+		ParticleFloat? emissionAlpha;
+		Vector2 alphaWindow;
 		float emissionStart;
 		float emissionDuration;
 		bool emissionForever;
@@ -147,7 +149,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 			ReadEmissionTiming();
 			foreach ( var op in Ops( "initializers" ) ) Initializer( op );
 			if ( initializers.Count > 0 || lateInitializers.Count > 0 ) root.AddComponent<SourceParticleInitialization>().Steps = initializers.ToArray();
-			ApplyTimedFields();
+			ApplyTimedFields( delay );
 			foreach ( var op in Ops( "operators" ) ) Operator( op, delay );
 			foreach ( var op in Ops( "constraints" ) ) Constraint( op );
 			foreach ( var op in Ops( "forces" ) )
@@ -179,7 +181,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				|| Name( op ).StartsWith( "cull", StringComparison.OrdinalIgnoreCase ) ) )
 				effect.Lifetime = 3600;
 
-			effect.Alpha = new ParticleFloat( alphaMin, alphaMax );
+			effect.Alpha = emissionAlpha ?? new ParticleFloat( alphaMin, alphaMax );
 			// Respawn's alpha graphs write across the whole lifetime after the fade operators.
 			if ( alphaGraphs.Count > 0 )
 			{
@@ -192,9 +194,10 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 					CurveB = SourceParticleMath.Timeline( alphaGraphs, alphaMax )
 				};
 			}
-			else if ( alphaOperators.Count > 0 || radiusAlpha is not null )
+			else if ( alphaOperators.Count > 0 || radiusAlpha is not null || emissionAlpha.HasValue )
 			{
 				var alpha = root.AddComponent<SourceParticleAlpha>();
+				alpha.EmissionWindow = alphaWindow;
 				alpha.Operators = alphaOperators.ToArray();
 				alpha.RadiusAlpha = radiusAlpha;
 				effect.ApplyAlpha = false;
@@ -594,18 +597,15 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 			} );
 		}
 
-		/// <summary>
-		/// Radius and roll follow the emitter's progress, as Source's creation time does. Lifetime and alpha are
-		/// evaluated per particle in the engine, so they take the range of values over the emission.
-		/// </summary>
-		void ApplyTimedFields()
+		/// <summary>Evaluate creation-time remaps against emitter age, even for a looping stream.</summary>
+		void ApplyTimedFields( float delay )
 		{
 			foreach ( var (field, remap) in timedFields.ToList() )
 			{
 				// Keep the authored time window even when the emitter runs indefinitely.
 				var value = remap.Evaluate;
 				var duration = emissionForever ? Math.Clamp( remap.End - emissionStart, 0, LoopDuration ) : emissionDuration;
-				if ( duration <= 0 || (emissionForever && field is not (RadiusField or RollField)) )
+				if ( duration <= 0 )
 				{
 					var settled = value( emissionStart + duration );
 					SetField( field, settled.Min, settled.Max );
@@ -613,24 +613,31 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				}
 
 				float Time( float progress ) => emissionStart + progress * duration;
-				if ( field is RadiusField or RollField )
+				var scale = field == RadiusField ? 2 : 1;
+				var window = emissionForever && field is (RadiusField or RollField) ? duration / LoopDuration : 1;
+				var curve = new ParticleFloat
 				{
-					var scale = field == RadiusField ? 2 : 1;
-					var window = emissionForever ? duration / LoopDuration : 1;
-					var curve = new ParticleFloat
-					{
-						Type = ParticleFloat.ValueType.CurveRange,
-						Evaluation = ParticleFloat.EvaluationType.Life,
-						CurveA = SourceParticleMath.Sample( u => value( Time( u ) ).Min * scale, window ),
-						CurveB = SourceParticleMath.Sample( u => value( Time( u ) ).Max * scale, window )
-					};
-					if ( field == RadiusField ) effect.InitialScale = curve;
-					else effect.InitialRoll = curve;
-					continue;
+					Type = ParticleFloat.ValueType.CurveRange,
+					Evaluation = ParticleFloat.EvaluationType.Life,
+					CurveA = SourceParticleMath.Sample( u => value( Time( u ) ).Min * scale, window ),
+					CurveB = SourceParticleMath.Sample( u => value( Time( u ) ).Max * scale, window )
+				};
+				switch ( field )
+				{
+					case RadiusField: effect.InitialScale = curve; break;
+					case RollField: effect.InitialRoll = curve; break;
+					case AlphaField:
+						emissionAlpha = curve;
+						alphaWindow = new( emissionStart + delay, duration );
+						break;
+					case LifetimeField:
+						effect.Lifetime = Enumerable.Range( 0, SourceParticleMath.Samples + 1 )
+							.Max( i => value( Time( i / (float)SourceParticleMath.Samples ) ).Max );
+						var lifetime = root.AddComponent<SourceParticleEmissionLifetime>();
+						lifetime.Window = new( emissionStart + delay, duration );
+						lifetime.Lifetime = curve;
+						break;
 				}
-
-				var samples = Enumerable.Range( 0, SourceParticleMath.Samples + 1 ).Select( i => value( Time( i / (float)SourceParticleMath.Samples ) ) ).ToList();
-				SetField( field, samples.Min( s => s.Min ), samples.Max( s => s.Max ) );
 			}
 			timedFields.Clear();
 		}
@@ -648,6 +655,12 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 					effect.ForceDirection = Vector( op, "gravity" );
 					effect.ForceSpace = ParticleEffect.SimulationSpace.World;
 					effect.Damping = SourceParticleMath.DragToDamping( op.Number( "drag" ) );
+					break;
+				case "movement dampen relative to control point":
+					if ( !ControlPointZero( op, "control_point_number" ) || op.Number( "falloff range", 100 ) <= 0 ) break;
+					var dampen = root.AddComponent<SourceParticleDampen>();
+					dampen.Range = op.Number( "falloff range", 100 );
+					dampen.Exponent = op.Number( "dampen scale", 1 );
 					break;
 				case "cull random":
 					var cull = root.AddComponent<SourceParticleRandomCull>();
@@ -823,6 +836,16 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 		void Constraint( PcfFile.Element op )
 		{
 			CheckStrengthFade( op );
+			if ( Name( op ).Equals( "Constrain distance to control point", StringComparison.OrdinalIgnoreCase ) )
+			{
+				if ( !ControlPointZero( op, "control point number" ) ) return;
+				var shell = root.AddComponent<SourceParticleDistanceConstraint>();
+				shell.Offset = Vector( op, "offset of center" );
+				shell.GlobalCenter = op.Boolean( "global center point" );
+				var min = op.Number( "minimum distance" );
+				shell.Distance = new( min, Math.Max( min, op.Number( "maximum distance", 100 ) ) );
+				return;
+			}
 			if ( Name( op ).Equals( "Constrain distance to path between two control points", StringComparison.OrdinalIgnoreCase ) )
 			{
 				var path = root.AddComponent<SourceParticlePathConstraint>();
@@ -1278,8 +1301,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 
 			var material = system.Text( "material" );
 			if ( string.IsNullOrWhiteSpace( material ) ) return;
-			if ( !TryRefractMaterial( name, material, out var source, out var parameters, out var sourceTexture )
-				&& !loader.TryMaterial( material, name == "render_rope", out source, out parameters, out sourceTexture ) ) return;
+			if ( !loader.TryMaterial( material, out var source, out var parameters, out var sourceTexture ) ) return;
 
 			// Visibility-proxy flashes are camera effects. Their flat texture would draw as a world-space rectangle.
 			if ( parameters.Boolean( "$ignorez" ) && op.Number( "Visibility Proxy Input Control Point Number", -1 ) >= 0 && !TryAddVisibilityProxy( op ) )
@@ -1323,12 +1345,6 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 					Unsupported.Add( "sequences with different durations (timed from the first)" );
 			}
 
-			if ( refractNormal is null && source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase ) )
-			{
-				Unsupported.Add( $"Refract material, not drawn ({material})" );
-				return;
-			}
-
 			if ( name == "render_rope" )
 			{
 				var rope = root.AddComponent<SourceParticleRope>();
@@ -1350,9 +1366,17 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 				return;
 			}
 
-			var renderer = refractNormal is null ? AddRenderer( source, parameters, sourceTexture ) : AddRefractRenderer( parameters );
+			var renderer = AddRenderer( source, parameters, sourceTexture );
 			spriteCard = source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase );
-			if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
+			if ( spriteCard )
+			{
+				var min = parameters.Float( "$minsize" );
+				var max = parameters.Float( "$maxsize", 20 );
+				if ( min > 0 || max < 20 ) root.AddComponent<SourceParticleSpriteSize>().RadiusRange = new( min, max );
+			}
+			if ( renderer.Refraction )
+				effect.Tint = Color.Transparent;
+			else if ( SourceMaterialBuilder.SupportsAlpha( source.ShaderName.ToLowerInvariant() ) )
 				effect.Tint = effect.Tint.WithAlpha( Math.Clamp( parameters.Float( "$alpha", 1 ), 0, 1 ) );
 			// Respawn's systems carry an HDR color scale (Titanfall's bright energy glows) on top of the material's overbright.
 			var overbright = parameters.Float( "$overbrightfactor", 1 ) * system.Number( "color HDR scale", 1 );
@@ -1422,7 +1446,17 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 		ParticleSpriteRenderer AddRenderer( VmtFile source, VmtParameters parameters, SourceTexture texture )
 		{
 			var renderer = root.AddComponent<ParticleSpriteRenderer>();
-			renderer.Sprite = Sprite.FromTexture( coloredShapes ?? texture.GetFrame( 0 ) );
+			var refract = source.ShaderName.Equals( "Refract", StringComparison.OrdinalIgnoreCase );
+			renderer.Sprite = Sprite.FromTexture( refract ? Texture.Transparent : coloredShapes ?? texture.GetFrame( 0 ) );
+			if ( refract )
+			{
+				renderer.Refraction = true;
+				renderer.NormalTexture = texture.GetRefractionNormal();
+				var warp = root.AddComponent<SourceParticleRefraction>();
+				warp.Renderer = renderer;
+				warp.Amount = parameters.Float( "$refractamount", 2 );
+				warp.Modulate = parameters.Boolean( "$vertexcolormodulate" );
+			}
 			renderer.Sprite.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
 			renderer.Additive = parameters.Boolean( "$additive" ) || parameters.Integer( "$spriterendermode", 0 ) == 5;
 			renderer.Lighting = source.ShaderName.Equals( "VertexLitGeneric", StringComparison.OrdinalIgnoreCase );

@@ -51,7 +51,8 @@ Particles are also created on worker threads. What initializers share (`Precipit
 - **Spotlights** follow Source's `point_spotlight`. The strip fades between 4 and 1 times the beam's width from its axis. The halo's strength is `(2 * cosine)²`, at most 1, for the angle between the beam and the viewer.
 - **Player clips** are hidden from traces unless somebody can walk on them: a normal at least 0.7 upright, or a level top on a clip that is at most 56 inches high.
 - **Precipitation** (`func_precipitation` of type 8) plays three particle systems around the viewer. Older types aren't drawn. `r_rainparticledensity` scales it.
-- **Trains** (`Map.Trains.cs`, `MapTrains`): the loader starts from props on a `func_tracktrain` and collects every entity that is connected with them. If a path misses a point, it goes on with the nearest other piece.
+- **Parts that can't be seen** are skipped by the shared `SourceVisibility`, from the visibility data and area portals that the map was compiled with. It covers the walls and ground, water, and props that never move. Grass and cables aren't in it. With `CullsFromFinalView` it goes by the view after vehicles and gun sights have moved the camera. From the player's own view, rooms would be missing behind a car.
+- **Trains** (`Map.Trains.cs`, `MapTrains`): the loader starts from props on a `func_tracktrain` and collects every entity that is connected with them. If a path misses a point, it goes on with the nearest other piece. The shared loader has simpler trains for other games (`TrackTrain`). `RunsTrackTrains` turns those off, because they stay out of the 3D skybox and never turn.
 
 ## Models
 
@@ -67,6 +68,7 @@ Particles are also created on worker threads. What initializers share (`Precipit
 - A particle with a lifetime below about 0.0001 seconds never ends, so the shortest is 0.001.
 - The fraction of an emission rate is dropped, so `SourceParticleSlowEmission` emits below one particle per second.
 - `DeathTime` is worked out again every step, so `SourceParticleLifetimes` kills particles itself.
+- Sprites with a Refract material bend a copy of the scene from before anything translucent was drawn, so they wipe out smoke and flames behind them. Only raindrops are drawn that way (`DrawsRefractParticles`). A negative amount draws nothing, so `FinishSprite` takes the absolute value.
 - Additive sprites aren't sorted among translucent ones. `SourceParticleSortedGlow` draws them as translucent ones with an opacity of 2/255 and brightens them to match.
 - A sprite has one sequence. For `$dualsequence`, `SourceTexture.GetColoredShapes` makes a new sheet of shapes in colors.
 
@@ -76,7 +78,7 @@ The game has recordings of idling engines only. `EngineSynthesizer` cuts them in
 
 ## Adding something
 
-- **An entity**: a loader class and a `Build…` method in a new file in `Resource/Map/Entities/Mcv`, and a line in `FindMountSpecificLoader`. If other games have the entity too, put it behind a switch. For an entity that is only a volume, use `CreateVolume`.
+- **An entity**: a loader class and a `Build…` method in a new file in `Resource/Map/Entities/Mcv`, and a line in `FindMountSpecificLoader`. That list is only asked for what the shared list in `Map.Entities.Loaders.cs` doesn't have. If other games have the entity too, put it behind a switch. For an entity that is only a volume, use `CreateVolume`.
 - **A particle operator**: a `case` in `Particle.Initializers.cs` or `.Operators.cs` with its name in small letters, or a test in `TryExtraRenderer` with its name as written, and a component if s&box has no match. An initializer that reads the velocity has to be added with `AddLateInitializer`.
 - **An engine**: a member of `EngineSynthesizer.EngineKind` just before `Tracks`, a row in `Synthesizers`, and the same member at the end of `VehicleEngineSound.EngineKind`. One is cast to the other by number. Also add a rule that picks it in `VehicleBuilder.EngineKind`.
 - **A mesh vertex or shader input**: names of parameters and attributes have to match the shader in `Assets/shaders/source1/mcv`. Vertex fields are matched by their `[VertexLayout]` attribute.

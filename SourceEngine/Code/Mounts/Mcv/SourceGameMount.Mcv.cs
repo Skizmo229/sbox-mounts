@@ -34,13 +34,12 @@ public abstract partial class SourceGameMount
 	/// whichever has its center farther away, and a blast's smoke can hide the fire in front of it.
 	/// </summary>
 	internal virtual bool SortsAdditiveSprites => false;
+	/// <summary>Fades sprites out as they fill the screen ($startfadesize and $endfadesize). Otherwise these limits are ignored.</summary>
+	internal virtual bool FadesScreenFillingSprites => false;
 	/// <summary>
-	/// Fades sprites out as they fill the screen ($startfadesize) and keeps their size on it within $minsize and $maxsize. Otherwise these
-	/// limits are ignored.
+	/// Whether particles of a PCF file whose material is Refract are drawn. Only counts with <see cref="SupportsCsgoParticles"/>.
 	/// </summary>
-	internal virtual bool LimitsSpriteScreenSize => false;
-	/// <summary>Draws the particles of a PCF file whose material is Refract. Otherwise they are left out.</summary>
-	internal virtual bool DrawsRefractParticles( string pcfPath ) => false;
+	internal virtual bool DrawsRefractParticles( string pcfPath ) => true;
 	/// <summary>The particle system of a splash or ripple, or null for the white splashes of Half-Life 2.</summary>
 	internal virtual string GetWaterParticle( WaterImpact.Sizes size ) => null;
 
@@ -170,6 +169,11 @@ public abstract partial class SourceGameMount
 	/// Moves props that hang on a func_tracktrain, such as a plane that lands in the distance. Otherwise they stand still.
 	/// </summary>
 	internal virtual bool RunsTrackTrains => false;
+	/// <summary>
+	/// Works out which parts of a map can't be seen after vehicles and gun sights have moved the camera. Otherwise before that, and seen from
+	/// behind a vehicle, rooms can be missing.
+	/// </summary>
+	internal virtual bool CullsFromFinalView => false;
 	/// <summary>The picture of a map for s&amp;box's menus. Null looks for one beside the map, where Garry's Mod has them.</summary>
 	/// <param name="mapName">The map's file name, without its extension.</param>
 	internal virtual string FindMapThumbnail( string mapName ) => null;

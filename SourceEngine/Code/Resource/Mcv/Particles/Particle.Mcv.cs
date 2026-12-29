@@ -30,44 +30,17 @@ internal sealed partial class SourceParticlePrefabLoader
 		limit.Replacement = cheaper;
 	}
 
-	/// <summary>A Refract material bends the scene behind the particle by its normal map, and has no picture of its own.</summary>
-	/// <param name="refractNormal">The normal map as the engine's refraction needs it.</param>
-	bool TryRefractMaterial( string material, out VmtFile source, out VmtParameters parameters, out SourceTexture normal,
-		out Texture refractNormal )
+	/// <summary>Whether it bends the scene behind it, as heat haze and raindrops do.</summary>
+	bool IsRefractMaterial( string material )
 	{
-		source = null;
-		parameters = default;
-		normal = null;
-		refractNormal = null;
+		if ( string.IsNullOrWhiteSpace( material ) ) return false;
 		try
 		{
-			var asset = Host.GetSourceMaterial( material );
-			if ( !asset.RefractiveBeam || string.IsNullOrWhiteSpace( asset.BeamTexturePath ) ) return false;
-			source = asset.Source;
-			parameters = new VmtParameters( VmtFile.SelectParameters( source ), material );
-			normal = Host.GetSourceTexture( asset.BeamTexturePath );
-			refractNormal = CreateRefractNormal( normal, asset.BeamTexturePath );
-			return true;
+			return Host.GetSourceMaterial( material ).RefractiveBeam;
 		}
-		catch ( FileNotFoundException e )
+		catch ( FileNotFoundException )
 		{
-			unsupported.Add( $"missing particle art: {e.FileName}" );
 			return false;
 		}
-	}
-
-	/// <summary>
-	/// Source's Refract scales the bend by the normal map's alpha, if it has one: a raindrop's map bends only where the drop is. The engine
-	/// reads only red and green, so the alpha is multiplied into them. Maps that are cut into sequences are left as they are.
-	/// </summary>
-	Texture CreateRefractNormal( SourceTexture source, string path )
-	{
-		if ( (source.Header.Flags & (VtfFlags.ONEBITALPHA | VtfFlags.EIGHTBITALPHA)) == 0 || source.Sheet is { Sequences.Length: > 0 } )
-			return source.GetFrame( 0 );
-		var name = $"source1/{Host.Ident}/{VmtFile.NormalizePath( path, ".vtf" )}.refract";
-		return source.CreateConverted( name, normal => new( ToByte( 0.5f + (normal.x - 0.5f) * normal.w ),
-			ToByte( 0.5f + (normal.y - 0.5f) * normal.w ), ToByte( normal.z ), ToByte( normal.w ) ) );
-
-		static byte ToByte( float value ) => (byte)MathF.Round( Math.Clamp( value, 0, 1 ) * 255 );
 	}
 }

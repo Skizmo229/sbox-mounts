@@ -52,6 +52,11 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// <summary>For smoke, fire and splashes right in front of the eye.</summary>
 	internal override bool FadesScreenFillingSprites => true;
 	/// <summary>
+	/// For falling leaves above all. Each is a model that moves, and s&amp;box searches the map's thousands of light probe volumes for each
+	/// one in view in every frame.
+	/// </summary>
+	internal override bool LimitsParticleDrawDistance => true;
+	/// <summary>
 	/// Only the streaks of rain. The heat haze of explosions, fire and muzzle smoke is in other files. The engine bends a copy of the scene
 	/// from before anything translucent was drawn, so the haze would wipe out the flames and smoke behind it.
 	/// </summary>
@@ -234,6 +239,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool UsesRadialFog => true;
 	/// <summary>The game itself draws them for only 400 to 1024 inches, by each map's env_cascade_light.</summary>
 	internal override float SunShadowDistance => 6000;
+	internal override bool JoinsLightProbeCells => true;
 	internal override int SunShadowCascades => 3;
 	/// <summary>
 	/// The game has none. They would darken every tuft of grass from the inside and draw streaks on the ground around it.

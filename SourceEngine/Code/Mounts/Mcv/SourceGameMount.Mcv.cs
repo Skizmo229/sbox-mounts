@@ -36,6 +36,8 @@ public abstract partial class SourceGameMount
 	internal virtual bool SortsAdditiveSprites => false;
 	/// <summary>Fades sprites out as they fill the screen ($startfadesize and $endfadesize). Otherwise these limits are ignored.</summary>
 	internal virtual bool FadesScreenFillingSprites => false;
+	/// <summary>Hides effects beyond the "maximum draw distance" of their definition. Otherwise they are drawn at any distance.</summary>
+	internal virtual bool LimitsParticleDrawDistance => false;
 	/// <summary>
 	/// Whether particles of a PCF file whose material is Refract are drawn. Only counts with <see cref="SupportsCsgoParticles"/>.
 	/// </summary>
@@ -196,6 +198,11 @@ public abstract partial class SourceGameMount
 	/// How far from the viewer the sun casts live shadows, in inches. Only the baked shadows are farther out. 0 leaves it to the engine.
 	/// </summary>
 	internal virtual float SunShadowDistance => 0;
+	/// <summary>
+	/// Joins the cells of a map that have about the same light, for fewer light probe volumes. Otherwise each cell has its own, and s&amp;box
+	/// searches all of these for each moving model in every frame.
+	/// </summary>
+	internal virtual bool JoinsLightProbeCells => false;
 	/// <summary>How many cascades those shadows have. 0 leaves it to the engine.</summary>
 	internal virtual int SunShadowCascades => 0;
 	/// <summary>

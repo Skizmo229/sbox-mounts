@@ -36,6 +36,7 @@ internal sealed partial class MapLightingBuilder( BspFile bsp, MapLoader loader 
 		Array.Fill( worldIndices, -1 );
 		for ( int index = 0; index < lightIds.Length; index++ )
 			worldIndices[lightIds[index]] = index;
+		if ( loader.Host.JoinsLightProbeCells && !skybox ) return PrepareJoinedLightProbes( lighting, lightIds, worldIndices );
 		var prepared = new List<PreparedLeaf>();
 		Span<Vector3> cube = stackalloc Vector3[6];
 		Span<int> indices = stackalloc int[4];

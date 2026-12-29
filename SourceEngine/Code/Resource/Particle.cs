@@ -33,7 +33,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 
 		var root = parent is null ? new GameObject( true, system.Name ) : new GameObject( parent, true, system.Name );
 		if ( parent is null ) root.AddComponent<TemporaryEffect>().BecomeOrphan = true;
-		if ( parent is null ) AddPlayLimit( root, system );
+		if ( parent is null ) AddLimits( root, system );
 
 		var import = new SystemImport( this, system, root, parentImport );
 		import.Run( delay );

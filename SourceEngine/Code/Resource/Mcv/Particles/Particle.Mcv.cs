@@ -19,6 +19,22 @@ internal sealed partial class SourceParticlePrefabLoader
 
 	string SourcePath => sourcePath;
 
+	/// <summary>Limits that only count for the whole effect, not for the systems in it.</summary>
+	void AddLimits( GameObject root, PcfFile.Element system )
+	{
+		AddPlayLimit( root, system );
+		AddDrawDistance( root, system );
+	}
+
+	void AddDrawDistance( GameObject root, PcfFile.Element system )
+	{
+		const float unlimited = 100000;
+		var distance = system.Number( "maximum draw distance", unlimited );
+		if ( !Host.LimitsParticleDrawDistance || distance >= unlimited || system.Boolean( "screen space effect" )
+			|| system.Boolean( "view model effect" ) ) return;
+		root.AddComponent<SourceParticleDrawDistance>().Distance = distance;
+	}
+
 	/// <summary>A costly system can name a cheaper one to play while enough of the costly one are playing.</summary>
 	void AddPlayLimit( GameObject root, PcfFile.Element system )
 	{

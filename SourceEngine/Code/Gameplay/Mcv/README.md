@@ -9,6 +9,7 @@ The game is a 2018 fork of the CS:GO branch of Source, so most of it goes throug
 | Page | For |
 | --- | --- |
 | [Mods.md](Mods.md) | Addon makers: paths, components and sounds that an addon can count on |
+| [Docs/AddOns.md](Docs/AddOns.md) | Addon makers: how an addon brings weapons in the game's own formats |
 | [Docs/Settings.md](Docs/Settings.md) | Server owners and players: all console settings |
 | [Docs/Maps.md](Docs/Maps.md) | How maps get their light, sky, water, grass, weather and moving scenery |
 | [Docs/Weapons.md](Docs/Weapons.md) | From the game's weapon scripts to weapons, and everything that isn't a gun |

@@ -22,18 +22,22 @@ public sealed partial class MilitaryConflictVietnam
 	{
 		var weapons = CreateWeapons( scripts ).ToArray();
 		entities.AddRange( weapons );
-		var types = scripts.OfType<WeaponScriptData>()
-			.ToDictionary( data => data.ClassName["weapon_".Length..], data => data.WeaponType?.ToLowerInvariant() );
+		var headings = scripts.OfType<WeaponScriptData>().Select( data => (Name: data.ClassName["weapon_".Length..], Data: data) )
+			.ToDictionary( weapon => weapon.Name, weapon => weapon.Data.AddOn?.Heading
+				?? WeaponHeadingOf( weapon.Name, weapon.Data.WeaponType?.ToLowerInvariant() ) );
 		_weaponsByHeading = weapons.Where( entity => entity.Kind == EntityKind.Weapon )
-			.ToLookup( entity => WeaponHeadingOf( entity.Name, types.GetValueOrDefault( entity.Name ) ) );
+			.ToLookup( entity => headings.GetValueOrDefault( entity.Name ) ?? WeaponHeadingOf( entity.Name, null ) );
 	}
 
 	partial void AddWeaponPages( List<SpawnPage> pages )
 	{
 		if ( _weaponsByHeading is null ) return;
-		var sections = WeaponHeadings.Select( heading =>
-			CreateSection( heading, _weaponsByHeading[heading].OrderBy( entity => entity.Title ) ) );
-		pages.Add( new( "weapons", "Weapons", "All of the game's weapons, by type", "target", [.. sections] ) );
+		pages.Add( new( "weapons", "Weapons", "All of the game's weapons, by type", "target", CreateSections( WeaponHeadings ) ) );
+		var addOnHeadings = _weaponsByHeading.Select( weapons => weapons.Key ).Except( WeaponHeadings ).Order( StringComparer.OrdinalIgnoreCase );
+		pages.Add( new( "addon_weapons", "Add-On Weapons", "Weapons that add-ons bring", "extension", CreateSections( addOnHeadings ) ) );
+
+		SpawnSection[] CreateSections( IEnumerable<string> headings ) =>
+			[.. headings.Select( heading => CreateSection( heading, _weaponsByHeading[heading].OrderBy( entity => entity.Title ) ) )];
 	}
 
 	static string WeaponHeadingOf( string name, string type )
@@ -73,6 +77,7 @@ public sealed partial class MilitaryConflictVietnam
 		{
 			var name = data.ClassName["weapon_".Length..];
 			titles[name] = WeaponFacts?.GetName( data ) ?? name.Replace( '_', ' ' ).ToUpperInvariant();
+			if ( data.AddOn?.RoundModel is { } round ) _addOnRounds[name] = round;
 		}
 		foreach ( var data in scripts.OfType<WeaponScriptData>() )
 		{
@@ -95,6 +100,8 @@ public sealed partial class MilitaryConflictVietnam
 		/// <summary>The weapon type in the script, in lower case.</summary>
 		internal string Type => Data.WeaponType?.ToLowerInvariant();
 		internal bool IsPair => IsPairOfGuns( Name );
+		/// <summary>The name by which the rules for single weapons know this one.</summary>
+		internal string RulesName => Data.RulesName["weapon_".Length..];
 	}
 
 	static bool IsPairOfGuns( string name ) => name.StartsWith( "dual_", StringComparison.Ordinal );

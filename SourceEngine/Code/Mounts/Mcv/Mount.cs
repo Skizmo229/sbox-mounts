@@ -25,11 +25,14 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// Leaves out add-ons and files downloaded from servers, which are content roots of their own, and everything but the materials of the
 	/// engine's folder.
 	/// </summary>
-	private protected override IEnumerable<ContentSource> FindContent( InitializeContext context ) =>
-		base.FindContent( context )?.Select( source => source with
+	private protected override IEnumerable<ContentSource> FindContent( InitializeContext context )
+	{
+		_isIndexStarted = false;
+		return base.FindContent( context )?.Select( source => source with
 		{
 			Include = source.Path.StartsWith( EngineDirectory, StringComparison.OrdinalIgnoreCase ) ? IsMaterial : IsGameFile
-		} );
+		} ).Concat( FindAddOnContent() );
+	}
 
 	static bool IsGameFile( string path ) => !path.StartsWith( "custom/", StringComparison.OrdinalIgnoreCase )
 		&& !path.StartsWith( "download/", StringComparison.OrdinalIgnoreCase );

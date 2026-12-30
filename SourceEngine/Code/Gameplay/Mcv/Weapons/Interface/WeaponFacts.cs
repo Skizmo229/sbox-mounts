@@ -58,8 +58,13 @@ internal sealed class WeaponFacts
 	internal string GetText( string name ) =>
 		name is not null && _texts.TryGetValue( name.TrimStart( '#' ), out var text ) && text.Length > 0 ? text : null;
 
+	/// <summary>The same for a text of a weapon's script. A weapon from an add-on can have the text itself in place of its name.</summary>
+	string GetText( WeaponScriptData weapon, string name ) =>
+		weapon.AddOn is not null && name is not (null or ['#', ..]) ? name : GetText( name );
+
 	/// <summary>Null if the game has no name for the weapon. Several weapons can share a name.</summary>
-	internal string GetName( WeaponScriptData weapon ) => GetText( weapon.PrintName ) ?? MissingNames.GetValueOrDefault( weapon.ClassName );
+	internal string GetName( WeaponScriptData weapon ) =>
+		GetText( weapon, weapon.PrintName ) ?? MissingNames.GetValueOrDefault( weapon.ClassName );
 
 	/// <summary>The icon in the game's own menus, where weapons point right. Null if there is none.</summary>
 	internal Texture GetIcon( WeaponScriptData weapon ) => _mount.EquipmentIcons.Find( weapon.ClassName );
@@ -85,8 +90,9 @@ internal sealed class WeaponFacts
 			if ( value is not null ) facts[name] = value;
 		}
 
-		var caliber = GetText( weapon.Caliber );
-		var origin = weapon.Origin is ['#', ..] and not "#not_available" ? GetText( weapon.Origin ) : null;
+		var caliber = GetText( weapon, weapon.Caliber );
+		var hasOrigin = weapon.AddOn is not null || weapon.Origin is ['#', ..];
+		var origin = hasOrigin && weapon.Origin != "#not_available" ? GetText( weapon, weapon.Origin ) : null;
 		var year = GetYear( weapon.ClassName )?.ToString();
 		if ( (caliber ?? origin ?? year) is null ) return facts;
 
@@ -146,7 +152,7 @@ internal sealed class WeaponFacts
 		if ( weapon.Modes is not [FireModes.Semi] ) return false;
 		if ( type is "boltactionrifle" or "ptrd" or "crossbow" or "flaregun" ) return true;
 		// The Auto-5 is the only semi-automatic shotgun.
-		return type == "shotgun" && weapon.ClassName != "weapon_auto5" || ManuallyCycled.Contains( weapon.ClassName );
+		return type == "shotgun" && weapon.RulesName != "weapon_auto5" || ManuallyCycled.Contains( weapon.RulesName );
 	}
 
 	/// <summary>Null unless the gun fires while the trigger is held. For others the rate only limits how fast a player can click.</summary>

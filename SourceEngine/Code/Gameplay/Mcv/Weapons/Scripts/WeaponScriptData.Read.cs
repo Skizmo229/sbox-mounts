@@ -30,6 +30,7 @@ public sealed partial class WeaponScriptData
 		data.ReadMelee( script );
 		data.ReadParts( script, root );
 		data.ReadModes( script, root );
+		data.ReadAddOn( root );
 		return data;
 	}
 

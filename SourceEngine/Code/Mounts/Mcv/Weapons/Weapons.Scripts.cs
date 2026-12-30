@@ -23,7 +23,8 @@ public sealed partial class MilitaryConflictVietnam
 
 		var script = new VmtParameters( root.Values, path );
 		// This game's viewmodels come without arms. These are for players who don't look like one of its soldiers.
-		var isVietnamese = IsVietCongWeapon( data.ClassName, script.String( "origin" ) );
+		var isVietnamese = data is WeaponScriptData { AddOn: { } addOn } ? addOn.HasVietnameseArms
+			: IsVietCongWeapon( data.ClassName, script.String( "origin" ) );
 		data.SeparateHandsModel = isVietnamese ? SoldierHands.Vietnamese : SoldierHands.American;
 		data.PlayerAnimationExtension = script.String( "anim_prefix" );
 		if ( script.Float( "DamageGeneric" ) is > 0 and var damage )

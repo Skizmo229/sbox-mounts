@@ -32,7 +32,7 @@ public sealed partial class Melee : MeleeWeapon
 	WeaponScriptData Script => Setup.Data as WeaponScriptData;
 	bool IsLocalPlayer => HasOwner && !Owner.IsProxy;
 
-	Kinds Kind => Script?.ClassName?.ToLowerInvariant() switch
+	Kinds Kind => Script?.RulesName?.ToLowerInvariant() switch
 	{
 		{ } name when name.Contains( "bayonet" ) || name.Contains( "katana" ) => Kinds.Blade,
 		{ } name when name.Contains( "shovel" ) || name.Contains( "crowbar" )

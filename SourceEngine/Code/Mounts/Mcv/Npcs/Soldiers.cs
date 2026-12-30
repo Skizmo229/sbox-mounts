@@ -10,8 +10,9 @@ public sealed partial class MilitaryConflictVietnam
 	/// <summary>Script names of the primary weapons that NPCs can fight with.</summary>
 	internal IReadOnlySet<string> SoldierPrimaries { get; private set; } = new HashSet<string>();
 
+	/// <summary>The soldiers only carry the game's own weapons.</summary>
 	partial void AddSoldiers( IEnumerable<SourceModelWeaponData> scripts, List<EntityDefinition> entities ) =>
-		entities.AddRange( CreateSoldierDefinitions( [.. scripts.OfType<WeaponScriptData>()] ) );
+		entities.AddRange( CreateSoldierDefinitions( [.. scripts.OfType<WeaponScriptData>().Where( data => data.AddOn is null )] ) );
 
 	/// <summary>
 	/// One soldier per class for the armies of the Vietnam War, with the primary weapons of that class. The armies of the Second World War

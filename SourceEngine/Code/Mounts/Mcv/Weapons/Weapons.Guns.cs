@@ -1,3 +1,5 @@
+using System;
+
 namespace Source1.Mcv;
 
 /// <summary>Makes the prefabs of guns and launchers.</summary>
@@ -69,6 +71,9 @@ public sealed partial class MilitaryConflictVietnam
 	readonly record struct LauncherRound( string Model, string Trail, string ExplosionType = null, string ExplosionSound = null,
 		Launcher.RoundTypes Type = Launcher.RoundTypes.Explosive );
 
+	/// <summary>Models of what the launchers and rifle grenades of add-ons fire, by the weapon's name.</summary>
+	readonly Dictionary<string, string> _addOnRounds = new( StringComparer.OrdinalIgnoreCase );
+
 	static void SetRound( Firearm weapon, LauncherRound round ) =>
 		(weapon.RoundModel, weapon.RoundTrail, weapon.ExplosionType, weapon.ExplosionSound) =
 			(round.Model, round.Trail, round.ExplosionType, round.ExplosionSound);
@@ -82,7 +87,7 @@ public sealed partial class MilitaryConflictVietnam
 			ConfigureGun( weapon, blueprint.Data );
 			weapon.PrimaryAutomatic = false;
 			weapon.Round = round.Type;
-			SetRound( weapon, round );
+			SetRound( weapon, round with { Model = _addOnRounds.GetValueOrDefault( blueprint.Name, round.Model ) } );
 			weapon.Npc = ThrowNpcUsage( weapon.Npc, 4096 );
 		}, clips );
 
@@ -97,13 +102,13 @@ public sealed partial class MilitaryConflictVietnam
 
 	IEnumerable<EntityDefinition> MakeFlareGun( Blueprint blueprint )
 	{
-		var trail = blueprint.Name == "m8" ? "env_flare_us_trail" : "env_flare_trail";
+		var trail = blueprint.RulesName == "m8" ? "env_flare_us_trail" : "env_flare_trail";
 		return MakeLauncher( blueprint, WeaponBucket.Equipment, "pistol",
 			new( ShellModelFolder + "flare.mdl", trail, Type: Launcher.RoundTypes.Flare ) );
 	}
 
 	IEnumerable<EntityDefinition> MakeRocketLauncher( Blueprint blueprint ) =>
-		MakeLauncher( blueprint, WeaponBucket.Explosive, "rpg", GetRocket( blueprint.Name ) );
+		MakeLauncher( blueprint, WeaponBucket.Explosive, "rpg", GetRocket( blueprint.RulesName ) );
 
 	static LauncherRound GetRocket( string launcher ) => launcher switch
 	{
@@ -146,7 +151,7 @@ public sealed partial class MilitaryConflictVietnam
 
 	static bool IsUnderbarrelLauncher( string grenade ) => grenade is "m203" or "xm148" or "gp25";
 
-	static LauncherRound GetGrenadeRound( string grenade )
+	LauncherRound GetGrenadeRound( string grenade )
 	{
 		if ( !IsUnderbarrelLauncher( grenade ) )
 			return new( RifleGrenadeModel( grenade ), "vietnam_weaponeffect_riflegrenade", "handgrenade", "BaseGrenade.Explode" );
@@ -155,7 +160,7 @@ public sealed partial class MilitaryConflictVietnam
 	}
 
 	/// <summary>The model for the name of a rifle grenade, which starts with that of its rifle.</summary>
-	static string RifleGrenadeModel( string name ) => ShellModelFolder + name.Split( '_' )[0] switch
+	string RifleGrenadeModel( string name ) => _addOnRounds.GetValueOrDefault( name ) ?? ShellModelFolder + name.Split( '_' )[0] switch
 	{
 		"g43" or "kar98k" or "vz24" => "shell_rg_ger.mdl",
 		"m14" or "m14l" or "m1903" or "m1c" or "m1g" or "m2c" or "mas36" or "mas49" => "shell_rg_us.mdl",

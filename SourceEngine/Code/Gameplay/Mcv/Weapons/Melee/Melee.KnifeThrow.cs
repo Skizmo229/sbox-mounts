@@ -28,7 +28,7 @@ public sealed partial class Melee
 	TimeUntil? _knifeRelease;
 
 	/// <summary>Other blades have an animation for it too, but the game only lets these two be thrown.</summary>
-	internal bool CanThrow => Script?.ClassName?.ToLowerInvariant() is "weapon_ak47_bayonet" or "weapon_m7_bayonet";
+	internal bool CanThrow => Script?.RulesName?.ToLowerInvariant() is "weapon_ak47_bayonet" or "weapon_m7_bayonet";
 
 	void UpdateThrow()
 	{

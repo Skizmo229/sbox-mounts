@@ -18,6 +18,8 @@ internal sealed partial class SourceParticlePrefabLoader
 		/// <summary>For sprites that take their color from another picture than their shape.</summary>
 		(int First, int Last) secondSequences;
 		bool startsAtParent;
+		/// <summary>Takes the light where a map places the effect. Null if the effect doesn't.</summary>
+		SourceParticleWorldTint worldTint;
 
 		bool ReadsPrecipitation => loader.Host?.SupportsParticlePrecipitation == true;
 
@@ -58,6 +60,19 @@ internal sealed partial class SourceParticlePrefabLoader
 				default:
 					return false;
 			}
+		}
+
+		/// <summary>Lets the light around the effect change the color of its particles. False if the mount doesn't.</summary>
+		bool AddWorldTint( PcfFile.Element op )
+		{
+			if ( !loader.Host.LightsMapParticles ) return false;
+			worldTint = root.GetOrAddComponent<SourceParticleWorldTint>();
+			worldTint.Amount = op.Number( "tint_perc" );
+			worldTint.Mode = (SourceParticleWorldTint.BlendMode)(int)op.Number( "tint blend mode" );
+			worldTint.Minimum = ColorValue( op, "tint clamp min", Color.Black );
+			worldTint.Maximum = ColorValue( op, "tint clamp max", Color.White );
+			worldTint.Amplification = op.Number( "light amplification amount", 1 );
+			return true;
 		}
 
 		/// <summary>A random color between two, each blended toward the light. The particles are drawn as if in full light.</summary>
@@ -164,6 +179,16 @@ internal sealed partial class SourceParticlePrefabLoader
 			}
 			if ( lateInitializers.Count > 0 )
 				root.GetComponent<SourceParticleInitialization>( true ).Steps = [.. initializers, .. lateInitializers];
+		}
+
+		/// <summary>Needs the final colors, which depend on the material.</summary>
+		void FinishWorldTint()
+		{
+			if ( !worldTint.IsValid() ) return;
+			var fadesLater = root.GetComponent<SourceParticleColorFade>( true ).IsValid();
+			worldTint.IsConverted = spriteCard && !fadesLater;
+			// The colors of these already have the fade in them, which the light mustn't change
+			if ( colorFades.Count > 0 && !fadesLater ) worldTint.Destroy();
 		}
 	}
 }

@@ -159,6 +159,10 @@ public abstract partial class SourceGameMount
 	/// <summary>Plays the effects of info_particle_system, such as chimney smoke and insects. Otherwise they are left out.</summary>
 	internal virtual bool PlacesMapParticles => false;
 	/// <summary>
+	/// Darkens those effects by the light around them, as far as each effect asks for it. Otherwise smoke is as bright by night as by day.
+	/// </summary>
+	internal virtual bool LightsMapParticles => false;
+	/// <summary>
 	/// Plays CS:GO's particle precipitation: the three systems that a func_precipitation names, around the viewer, but not inside a
 	/// func_precipitation_blocker. Otherwise these entities are left out.
 	/// </summary>
@@ -171,6 +175,14 @@ public abstract partial class SourceGameMount
 	/// Moves props that hang on a func_tracktrain, such as a plane that lands in the distance. Otherwise they stand still.
 	/// </summary>
 	internal virtual bool RunsTrackTrains => false;
+	/// <summary>
+	/// Hangs props such as chandeliers and signs on the map's phys_ragdollconstraint and phys_hinge. Otherwise they fall to the floor.
+	/// </summary>
+	internal virtual bool HangsPropsOnJoints => false;
+	/// <summary>Moves an env_sprite along with the prop that it's on. Otherwise it stays in place.</summary>
+	internal virtual bool AttachesGlows => false;
+	/// <summary>Shows the people of cycler entities. Otherwise they are left out.</summary>
+	internal virtual bool ShowsCyclers => false;
 	/// <summary>
 	/// Works out which parts of a map can't be seen after vehicles and gun sights have moved the camera. Otherwise before that, and seen from
 	/// behind a vehicle, rooms can be missing.

@@ -22,6 +22,11 @@ partial class MapLoader
 			system.Mount = owner.Host.Ident;
 			system.Effect = effect;
 			system.StartOn = entity.Integer( "start_active" ) != 0;
+			if ( owner.Host.LightsMapParticles && bsp.ComputePointLight( go.LocalPosition, owner._lighting ) is { } light )
+			{
+				system.IsLit = true;
+				system.Light = new Color( light.x, light.y, light.z );
+			}
 			TrackParent( entity, go );
 			RegisterEntityIO( entity, system );
 			go.Enabled = true;

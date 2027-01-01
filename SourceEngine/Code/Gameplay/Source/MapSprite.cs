@@ -21,6 +21,8 @@ public sealed class MapSprite : Component, IMapInput
 
 	protected override void OnStart()
 	{
+		// A glow on a lamp that can swing
+		if ( GameObject.Parent.Tags.Has( "source1_entity", false ) ) GlowOwner = GameObject.Parent;
 		if ( Application.IsDedicatedServer || Sandbox.Mounting.Directory.Get( Mount ) is not SourceGameMount mount ) return;
 		try
 		{

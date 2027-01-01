@@ -117,6 +117,7 @@ partial class MapLoader
 				ParentMovers();
 				LinkCableAnchors();
 				LinkBallSockets();
+				HangProps();
 				if ( propDoors.Count > 1 ) LinkPropDoors();
 				BuildPostProcessing();
 				WireEntityIO();

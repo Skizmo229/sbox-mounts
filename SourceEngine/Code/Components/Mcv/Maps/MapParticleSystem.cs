@@ -9,6 +9,10 @@ public sealed class MapParticleSystem : Component, IMapInput
 	[Property] public string Effect { get; set; }
 	/// <summary>Whether the effect plays from the start of the map.</summary>
 	[Property] public bool StartOn { get; set; }
+	/// <summary>Whether <see cref="Light"/> is known. It isn't inside a wall.</summary>
+	[Property] public bool IsLit { get; set; }
+	/// <summary>The map's light at this place, up to 1 and not converted for the screen.</summary>
+	[Property] public Color Light { get; set; } = Color.White;
 
 	GameObject _playing;
 	/// <summary>Whether <see cref="_playing"/> no longer emits.</summary>
@@ -27,6 +31,8 @@ public sealed class MapParticleSystem : Component, IMapInput
 		_playing?.Destroy();
 		_playing = MountedEffects.Attach( Effect, GameObject, Mount );
 		_isStopped = false;
+		if ( !IsLit || !_playing.IsValid() ) return;
+		foreach ( var tint in _playing.GetComponentsInChildren<SourceParticleWorldTint>( true ) ) tint.Apply( Light );
 	}
 
 	/// <summary>Stops the emission. Particles that are already there live out their time.</summary>

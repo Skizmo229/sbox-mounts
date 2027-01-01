@@ -3,14 +3,14 @@ using static Source1.BspWorldLightType;
 
 namespace Source1;
 
-// The baked light on ropes.
+// The baked light on things that have no sides, such as ropes and smoke.
 internal partial class BspFile
 {
 	/// <summary>
-	/// By the game's rule, a rope has the color of the light from all sides together and the brightness of the brightest side, up to 1.
-	/// Null inside a wall, or if the map has no ambient light.
+	/// By the game's rule, this has the color of the light from all sides together and the brightness of the brightest side, up to 1. Null
+	/// inside a wall, or if the map has no ambient light.
 	/// </summary>
-	internal Vector3? ComputeRopeLight( Vector3 position, BspLightingContext lighting )
+	internal Vector3? ComputePointLight( Vector3 position, BspLightingContext lighting )
 	{
 		const int solid = 1;
 		// Longer than the largest map's diagonal

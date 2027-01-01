@@ -210,6 +210,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 			foreach ( var op in Ops( "emitters" ) ) Emitter( op, delay );
 			foreach ( var op in Ops( "renderers" ) ) Renderer( op );
 			ApplyColor();
+			FinishWorldTint();
 			if ( boneLock is not null ) ApplyBoneLock( boneLock );
 		}
 
@@ -328,7 +329,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 					alphaMax = op.Number( "alpha_max", 255 ) / 255;
 					break;
 				case "color random":
-					if ( op.Number( "tint_perc" ) != 0 ) Skip( op, "world lighting tint" );
+					if ( op.Number( "tint_perc" ) != 0 && !AddWorldTint( op ) ) Skip( op, "world lighting tint" );
 					// It writes the tint; alpha is Source's separate attribute, which keeps the system color's.
 					var systemAlpha = ColorValue( system, "color", Color.White ).a;
 					effect.Gradient = new ParticleGradient

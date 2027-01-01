@@ -13,12 +13,19 @@ partial class MapLoader
 		"func_precipitation_blocker" when mount?.SupportsParticlePrecipitation == true => new PrecipitationBlockerLoader(),
 		"func_airstrike_blocker" => new StrikeBlockerLoader(),
 		"trigger_audio" => new AudioTriggerLoader( mount?.Ident ),
+		"cycler" when mount?.ShowsCyclers == true => new CyclerLoader(),
 		"point_spotlight" when mount?.DrawsSpotlightBeams == true => new SpotlightLoader(),
 		"path_track" when mount?.RunsTrackTrains == true => new TrainPathLoader(),
 		_ when mount?.IsObjectiveFlag( className ) == true => new ObjectiveLoader( map => map.FlagObjects ),
 		_ when mount?.IsDemolitionObject( className ) == true => new ObjectiveLoader( map => map.DemolitionObjects ),
 		_ => null
 	};
+
+	/// <summary>Someone who plays one animation over and over, such as a shopkeeper.</summary>
+	private sealed class CyclerLoader : DynamicPropEntityLoader
+	{
+		protected override string InitialSequence( MapEntity entity, Model model ) => entity.Get( "sequence" );
+	}
 
 	/// <summary>Without what a point_template holds until something spawns it.</summary>
 	private IEnumerable<MapEntity> GetStartingEntities( BspFile bsp )

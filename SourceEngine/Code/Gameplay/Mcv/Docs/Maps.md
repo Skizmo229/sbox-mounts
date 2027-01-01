@@ -41,7 +41,9 @@ Particles are also created on worker threads. What initializers share (`Precipit
 
 **Ambient occlusion** has the defaults of the game's `mat_ssao_*` settings, and **sun shafts** those of the `vol_*` keys of `light_environment`.
 
-**Ropes** (`BspFile.ComputeRopeLight`) have the color of the light from all sides together and the brightness of the brightest side, at most 1.
+**Ropes** (`BspFile.ComputePointLight`) have the color of the light from all sides together and the brightness of the brightest side, at most 1.
+
+**Smoke and other effects that a map places** take the same light, where they stand (`SourceParticleWorldTint`). An effect's `Color Random` step says how far its color moves toward the light (`tint_perc`), how the two are mixed (`tint blend mode`), and between which limits the light counts. Effects that the game plays later, such as explosions, keep their own colors.
 
 ## Things on the map
 
@@ -49,6 +51,8 @@ Particles are also created on worker threads. What initializers share (`Precipit
 - **Cables** at rest are drawn in batches by `MapCables`. A cable that something moves, or that breaks, leaves its batch (`SourceMapCable.TryStayBatched`) and is simulated as before.
 - **Props that fade** (`PropFade`): the opacity is `(end² - distance²) / (end² - start²)`, which is the game's rule. It changes in 64 steps to save updates. Through a scope, props count as nearer.
 - **Spotlights** follow Source's `point_spotlight`. The strip fades between 4 and 1 times the beam's width from its axis. The halo's strength is `(2 * cosine)²`, at most 1, for the angle between the beam and the viewer.
+- **Hanging props**, such as chandeliers and signs, hang on the map's `phys_ragdollconstraint` and `phys_hinge` (`Map.HangingProps.cs`). Glows that the map puts on a prop move along with it. Joints between two props aren't made.
+- **Shopkeepers**: a `cycler` plays one animation over and over, like a `prop_dynamic` with a default animation.
 - **Player clips** are hidden from traces unless somebody can walk on them: a normal at least 0.7 upright, or a level top on a clip that is at most 56 inches high.
 - **Precipitation** (`func_precipitation` of type 8) plays three particle systems around the viewer. Older types aren't drawn. `r_rainparticledensity` scales it.
 - **Light on characters, vehicles and loose props** comes from light probes in the cells of the map (BSP leaves). s&box searches the list of probe volumes from start to end for each moving model in view, in every frame, and a map has 1,800 to 4,500 cells. `LightProbeJoiner` joins neighboring ones (`JoinsLightProbeCells`) from the smallest up, as long as one grid of probes gives the same light at test points all over the box and at most four lamps shine into it, which is as many as the engine keeps per volume. It compares each side of a test point as it looks on the screen: with the average of all sides instead, doors were too bright on their dark side. Between a quarter and two thirds of the volumes are left. Cells that stay on their own have the same probes as from the shared loader. At half of the places in a map the light is within 0.4% of what it was, at 90% within 3%, and at 99% within 4 to 20%, depending on the map. It pays off in large fights: with 30 soldiers running on `mcv_saigon`, this and the draw distance of effects together gave 73 instead of 30 frames per second.

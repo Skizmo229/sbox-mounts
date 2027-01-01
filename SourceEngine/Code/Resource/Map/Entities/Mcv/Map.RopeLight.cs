@@ -8,7 +8,7 @@ partial class MapLoader
 		private void LightRope( SourceMapCable cable, Vector3 start )
 		{
 			if ( !owner.Host.LightsRopes ) return;
-			var light = cable.HangingPoints.Select( point => bsp.ComputeRopeLight( start + point, owner._lighting ) ).ToList();
+			var light = cable.HangingPoints.Select( point => bsp.ComputePointLight( start + point, owner._lighting ) ).ToList();
 			if ( light.All( at => at is null ) ) return;
 			// A point inside a wall takes the light of the nearest point outside
 			for ( int i = 1; i < light.Count; i++ ) light[i] ??= light[i - 1];

@@ -211,6 +211,7 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool BatchesMapCables => true;
 	internal override bool LightsRopes => true;
 	internal override bool PlacesMapParticles => true;
+	internal override bool LightsMapParticles => true;
 	internal override bool SupportsParticlePrecipitation => true;
 	internal override bool DrawsSpotlightBeams => true;
 	/// <summary>
@@ -220,6 +221,9 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	/// </summary>
 	internal override float SpotlightBeamBrightnessScale => 0.38f;
 	internal override bool RunsTrackTrains => true;
+	internal override bool HangsPropsOnJoints => true;
+	internal override bool AttachesGlows => true;
+	internal override bool ShowsCyclers => true;
 	internal override bool CullsFromFinalView => true;
 
 	/// <summary>

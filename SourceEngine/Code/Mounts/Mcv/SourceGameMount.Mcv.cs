@@ -156,10 +156,9 @@ public abstract partial class SourceGameMount
 	internal virtual bool BatchesMapCables => false;
 	/// <summary>Lights ropes by the place where they hang. Otherwise they are as bright by night as by day.</summary>
 	internal virtual bool LightsRopes => false;
-	/// <summary>Plays the effects of info_particle_system, such as chimney smoke and insects. Otherwise they are left out.</summary>
-	internal virtual bool PlacesMapParticles => false;
 	/// <summary>
-	/// Darkens those effects by the light around them, as far as each effect asks for it. Otherwise smoke is as bright by night as by day.
+	/// Darkens the effects of info_particle_system by the light around them, as far as each effect asks for it. Otherwise smoke is as
+	/// bright by night as by day.
 	/// </summary>
 	internal virtual bool LightsMapParticles => false;
 	/// <summary>

@@ -8,7 +8,6 @@ partial class MapLoader
 	/// <summary>Null for an entity that isn't in this list, or whose switch is off.</summary>
 	private static EntityLoader FindMountSpecificLoader( string className, SourceGameMount mount ) => className switch
 	{
-		"info_particle_system" when mount?.PlacesMapParticles == true => new ParticleSystemLoader(),
 		"func_precipitation" when mount?.SupportsParticlePrecipitation == true => new PrecipitationLoader(),
 		"func_precipitation_blocker" when mount?.SupportsParticlePrecipitation == true => new PrecipitationBlockerLoader(),
 		"func_airstrike_blocker" => new StrikeBlockerLoader(),

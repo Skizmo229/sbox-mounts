@@ -131,7 +131,7 @@ public sealed class MapPrecipitation : Component
 	{
 		if ( _outer.IsValid() )
 		{
-			MapParticleSystem.StopEmission( _outer );
+			MountedEffects.StopEmission( _outer );
 			_released.Add( (_outer, 0) );
 		}
 		_outer = null;

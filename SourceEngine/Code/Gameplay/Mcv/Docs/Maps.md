@@ -23,7 +23,7 @@ Map content is decoration, so every machine loads the map and runs these compone
 
 - `MapTrains` simulates its entities on every machine from the moment it loads the map. If a carried prop is networked, only the machine that owns it moves it.
 - `PropFade` changes materials on the renderer. A guest gets the host's renderer, so the component clears all material overrides when it is enabled.
-- `MapSpotlight` and `MapParticleSystem` can be switched by the map's logic. That state isn't synced.
+- `MapSpotlight` can be switched by the map's logic. That state isn't synced.
 
 Particles are also created on worker threads. What initializers share (`PrecipitationVolumes`, `SourceParticleLifetimes`, `SourceParticleImpactLifetime`) is behind a lock or replaced as a whole.
 

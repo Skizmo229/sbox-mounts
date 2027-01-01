@@ -210,7 +210,6 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override bool HidesPlayerClipsFromTraces => true;
 	internal override bool BatchesMapCables => true;
 	internal override bool LightsRopes => true;
-	internal override bool PlacesMapParticles => true;
 	internal override bool LightsMapParticles => true;
 	internal override bool SupportsParticlePrecipitation => true;
 	internal override bool DrawsSpotlightBeams => true;

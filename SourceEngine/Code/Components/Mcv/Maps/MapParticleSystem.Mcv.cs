@@ -10,7 +10,7 @@ partial class MapParticleSystem
 
 	void TintByMapLight( GameObject effect )
 	{
-		if ( !IsLit || !effect.IsValid() ) return;
+		if ( !IsLit ) return;
 		foreach ( var tint in effect.GetComponentsInChildren<SourceParticleWorldTint>( true ) ) tint.Apply( Light );
 	}
 }

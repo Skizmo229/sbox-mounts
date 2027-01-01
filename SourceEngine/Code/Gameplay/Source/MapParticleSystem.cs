@@ -63,6 +63,9 @@ public sealed partial class MapParticleSystem : Component, IMapInput
 		if ( !Active || Application.IsDedicatedServer || _effect.IsValid() ) return;
 		var target = string.IsNullOrEmpty( TargetName ) ? null : Scene.Directory.FindByName( TargetName ).FirstOrDefault();
 		_effect = MountedEffects.Attach( Effect, GameObject, Mount, target: target );
+		if ( !_effect.IsValid() ) return;
+		// This also runs while the map is built. A saved effect would play beside the one that the loaded map starts.
+		_effect.Flags |= GameObjectFlags.NotSaved;
 		TintByMapLight( _effect );
 	}
 

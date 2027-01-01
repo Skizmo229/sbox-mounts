@@ -43,7 +43,7 @@ partial class MapLoader
 		/// <summary>Loose debris doesn't stop characters, and props fade out at the distance that the map gives them.</summary>
 		private void AddPropExtras( MapProp prop, GameObject instance )
 		{
-			if ( owner.Host.LimitsDebrisCollision && instance.Tags.Has( Hl2.ZombieProps.DebrisTag, false ) )
+			if ( owner.Host.LimitsDebrisCollision && instance.Tags.Has( MapProp.DebrisTag, false ) )
 				instance.Tags.Add( SourceGameMount.WorldCollisionOnlyTag );
 			if ( prop.FadeDistance <= 0 || skybox || !owner.Host.FadesDistantProps ) return;
 			var fade = instance.AddComponent<PropFade>();

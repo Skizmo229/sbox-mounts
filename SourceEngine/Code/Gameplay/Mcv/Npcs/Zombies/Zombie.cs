@@ -147,6 +147,14 @@ public sealed partial class Zombie : CreatureNpc, Component.INetworkSpawn, ITeam
 		base.OnDamaging( damage );
 	}
 
+	protected override void OnDamaged( IDamageable.DamageEvent damage )
+	{
+		// Turns on whoever was neutral until now
+		if ( damage.Instigator.IsValid() && GetDisposition( damage.Instigator ) == Disposition.Neutral )
+			SetRelationship( damage.Instigator, Disposition.Hostile, priority: 10 );
+		base.OnDamaged( damage );
+	}
+
 	private protected override void ReactToHit( IDamageable.DamageEvent damage )
 	{
 		var tags = damage.DamageInfo.Tags;

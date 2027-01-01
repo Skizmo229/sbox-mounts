@@ -213,7 +213,7 @@ public struct VertexLitGenericTreeSway : ISurface
 		float high = v.Time * SourceTreeSway.y + 2 * place * SourceTreeSwayNoise.y;
 		float3 fast = float3( cos( high ) + cos( 1.3 * high ), cos( 1.27 * high ) + cos( 1.4 * high ), cos( high ) + cos( 1.27 * high ) );
 		fast = SourceTreeSway.w * fast * fast * fast;
-		float3 mask = SourceTreeSwayMask.SampleLevel( SourceBilinearWrap, v.Uv, 0 ).rgb;
+		float3 mask = SourceTreeSwayMask.SampleLevel( g_sBilinearWrap, v.Uv, 0 ).rgb;
 		v.Position += SourceTreeSwayWind * (slow * max( mask.r, mask.g ) + fast * mask.g) * mask.b;
 	}
 }

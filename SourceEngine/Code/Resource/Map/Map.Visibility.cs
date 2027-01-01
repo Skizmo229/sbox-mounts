@@ -81,12 +81,11 @@ partial class MapLoader
 			unique.Clear();
 		}
 
-		public void Build( GameObject world, bool usesFinalView )
+		public void Build( GameObject world )
 		{
 			if ( renderers.Count == 0 ) return;
 			var component = world.AddComponent<SourceVisibility>( false );
 			component.Targets = renderers.ToArray();
-			component.UsesFinalView = usesFinalView;
 			component.Data = new VisibilityData
 			{
 				Root = bsp.Models[0].HeadNode,

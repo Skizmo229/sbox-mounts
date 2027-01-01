@@ -179,15 +179,10 @@ public abstract partial class SourceGameMount
 	/// Hangs props such as chandeliers and signs on the map's phys_ragdollconstraint and phys_hinge. Otherwise they fall to the floor.
 	/// </summary>
 	internal virtual bool HangsPropsOnJoints => false;
-	/// <summary>Moves an env_sprite along with the prop that it's on. Otherwise it stays in place.</summary>
-	internal virtual bool AttachesGlows => false;
+	/// <summary>Shows a glow although the prop that it's on is around it, such as a chandelier. Otherwise the prop's shape hides it.</summary>
+	internal virtual bool ShowsGlowsInsideProps => false;
 	/// <summary>Shows the people of cycler entities. Otherwise they are left out.</summary>
 	internal virtual bool ShowsCyclers => false;
-	/// <summary>
-	/// Works out which parts of a map can't be seen after vehicles and gun sights have moved the camera. Otherwise before that, and seen from
-	/// behind a vehicle, rooms can be missing.
-	/// </summary>
-	internal virtual bool CullsFromFinalView => false;
 	/// <summary>The picture of a map for s&amp;box's menus. Null looks for one beside the map, where Garry's Mod has them.</summary>
 	/// <param name="mapName">The map's file name, without its extension.</param>
 	internal virtual string FindMapThumbnail( string mapName ) => null;

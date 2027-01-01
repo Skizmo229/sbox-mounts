@@ -142,12 +142,12 @@ public struct McvWater : ISurface
 		float2 uv = saturate( CalculateViewportUv( position ) );
 		if ( SourceWaterHasRefraction )
 		{
-			float4 captured = Bindless::GetTexture2D( SourceWaterRefraction ).SampleLevel( SourceTrilinearClamp,
+			float4 captured = Bindless::GetTexture2D( SourceWaterRefraction ).SampleLevel( g_sTrilinearClamp,
 				SourceWaterRefractionViewport.xy + uv * SourceWaterRefractionViewport.zw, 0 );
 			// Additive things in that view, such as surf, also add to the alpha
 			return float4( captured.rgb, saturate( captured.a ) );
 		}
-		float3 scene = SourceScene.SampleLevel( SourceTrilinearClamp, uv * g_vFrameBufferCopyInvSizeAndUvScale.zw, 0 ).rgb;
+		float3 scene = SourceScene.SampleLevel( g_sTrilinearClamp, uv * g_vFrameBufferCopyInvSizeAndUvScale.zw, 0 ).rgb;
 		position = InView( position );
 		if ( i.Skybox || Depth::GetNormalized( position ) <= 0 )
 			return float4( scene, 1 );
@@ -164,7 +164,7 @@ public struct McvWater : ISurface
 		{
 			float2 uv = saturate( CalculateViewportUv( i.ScreenPosition.xy ) + bend * depth * SourceReflectAmount );
 			uv = SourceWaterReflectionViewport.xy + uv * SourceWaterReflectionViewport.zw;
-			return Bindless::GetTexture2D( SourceWaterReflection ).SampleLevel( SourceTrilinearClamp, uv, 0 ).rgb * SourceReflectTint;
+			return Bindless::GetTexture2D( SourceWaterReflection ).SampleLevel( g_sTrilinearClamp, uv, 0 ).rgb * SourceReflectTint;
 		}
 		if ( SourceHasEnvCube < 0.5 )
 			return 0;
@@ -173,7 +173,7 @@ public struct McvWater : ISurface
 		// The largest value in the game's format for these maps, which dims the sun in them
 		const float maxValue = 16;
 		float3 direction = 2 * dot( normal.xyz, i.View ) * normal.xyz - dot( normal.xyz, normal.xyz ) * i.View;
-		float3 mirrored = min( SourceEnvCubeLinear.Sample( SourceCubeSampler, direction ).rgb, maxValue );
+		float3 mirrored = min( SourceEnvCubeLinear.Sample( g_sTrilinearClamp, direction ).rgb, maxValue );
 		return mirrored * SourceReflectTint * gain;
 	}
 #endif
@@ -207,7 +207,7 @@ public struct McvWater : ISurface
 			color = Fog::Apply( i.Position, pixel, color );
 
 		float2 screenUv = saturate( CalculateViewportUv( pixel ) ) * g_vFrameBufferCopyInvSizeAndUvScale.zw;
-		float3 background = SourceScene.SampleLevel( SourceTrilinearClamp, screenUv, 0 ).rgb;
+		float3 background = SourceScene.SampleLevel( g_sTrilinearClamp, screenUv, 0 ).rgb;
 		return float4( lerp( background, color, AlphaOf( i.Time ) * saturate( SourceWaterBlend ) ), 1 );
 #else
 		return 0;

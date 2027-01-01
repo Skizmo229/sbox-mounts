@@ -100,6 +100,14 @@ public sealed class Animal : CreatureNpc, Component.INetworkSpawn, ITripwireEvad
 		PlayVoice( "Pain" );
 	}
 
+	protected override void OnDamaged( IDamageable.DamageEvent damage )
+	{
+		// Turns on whoever was neutral until now, so that soldiers see a charging buffalo as an enemy
+		if ( !Passive && damage.Instigator.IsValid() && GetDisposition( damage.Instigator ) == Disposition.Neutral )
+			SetRelationship( damage.Instigator, Disposition.Hostile, priority: 10 );
+		base.OnDamaged( damage );
+	}
+
 	protected override void OnDeath( IDamageable.DeathEvent death )
 	{
 		var tags = death.DamageInfo?.Tags;

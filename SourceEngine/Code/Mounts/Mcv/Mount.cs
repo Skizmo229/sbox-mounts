@@ -222,9 +222,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override float SpotlightBeamBrightnessScale => 0.38f;
 	internal override bool RunsTrackTrains => true;
 	internal override bool HangsPropsOnJoints => true;
-	internal override bool AttachesGlows => true;
+	internal override bool ShowsGlowsInsideProps => true;
 	internal override bool ShowsCyclers => true;
-	internal override bool CullsFromFinalView => true;
 
 	/// <summary>
 	/// The map's picture in the game's play menu. A map with _night_ in its name that has none gets the picture of the same place by day.

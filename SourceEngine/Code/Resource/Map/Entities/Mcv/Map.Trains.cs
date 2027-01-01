@@ -23,11 +23,7 @@ partial class MapLoader
 		{
 			if ( _hasBuiltTrains ) return;
 			_hasBuiltTrains = true;
-			var trainNames = bsp.Entities.Where( entity => entity.Get( "classname" ) == "func_tracktrain" )
-				.Select( entity => entity.Get( "targetname" ) ).Where( name => !string.IsNullOrEmpty( name ) )
-				.ToHashSet( StringComparer.OrdinalIgnoreCase );
-			var props = bsp.Entities.Where( entity => entity.Get( "classname" ) == "prop_dynamic"
-				&& trainNames.Contains( entity.Get( "parentname", "" ) ) ).ToArray();
+			var props = FindPropsOnTrains();
 			if ( props.Length == 0 ) return;
 			var trains = new GameObject( World, false, "trains" ).AddComponent<MapTrains>();
 			foreach ( var prop in props )
@@ -42,15 +38,41 @@ partial class MapLoader
 				if ( skybox && !bsp.IsActiveSkyboxEntity( prop, ReadEntityAngles ) )
 					FindEntityLoader( "prop_dynamic", owner.Host ).Load( this, prop );
 			}
-			AddTrainEntities( trains );
+			trains.Entities = FindTrainEntities( props );
 			trains.GameObject.Enabled = true;
 		}
 
-		/// <summary>Adds every entity that is connected with the trains, directly or through others.</summary>
-		void AddTrainEntities( MapTrains trains )
+		MapEntity[] FindPropsOnTrains()
 		{
-			var names = trains.CarriedProps.SelectMany( prop => new[] { prop.TrainName, prop.Name } ).Where( name => name.Length > 0 )
+			var trainNames = bsp.Entities.Where( entity => entity.Get( "classname" ) == "func_tracktrain" )
+				.Select( entity => entity.Get( "targetname" ) ).Where( name => !string.IsNullOrEmpty( name ) )
 				.ToHashSet( StringComparer.OrdinalIgnoreCase );
+			return bsp.Entities.Where( entity => entity.Get( "classname" ) == "prop_dynamic"
+				&& trainNames.Contains( entity.Get( "parentname", "" ) ) ).ToArray();
+		}
+
+		/// <summary>
+		/// Takes out the sounds that the trains play themselves, or they would play twice. The trains can be in the 3D skybox, which has a
+		/// builder of its own. Call it once all entities exist.
+		/// </summary>
+		private void RemoveTrainSounds()
+		{
+			if ( !owner.Host.RunsTrackTrains || FindPropsOnTrains() is not { Length: > 0 } props ) return;
+			var names = FindTrainEntities( props ).Where( entity => entity.Kind == TrainEntityKind.Sound ).Select( entity => entity.Name )
+				.ToHashSet( StringComparer.OrdinalIgnoreCase );
+			foreach ( var (entity, component) in ioEntities.ToArray() )
+			{
+				if ( component is not MapAmbientSound || !names.Contains( entity.Get( "targetname", "" ) ) ) continue;
+				ioEntities.Remove( entity );
+				component.GameObject.Destroy();
+			}
+		}
+
+		/// <summary>Every entity that is connected with the trains of these props, directly or through others.</summary>
+		List<TrainEntity> FindTrainEntities( MapEntity[] props )
+		{
+			var names = props.SelectMany( prop => new[] { prop.Get( "parentname" ), prop.Get( "targetname", "" ) } )
+				.Where( name => name.Length > 0 ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 			var remaining = bsp.Entities.Select( ReadTrainEntity ).Where( entity => entity is not null ).ToList();
 			var entities = new List<TrainEntity>();
 			while ( true )
@@ -69,7 +91,7 @@ partial class MapLoader
 					names.UnionWith( others.Where( name => name.Length > 0 ) );
 				}
 			}
-			trains.Entities = entities;
+			return entities;
 		}
 
 		/// <summary>Null for an entity that can't be connected with a train.</summary>

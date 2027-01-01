@@ -16,6 +16,8 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 	private SourceMaterialOverrides _bakedShadowBindings;
 	private BspLightingContext _lighting;
 	private VisibilityBuilder _visibility;
+	private readonly Dictionary<int, string> _overlayTargets = [];
+	private readonly HashSet<int> _textureToggleBrushes = [];
 
 	protected override Texture GetThumbnail()
 	{
@@ -69,6 +71,8 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 		if ( _probeTextures is not null && !LiveScenes.Any( scene => scene.GetComponentsInChildren<LightProbeVolume>( true ).Any( UsesProbeTextures ) ) )
 			_probeTextures.Dispose();
 		_probeTextures = null;
+		_overlayTargets.Clear();
+		_textureToggleBrushes.Clear();
 		_worldModels.Clear();
 		_propModels.Clear();
 		_waterModels.Clear();
@@ -92,8 +96,10 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 			return;
 		}
 
+		CollectTextureTargets( bsp );
 		if ( bsp.ClusterCount > 0 ) _visibility = new VisibilityBuilder( bsp );
 		var world = new GameObject( true, "worldspawn" );
+		Host.ConfigureWorld( world );
 		var geometry = new GameObject( true, "world" )
 		{
 			Parent = world,
@@ -120,10 +126,10 @@ internal sealed partial class MapLoader : SceneLoader<SourceGameMount>
 		BuildWorldPhysics( bsp, geometry, clipParent: world );
 		var worldBrushes = GetModelBrushes( bsp, 0 );
 		BuildBrushLadders( bsp, world, worldBrushes );
-		BuildPortalSurfaceFlags( bsp, geometry, worldBrushes );
+		Host.ConfigureBrush?.Invoke( bsp, geometry, worldBrushes );
 		AddShadowBlocker( BuildHiddenShadowModels( bsp, 0, worldBrushes ), geometry );
 		BuildEntities( bsp, world );
-		_visibility?.Build( world, Host.CullsFromFinalView );
+		_visibility?.Build( world );
 		BuildLightProbes( world, lightingBuilder, probes );
 		BuildCubemaps( bsp, world );
 		BuildSkybox3D( bsp, world );

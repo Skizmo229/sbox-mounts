@@ -1,3 +1,5 @@
+using Sandbox.Npcs;
+
 namespace Source1.Mcv;
 
 /// <summary>
@@ -82,6 +84,9 @@ public sealed partial class Soldier : CombatNpc
 
 	protected override void OnDamaged( Component.IDamageable.DamageEvent damage )
 	{
+		// Otherwise a player without a uniform could shoot soldiers, and they would never fight back. Friends are forgiven
+		if ( damage.Instigator.IsValid() && GetDisposition( damage.Instigator ) == Disposition.Neutral )
+			SetRelationship( damage.Instigator, Disposition.Hostile, priority: 10 );
 		base.OnDamaged( damage );
 		if ( Health < 1 || _nextFlinch > 0 || !Animation.IsValid() ) return;
 		_nextFlinch = Game.Random.Float( 0.5f, 1 );

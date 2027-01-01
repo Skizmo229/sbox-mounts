@@ -55,7 +55,9 @@ partial class MapLoader
 				// Only the sound definition comes from the main entity. The proxy has its own range and state.
 				namedSoundscapes ??= IndexSoundscapes( "env_soundscape" );
 				var target = entity.Get( "MainSoundscapeName", "" );
-				if ( !namedSoundscapes.TryGetValue( target, out name ) )
+				// A triggerable soundscape is one too, and many maps have no other.
+				triggeredSoundscapes ??= IndexSoundscapes( "env_soundscape_triggerable" );
+				if ( !namedSoundscapes.TryGetValue( target, out name ) && !triggeredSoundscapes.TryGetValue( target, out name ) )
 				{
 					Log.Trace( $"env_soundscape_proxy could not find soundscape target '{target}'." );
 					return;

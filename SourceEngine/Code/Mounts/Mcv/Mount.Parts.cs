@@ -6,6 +6,8 @@ public sealed partial class MilitaryConflictVietnam
 {
 	// Weapons
 	partial void AddWeaponPages( List<SpawnPage> pages );
+	/// <summary>Adds the paper shell of the old shotguns.</summary>
+	partial void AddWeaponModels( MountContext context );
 	/// <summary>Adds a weapon for each of the game's scripts.</summary>
 	partial void AddWeapons( IEnumerable<SourceModelWeaponData> scripts, List<EntityDefinition> entities );
 
@@ -19,6 +21,10 @@ public sealed partial class MilitaryConflictVietnam
 	partial void StockFishPool( MapEntity pool, GameObject world, ref Component placed );
 	/// <summary>Finds the water buffalo's hide, if this is the name of its material.</summary>
 	partial void FindBuffaloHide( string name, ref Material hide );
+	/// <summary>Corrects what the files of the animals say about their animations.</summary>
+	partial void CorrectAnimalSequences( string modelPath, SourceModelSequenceData[] sequences );
+	/// <summary>Gives the rats a ragdoll, which the game doesn't have.</summary>
+	partial void AddRatRagdoll( ModelBuilder builder, string modelPath, string[] boneNames, Transform[] bones );
 
 	// Objects
 	partial void AddObjectPages( List<SpawnPage> pages );
@@ -40,6 +46,7 @@ public sealed partial class MilitaryConflictVietnam
 
 	void AddPartModels( MountContext context )
 	{
+		if ( Gameplay.Weapons ) AddWeaponModels( context );
 		if ( Gameplay.Vehicles ) AddVehicleModels( context );
 		if ( Gameplay.Npcs ) AddNpcModels( context );
 		if ( Gameplay.Objects ) AddObjectModels( context );

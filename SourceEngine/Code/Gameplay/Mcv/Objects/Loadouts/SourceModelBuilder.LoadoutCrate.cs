@@ -19,14 +19,10 @@ internal sealed partial class SourceModelBuilder
 		if ( script?.WorldModel is { } weaponPath && mount.GetContentPath( weaponPath ) is not null )
 		{
 			var weapon = mount.ReadSourceModel( weaponPath );
-			// The weapon lies on its side with the magazine to the front, a little out of line with the crate. The first reading shows
-			// how far it reaches in this position, and the second is in its place on the lid.
-			var weaponRotation = Rotation.FromYaw( 186 ) * Rotation.FromAxis( Vector3.Left, 90 );
+			// The first reading shows the weapon's shape, and the second is in its place on the lid.
 			var weaponPoints = new List<Vector3>();
-			Read( weaponPath, weapon, new( Vector3.Zero, weaponRotation ), script.Skin, script.Parts, weaponPoints );
-			var weaponBounds = BBox.FromPoints( weaponPoints );
-			var onLid = crateBounds.Center.WithZ( crateBounds.Maxs.z ) - weaponBounds.Center.WithZ( weaponBounds.Mins.z );
-			meshes.AddRange( Read( weaponPath, weapon, new( onLid, weaponRotation ), script.Skin, script.Parts, points ) );
+			Read( weaponPath, weapon, Transform.Zero, script.Skin, script.Parts, weaponPoints );
+			meshes.AddRange( Read( weaponPath, weapon, CrateLid.FindRest( weaponPoints ), script.Skin, script.Parts, points ) );
 		}
 
 		var builder = Model.Builder.WithName( name );

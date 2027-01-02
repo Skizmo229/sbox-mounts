@@ -10,7 +10,11 @@ sealed class FlameJet
 	/// <param name="Damage">At the muzzle. It falls with the distance, down to a tenth.</param>
 	/// <param name="Interval">The time until the next burst.</param>
 	internal readonly record struct Burst( Vector3 Origin, Vector3 Direction, float Range, float SpreadDegrees, float Damage,
-		float Interval );
+		float Interval )
+	{
+		/// <summary>The share of the damage that somebody takes. Null if it's all of it for everybody.</summary>
+		internal Func<GameObject, float> GetVictimDamageScale { get; init; }
+	}
 
 	const int RaysPerBurst = 30;
 	/// <summary>Since the jet has been on something without a break. Things catch fire only after a moment of this.</summary>
@@ -40,7 +44,8 @@ sealed class FlameJet
 		{
 			if ( !victim.IsValid() ) continue;
 			var falloff = Math.Max( 1 - victim.WorldPosition.Distance( origin ) / range, 0.1f );
-			var info = new DamageInfo( burst.Damage * falloff, attacker, weapon ) { Origin = origin, Position = position };
+			var scale = burst.GetVictimDamageScale?.Invoke( victim.GameObject ) ?? 1;
+			var info = new DamageInfo( burst.Damage * falloff * scale, attacker, weapon ) { Origin = origin, Position = position };
 			info.Tags.Add( "burn" );
 			((Component.IDamageable)victim).OnDamage( info );
 			if ( victim.IsValid() && _sinceContactStarted > Game.Random.Float( 0.2f, 0.5f ) )

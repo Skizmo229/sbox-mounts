@@ -71,11 +71,14 @@ public sealed partial class MilitaryConflictVietnam
 				RoofGun = new()
 				{
 					HatchCenter = new( -25.3f, -21.9f, 106 ),
-					RingRadius = 36,
+					// The cupola itself turns too.
+					RingRadius = 38,
+					PartRadius = 30,
 					LidHinge = new( -40, -21.9f, 122 ),
 					// The lid stays shut.
 					MaxLidHeight = 0,
 					OriginalGun = Box( new( -11.4f, -35.5f, 110.6f ), new( 37, -6.8f, 125.7f ) ),
+					Cover = Box( new( -11.4f, -34.3f, 111.8f ), new( 4.6f, -6.8f, 124.8f ) ),
 					Trunnion = new( -3, -21.9f, 118.6f ),
 					Muzzle = new( 36.8f, -21.95f, 118.6f ),
 					LeftHand = new( -16, -19, 112 ),
@@ -173,12 +176,25 @@ public sealed partial class MilitaryConflictVietnam
 				{
 					HatchCenter = new( -27.9f, -21.7f, 104.6f ),
 					RingRadius = 36,
+					PartRadius = 30,
 					LidHinge = new( -40.4f, -21.9f, 122 ),
 					MaxLidHeight = 126.6f,
 					MinLidHeight = 119,
 					LidRadius = 9,
 					OriginalGun = Box( new( -22, -26, 127.4f ), new( 60, -17, 134 ) ),
 					ElevatingPieces = [M60CupolaBrowning.GetTiltingPiece()],
+					// The fork that holds the gun, on an arm that is bolted to the front of the cupola. The arm is the post of the jeep's gun,
+					// laid flat. The game's own gun is smaller and sits on the cupola, where this one would be in its gunner's chest.
+					TraversingPieces =
+					[
+						M60CupolaBrowning.GetTurningPiece(),
+						new( $"{M38ModelPrefix}_machinegun.mdl", IsSolid: false, Position: new( -18.3f, -22.2f, 104.6f ),
+							Orientation: new( 90, 0, 0 ), Scale: new( 0.65f, 0.65f, 0.3f ) )
+						{
+							ExcludedMaterial = BuiltInBrowningMaterial,
+							IncludedBoxes = [Box( new( -11.5f, -26, 119 ), new( 6, -18, 128.5f ) )]
+						}
+					],
 					Trunnion = M60CupolaBrowning.Position,
 					Muzzle = M60CupolaBrowning.Muzzle,
 					LeftHand = M60CupolaBrowning.LeftHand,
@@ -215,9 +231,27 @@ public sealed partial class MilitaryConflictVietnam
 			Turret = M60Tank.Shape.Turret with
 			{
 				Path = $"{DrivableModels}/military_tank_m60_flame_turret.mdl",
-				Pieces = [new( $"{VehicleModels}/military_tank_m60_tower_zippo.mdl" )],
+				Pieces =
+				[
+					new( $"{VehicleModels}/military_tank_m60_tower_zippo.mdl" ),
+					// This one's canvas has a hole behind the plate around its .50, which shows when the gun goes up. So the whole canvas of the
+					// M60 is behind that, flatter and a little lower.
+					new( $"{VehicleModels}/military_tank_m60_tower.mdl", IsSolid: false, Position: new( -3.14f, -1.23f, -12.3f ),
+						Scale: new( 0.72f, 0.94f, 1.1f ) )
+					{
+						IncludedBoxes = [Box( new( -11.4f, -33.6f, 110.2f ), new( 0.3f, -7.5f, 124.7f ) )]
+					}
+				],
 				Muzzle = new( 186.3f, -1.75f, 81.8f ),
-				BarrelParts = [Box( new( 60.5f, -11.7f, 75.7f ), new( 186.6f, 8.4f, 88.7f ) )]
+				BarrelParts = [Box( new( 60.5f, -11.7f, 75.7f ), new( 186.6f, 8.4f, 88.7f ) )],
+				// The .50 of this one sticks out of a curved plate, which slides around the front of the cupola as the gun goes up.
+				RoofGun = M60Tank.Shape.Turret.RoofGun with
+				{
+					OriginalGun = Box( new( -11.4f, -35.5f, 110.2f ), new( 37, -6.8f, 125.7f ) ),
+					Cover = Box( new( -11.4f, -34.3f, 110.2f ), new( 2.2f, -6.8f, 124.8f ) ),
+					Trunnion = new( -9.7f, -23.3f, 115.7f ),
+					Muzzle = new( 36.8f, -23.3f, 115.7f )
+				}
 			}
 		},
 

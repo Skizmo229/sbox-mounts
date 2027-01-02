@@ -44,7 +44,9 @@ The game has a key for each action. Here they go with use: use + attack1 bashes,
 - On the ground the script has a scale for walking, sneaking, crouching and walking crouched. A sprint counts as twice the scale for walking.
 - In the air it is 1, plus the extra below, plus `JumpSpreadScale` times a factor. The factor grows with the square root of the vertical speed: it is 0 up to a sixteenth of the jump speed (302 inches per second), 1 at the jump speed, and at most 2.
 - The extra is 1 + `JumpSpreadScale` in the air. On the ground it drops to a tenth every 0.1 s.
-- Soldiers use 0.65 of the spread from the hip.
+- Soldiers and other NPCs shoot as if they had the sights partly up: three quarters with sniper and bolt-action rifles, and 0.3 with all other guns (`Firearm.Soldiers.cs`). There they also do their full damage to each other and 0.15 of it to players, and somebody who stands closer than the muzzle is still hit.
+
+**Double action:** the shot comes 0.1675 s after the click, and only if the trigger is still held (`Firearm.DoubleAction.cs`).
 
 **Damage** is multiplied by `RangeModifier` to the power of distance / 500 at each hit. As in the game, the distance is the whole one so far, so a bullet that goes through something loses more than its distance alone would take. Then come the scale of the body part and, behind a wall, the divisor of its material.
 
@@ -86,6 +88,7 @@ Soldiers don't use any of this, because they play the clips themselves.
 
 - The game's stamina and its movement are left out. Players move as in any s&box game, apart from the slowdown.
 - Reloading a rifle grenade shows nothing on the gun in third person. Pairs of guns are held in a pose of the soldiers' (`HumanWeaponPose`) and reload with that.
+- Pistols, revolvers and machine pistols have a pose of the soldiers' too. In the Sandbox game's pose the arm doesn't move for a shot within about 0.3 s of the last one. Their hold follows the same hand targets as the body (`followsHandTargets` in `HumanHoldGraph`), so `ThirdPersonReload` works with it.
 - Bodies need the bone names of s&box's own (`arm_upper_L`, `finger_index_0_L`) for own arms and for reloads.
 - A scope draws the scene a second time. Its near plane is past the muzzle where possible, so that it can share the sun's shadows with the main view.
 - `GrenadeClipSet` can also be `Underbarrel`, for a rifle that switches to a launcher instead of carrying it as a second weapon. No weapon of the game uses it.

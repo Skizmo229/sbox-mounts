@@ -151,6 +151,7 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 			if ( physicsPlan != null )
 				AddPhysics( builder, physics, physicsPlan );
 		}
+		else Host.AddMissingRagdoll( builder, FullPath, boneNames, boneTransforms );
 
 		AddMetadata( builder, mdl, boneNames, viewBounds );
 		AddHitboxes( builder, mdl, boneNames );
@@ -165,6 +166,7 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 		if ( animations is not null )
 		{
 			var sequences = animations.StoredSequences();
+			Host.CorrectSequences( FullPath, sequences );
 			Host.ConfigureSequenceEvents( sequences );
 			builder.WithData( sequences );
 			if ( mdl.JiggleBones.Length > 0 ) builder.WithData( mdl.JiggleBones );

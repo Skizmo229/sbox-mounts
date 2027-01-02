@@ -9,6 +9,8 @@ public sealed partial class VehicleBike
 	const float LeanRate = 6;
 	/// <summary>In degrees per second.</summary>
 	const float MaxLeanSpeed = 80;
+	/// <summary>How far the rider moves forward, left and up from the saddle while they have a foot on the ground, in inches.</summary>
+	[Property] public Vector3 StandingShift { get; set; }
 	/// <summary>Below this speed, the rider has a foot on the ground.</summary>
 	const float FootDownSpeedMph = 2;
 
@@ -24,8 +26,9 @@ public sealed partial class VehicleBike
 	float _crankAngle;
 	/// <summary>How far the left foot is on its way to the ground, from 0 to 1.</summary>
 	float _footDownFraction;
-	/// <summary>Where the feet are on a bike without pedals.</summary>
-	(Vector3 Left, Vector3 Right)? _restingFeet;
+	/// <summary>Where the balls of the rider's feet are on the bike while it is upright, the left one first.</summary>
+	readonly Vector3[] _soles = new Vector3[2];
+	readonly BikeRider _rider = new();
 
 	/// <summary>Runs after the Sandbox game's vehicle has reset its bones, and before it poses the rider, who reaches for them.</summary>
 	internal void Pose()
@@ -108,19 +111,40 @@ public sealed partial class VehicleBike
 		}
 	}
 
+	/// <summary>
+	/// The left foot goes to the ground when the bike stands. The engine's own points for the feet follow, for bodies that
+	/// <see cref="BikeRider"/> doesn't know.
+	/// </summary>
 	void PoseFeet()
 	{
-		if ( !LeftFoot.IsValid() || !RightFoot.IsValid() ) return;
-		_restingFeet ??= (LeftFoot.LocalPosition, RightFoot.LocalPosition);
 		var turn = Rotation.FromAxis( Vector3.Left, CrankRestAngle + _crankAngle );
-		Vector3 OnBike( int side )
+		for ( var side = 0; side < 2; side++ )
+			_soles[side] = Pedals.Count < 2 ? FootRests[side]
+				: CrankCenter + turn * (Pedals[side] - CrankCenter) + Vector3.Up * PedalHalfHeight;
+		if ( LeftFoot.IsValid() ) LeftFoot.LocalPosition = _soles[0] + AnkleFromSole;
+		if ( RightFoot.IsValid() ) RightFoot.LocalPosition = _soles[1] + AnkleFromSole;
+	}
+
+	/// <summary>Fits the rider to the bike. Runs after the Sandbox game's vehicle has put them on it.</summary>
+	internal void PoseRider()
+	{
+		if ( Application.IsDedicatedServer || _leaningObjects is null ) return;
+		if ( Crew?.Driver?.GetOccupant() is not { } rider || Vehicle.Read<GameObject>( "LeftHand" ) is not { } leftHand
+			|| Vehicle.Read<GameObject>( "RightHand" ) is not { } rightHand )
 		{
-			if ( Pedals.Count < 2 ) return side == 0 ? _restingFeet.Value.Left : _restingFeet.Value.Right;
-			return CrankCenter + turn * (Pedals[side] - CrankCenter) + Vector3.Up * 3;
+			_rider.Reset();
+			return;
 		}
-		RightFoot.LocalPosition = OnBike( 1 );
+		var lean = new Transform( Vector3.Zero, Rotation.FromAxis( Vector3.Forward, Lean ) );
+		var bike = WorldTransform.ToWorld( lean );
 		var down = _footDownFraction * _footDownFraction * (3 - 2 * _footDownFraction);
-		LeftFoot.LocalPosition = Vector3.Lerp( OnBike( 0 ), FootDown, down ) + Vector3.Up * (MathF.Sin( down * MathF.PI ) * 4);
+		// The ground doesn't lean with the bike.
+		var left = Vector3.Lerp( bike.PointToWorld( _soles[0] ), WorldTransform.PointToWorld( FootDown ), down )
+			+ WorldRotation.Up * (MathF.Sin( down * MathF.PI ) * 4);
+		_rider.Pose( Vehicle, rider, RiderTilt, bike.Rotation,
+			[leftHand.WorldTransform, rightHand.WorldTransform], [left, bike.PointToWorld( _soles[1] )],
+			// To stand on a high bike, the rider slips off the saddle, forward and to the side of the foot.
+			WorldRotation * StandingShift * down );
 	}
 
 	GameObject FindBoneObject( Model model, string name ) =>

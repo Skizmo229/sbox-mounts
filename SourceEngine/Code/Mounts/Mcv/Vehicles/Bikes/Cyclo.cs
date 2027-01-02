@@ -90,7 +90,7 @@ public sealed partial class MilitaryConflictVietnam
 		SpringStiffnessScale = 6,
 
 		IsOpenTopped = true,
-		Driver = new( new( -10, 0, 44 ), new( -4, 0, 17 ) ),
+		Driver = new( new( -7, 0, 43 ), new( -4, 0, 17 ) ),
 		Passengers = [Seat.OnFloor( 24, 7.3f, 16.4f, 0 ), Seat.OnFloor( 24, -7.3f, 16.4f, 0 )],
 
 		Headlight = new( 52, 0, 34 ),

@@ -131,9 +131,9 @@ internal sealed record TurretShape
 		if ( RoofGun.OriginalGun.Contains( part ) ) return RoofGunElevationBone;
 		var corners = new[] { part.Mins, part.Maxs, part.Mins.WithX( part.Maxs.x ), part.Maxs.WithX( part.Mins.x ) };
 		var reach = corners.Max( corner => (corner - RoofGun.HatchCenter).WithZ( 0 ).Length );
-		if ( part.Mins.z < RoofGun.HatchCenter.z || reach > RoofGun.RingRadius ) return TraverseBone;
-		var isLid = part.Maxs.z <= RoofGun.MaxLidHeight && part.Mins.z >= RoofGun.MinLidHeight
-			&& (part.Center - RoofGun.HatchCenter).WithZ( 0 ).Length <= RoofGun.LidRadius;
+		var distance = (part.Center - RoofGun.HatchCenter).WithZ( 0 ).Length;
+		if ( part.Mins.z < RoofGun.HatchCenter.z || reach > RoofGun.RingRadius || distance > RoofGun.PartRadius ) return TraverseBone;
+		var isLid = part.Maxs.z <= RoofGun.MaxLidHeight && part.Mins.z >= RoofGun.MinLidHeight && distance <= RoofGun.LidRadius;
 		return isLid ? LidBone : RoofGunTraverseBone;
 	}
 

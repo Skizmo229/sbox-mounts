@@ -46,9 +46,10 @@ internal sealed class ThirdPersonReload
 	/// <summary>Null unless there is a reload to show. Has the clips read for a gun that is only held, so that they are ready.</summary>
 	internal static ThirdPersonReload TryStart( WeaponWorldModel model )
 	{
-		// In grenade mode the magazine isn't what is reloaded. Weapons with a hold of the soldiers' play the reload with the whole body.
-		if ( model.Weapon is not Weapon { UsesAlternateModeClips: false, HoldGraph: null } weapon ) return null;
-		if ( weapon.Setup.Data is not WeaponScriptData { PlayerAnimationExtension: { Length: > 0 } hold } ) return null;
+		// In grenade mode the magazine isn't what is reloaded. A pair of guns plays the reload with the whole body.
+		if ( model.Weapon is not Weapon { UsesAlternateModeClips: false } weapon || weapon is Firearm { IsPair: true } ) return null;
+		if ( weapon.Setup.Data is not WeaponScriptData { PlayerAnimationExtension: { Length: > 0 } prefix } script ) return null;
+		var hold = HumanWeaponPose.FindHold( script ) ?? prefix;
 		if ( model.Renderer is not { IsValid: true, Model: { IsError: false } } renderer ) return null;
 		if ( renderer.BoneMergeTarget.IsValid() ) return null;
 		var body = model.GameObject.Parent?.Components.GetInAncestors<SkinnedModelRenderer>();

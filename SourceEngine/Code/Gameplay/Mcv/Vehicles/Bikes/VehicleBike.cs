@@ -31,6 +31,8 @@ public sealed partial class VehicleBike : Component
 	const float MaxPedalForce = 110;
 	/// <summary>Turns of the cranks per minute up to which the rider's legs give their full force.</summary>
 	const float FullForceCadence = 80;
+	/// <summary>About where an ankle is from the ball of a foot that stands level.</summary>
+	internal static readonly Vector3 AnkleFromSole = new( -5.5f, 0, 4 );
 	/// <summary>Turns of the cranks per minute at which they give none.</summary>
 	const float MaxCadence = 110;
 
@@ -78,8 +80,14 @@ public sealed partial class VehicleBike : Component
 	[Property] public GameObject LeftFoot { get; set; }
 	/// <summary>Where the rider's right ankle is: on the pedal, or on a floor or a peg.</summary>
 	[Property] public GameObject RightFoot { get; set; }
-	/// <summary>Where the left ankle goes when the rider puts a foot on the ground.</summary>
+	/// <summary>Where the ball of the left foot goes when the rider puts it on the ground.</summary>
 	[Property] public Vector3 FootDown { get; set; }
+	/// <summary>Where the balls of the feet are on a bike without pedals, the left one first.</summary>
+	[Property] public List<Vector3> FootRests { get; set; } = [];
+	/// <summary>Height of the top of a pedal above its middle, in inches.</summary>
+	[Property] public float PedalHalfHeight { get; set; } = 0.9f;
+	/// <summary>How far the rider leans forward if they can reach the bars like that, in degrees.</summary>
+	[Property] public float RiderTilt { get; set; } = 8;
 	/// <summary>Whether the rider is helping the engine with the pedals.</summary>
 	[Sync( SyncFlags.FromHost )] public bool IsPedaling { get; private set; }
 

@@ -782,6 +782,7 @@ internal sealed partial class SourceParticlePrefabLoader( string sourcePath, Laz
 					if ( op.Number( "distance fade range" ) is > 0 and var range && speed > 0 )
 						(fadeStart, fadeEnd) = (0, Math.Min( fadeEnd, range / speed / MathF.Max( 0.01f, effect.Lifetime.Evaluate( 0.5f, 0.5f ) ) ));
 					effect.LocalSpace = fadeStart >= 1 ? 1 : LifeCurve( (0, 1), (fadeStart, 1), (fadeEnd, 0) );
+					if ( !op.Boolean( "lock rotation" ) ) LockOnlyPosition();
 					break;
 				case "lock to bone":
 				case "movement lock to bone":

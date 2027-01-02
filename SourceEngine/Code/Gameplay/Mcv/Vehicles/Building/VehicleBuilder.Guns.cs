@@ -47,6 +47,7 @@ internal sealed partial class VehicleBuilder
 		turret.Zoom = definition.Zoom;
 		if ( !definition.IsOpenSight ) turret.HiddenWhileSighting = moving.Renderer;
 		turret.ThirdPersonDistance = 380;
+		(_bulletMarks.Turret, _bulletMarks.TurretRadius) = (turret.TraverseBone, shape.DomeProfile.Max( ring => ring.Radius ) + 3);
 		AddMainGun( turret, moving );
 		foreach ( var plate in shape.ArmorPlates ) AddHitbox( plate, turret.TraverseBone, shape.RingCenter );
 		if ( definition.CoaxialGun is { } coaxial )
@@ -241,6 +242,7 @@ internal sealed partial class VehicleBuilder
 		gun.StopSound = definition.StopSound;
 		gun.LoadSound = definition.LoadSound;
 		gun.MuzzleFlash = definition.MuzzleFlash;
+		gun.Tracer = definition.Tracer;
 		gun.Casings = definition.Casings;
 		gun.Capacity = definition.Capacity;
 		gun.RoundsPerLoad = definition.RoundsPerLoad;

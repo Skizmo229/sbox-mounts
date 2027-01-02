@@ -35,6 +35,16 @@ internal sealed partial class SourceParticlePrefabLoader
 			}
 		}
 
+		/// <summary>
+		/// Has the particles follow the control point without turning with it. Otherwise a gun's sparks swing around with the view.
+		/// </summary>
+		void LockOnlyPosition()
+		{
+			if ( !loader.Host.LocksParticlesWithoutTurning ) return;
+			root.AddComponent<SourceParticlePositionLock>().Weight = effect.LocalSpace;
+			effect.LocalSpace = 0;
+		}
+
 		/// <summary>Along a SimpleSpline, over a fraction of the particle's life.</summary>
 		void AlphaFadeSimple( PcfFile.Element op, bool isOut )
 		{

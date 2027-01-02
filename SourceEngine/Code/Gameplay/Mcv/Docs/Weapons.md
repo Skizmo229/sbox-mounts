@@ -82,6 +82,7 @@ The wire runs between the attachments `wire_start` on the stake and `wire_end` o
 ## Cards, icons, options and weight
 
 - `WeaponCardSystem` watches the local player's inventory and shows a `WeaponCard` for each new weapon. `WeaponFacts` collects the facts from the script, the game's texts and `resource/loadouts/mcv_weapon_by_year.csv`. `WeaponKeys` lists the special keys, and `ShotTargets` fires ten simulated shots at 10, 30 and 60 yards.
+- `StatsKey` is the key that opens and closes a weapon's card, or a vehicle's facts while the player sits in one: I, or whatever `mcv_stats_key` says.
 - `WeaponOptions` holds what a player can set on a weapon. `WeaponOptionIconSystem` updates the icons of weapons that are put away.
 - `KillNoticeIconSystem` puts the game's icons into the Sandbox game's kill notices. It finds the feed by the name of its type.
 - `WeaponWeight` gives a loose weapon its real weight. Hits push things as if they had their model's weight, so a lighter weapon takes only `weight / model weight` of each push.

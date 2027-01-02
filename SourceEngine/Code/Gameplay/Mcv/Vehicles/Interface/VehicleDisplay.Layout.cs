@@ -34,6 +34,10 @@ public sealed partial class VehicleDisplay
 		.seat.player { background-color: #ff4a3d; }
 		.seat.mine { background-color: white; color: black; }
 		.foot { flex-direction: row; align-items: center; margin-top: 10px; font-size: 13px; }
+		.trailer { padding: 4px 16px 14px 16px; }
+		.trailer.closed { display: none; }
+		.trailer .foot { font-size: 15px; font-weight: 600; }
+		.key.closed { display: none; }
 		.key { padding: 2px 8px; margin-right: 8px; font-weight: 700; border-radius: 4px; background-color: rgba( 255, 255, 255, 0.2 ); }
 		""";
 
@@ -47,6 +51,9 @@ public sealed partial class VehicleDisplay
 	Label _healthFact;
 	/// <summary>One for each seat.</summary>
 	Panel[] _seatSquares;
+	/// <summary>What the driver can do about a trailer.</summary>
+	Panel _trailerBox;
+	Label _trailerKey, _trailerText;
 
 	void Show()
 	{
@@ -60,6 +67,7 @@ public sealed partial class VehicleDisplay
 		var column = AddPanel( overlay, "vehicle" );
 
 		AddFacts( column );
+		AddTrailer( column );
 		AddSeats( column );
 		AddHealth( column );
 		AddSpeed( column );
@@ -79,11 +87,23 @@ public sealed partial class VehicleDisplay
 		foreach ( var (fact, value) in Facts ) AddFact( fact, value );
 		_healthFact = AddFact( "Health", "" );
 		var foot = AddPanel( _factsBox, "foot" );
-		AddLabel( foot, "key", Input.GetButtonOrigin( FactsAction ) ?? FactsAction );
+		AddLabel( foot, "key", StatsKey.Label );
 		AddLabel( foot, "", "closes and opens this" );
 		foot = AddPanel( _factsBox, "foot" );
 		AddLabel( foot, "key", $"1 - {Math.Min( Crew.Seats.Count(), 10 ) % 10}" );
 		AddLabel( foot, "", "or the mouse wheel changes seats" );
+		if ( !Crew.CanTow ) return;
+		foot = AddPanel( _factsBox, "foot" );
+		AddLabel( foot, "key", VehicleCrew.HitchKeyLabel );
+		AddLabel( foot, "", "hitches a trailer or towed gun behind this" );
+	}
+
+	void AddTrailer( Panel column )
+	{
+		_trailerBox = AddPanel( column, "box trailer closed" );
+		var line = AddPanel( _trailerBox, "foot" );
+		_trailerKey = AddLabel( line, "key", "" );
+		_trailerText = AddLabel( line, "", "" );
 	}
 
 	void AddSeats( Panel column )

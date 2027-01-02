@@ -12,7 +12,7 @@ namespace Source1.Mcv;
 /// </remarks>
 [Title( "Vehicle Crew" )]
 [Category( "Military Conflict: Vietnam" )]
-public sealed class VehicleCrew : Component, Component.IPressable
+public sealed partial class VehicleCrew : Component, Component.IPressable
 {
 	/// <summary>Distance from the vehicle within which soldiers get in, in inches.</summary>
 	const float BoardingRange = 125;
@@ -66,6 +66,7 @@ public sealed class VehicleCrew : Component, Component.IPressable
 	{
 		if ( Application.IsDedicatedServer ) return;
 		var seat = LocalSeat;
+		UpdateTowing( seat );
 		// Eye angles are relative to the seat, so they start over in another one. Getting in does this by itself.
 		if ( seat.IsValid() && _lastLocalSeat.IsValid() && seat != _lastLocalSeat ) seat.GetOccupant().EyeAngles = Angles.Zero;
 		// Whoever gets up on a moving boat keeps its speed, as they are still on deck.
@@ -103,7 +104,6 @@ public sealed class VehicleCrew : Component, Component.IPressable
 	/// </summary>
 	BaseChair FindSeatFor( IPressable.Event e )
 	{
-		if ( GetComponent<VehicleTrailer>()?.IsAtTowEye( e ) == true ) return null;
 		if ( e.Source is not PlayerController player || player.GetComponentInParent<ISitTarget>() is not null ) return null;
 		var isAtHatch = IsLookingAtHatch( e.Ray ?? player.EyeTransform.ForwardRay );
 		var seats = isAtHatch ? AllSeats.OrderByDescending( Inside.Contains ) : Seats;
@@ -118,11 +118,19 @@ public sealed class VehicleCrew : Component, Component.IPressable
 			&& Hatch.Trace( new Ray( eye, WorldRotation.Inverse * look.Forward ), 200, out _ );
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => FindSeatFor( e ).IsValid();
+	// A trailer that is backed up to often has its drawbar under the vehicle, so whoever looks there looks at the vehicle.
 
-	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => FindSeatFor( e )?.GetTooltip( e );
+	bool IPressable.CanPress( IPressable.Event e ) => VehicleTrailer.FindAt( e ).IsValid() || FindSeatFor( e ).IsValid();
 
-	bool IPressable.Press( IPressable.Event e ) => FindSeatFor( e )?.Press( e ) == true;
+	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) =>
+		VehicleTrailer.FindAt( e ) is { } trailer ? trailer.GetHitchTooltip() : FindSeatFor( e )?.GetTooltip( e );
+
+	bool IPressable.Press( IPressable.Event e )
+	{
+		if ( VehicleTrailer.FindAt( e ) is not { } trailer ) return FindSeatFor( e )?.Press( e ) == true;
+		trailer.ToggleHitch( e.Source as PlayerController );
+		return true;
+	}
 
 	/// <summary>The seat that the keys or the mouse wheel ask for in this frame, or null.</summary>
 	static VehicleSeat FindRequestedSeat( VehicleSeat[] seats, VehicleSeat from )

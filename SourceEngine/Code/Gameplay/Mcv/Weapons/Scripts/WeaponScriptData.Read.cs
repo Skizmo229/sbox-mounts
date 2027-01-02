@@ -126,7 +126,9 @@ public sealed partial class WeaponScriptData
 
 		var shell = script.Integer( "EjectBrassType", -1 );
 		var casing = shell >= 0 && shell < ShellNames.Length ? ShellNames[shell] : null;
-		Shell = casing is null ? null : $"models/weapons/shells/shell_{casing}.mdl";
+		Shell = casing is null ? null
+			: casing == "12g" && PaperShellLoader.IsFor( script.String( "viewmodel" ) ) ? PaperShellLoader.ModelPath
+			: $"models/weapons/shells/shell_{casing}.mdl";
 		ShellSmoke = ReadName( script, "EjectBrassParticle" );
 		ShellTrail = ReadName( script, "EjectBrassTrail" );
 		ShellBounce = ReadName( script, "EjectBrassSound" );

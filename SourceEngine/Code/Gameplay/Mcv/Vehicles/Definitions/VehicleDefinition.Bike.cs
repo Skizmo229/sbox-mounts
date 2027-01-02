@@ -20,10 +20,14 @@ internal sealed partial record VehicleDefinition
 		public float PedalPower { get; init; }
 		/// <summary>Where the rider's left ankle is on a bike without pedals. The right one mirrors it.</summary>
 		public Vector3? LeftFootRest { get; init; }
-		/// <summary>Where the rider's left ankle is when they put that foot on the ground.</summary>
+		/// <summary>Where the ball of the rider's left foot is when they put it on the ground.</summary>
 		public required Vector3 FootDown { get; init; }
-		/// <summary>Degrees that the rider leans forward from the hips.</summary>
+		/// <summary>Degrees that the rider leans forward from the hips at least. They lean farther to reach the bars.</summary>
 		public float RiderTilt { get; init; } = 10;
+		/// <summary>Degrees that the bike leans onto that foot while it stands. On a high bike it takes more to reach the ground.</summary>
+		public float RestLean { get; init; } = 5;
+		/// <summary>How far the rider slips forward, left and up from the saddle for that.</summary>
+		public Vector3 StandingShift { get; init; }
 		/// <summary>How much smoke the exhaust gives. A jeep's gives 1.</summary>
 		public float SmokeScale { get; init; } = 0.5f;
 		/// <summary>The furthest that the bike leans in a turn, in degrees.</summary>

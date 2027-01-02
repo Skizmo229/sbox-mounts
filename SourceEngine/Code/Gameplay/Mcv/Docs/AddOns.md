@@ -36,6 +36,7 @@ A pair of guns is called `dual_<name>`, and a rifle grenade `<rifle's name>_rifl
 | `heading` | Where the spawn menu's page of add-on weapons lists it |
 | `round` | The model of the rocket or grenade that it fires. Left out for the base weapon's |
 | `arms` | `american` or `vietnamese`: whose arms hold it, for a player who doesn't look like one of the game's soldiers |
+| `tilt` | Tilt of its picture in the spawn menu, in degrees, for a weapon that doesn't fit in otherwise. Long guns have -35 and pistols -20, and less lifts the front. A pistol with a sword blade that points up looks right with 30 |
 
 `printname`, `ammo_id_display` and `origin` can have the text itself in place of the name of one of the game's texts.
 

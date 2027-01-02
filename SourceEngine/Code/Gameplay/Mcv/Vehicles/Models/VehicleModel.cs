@@ -45,7 +45,7 @@ internal sealed partial class SourceModelBuilder
 		// The wheels of a trailer hardly do, and the spades of a towed gun are in the ground.
 		if ( shape.Trailer is not null ) bounds.Mins.z = -3;
 		ReadTracksAndTurret( mount, shape, whole );
-		if ( shape.Paint is { Panels.Length: > 0 } paint ) meshes = SeparatePanels( meshes, paint );
+		if ( shape.Paint is { Panels.Length: > 0 } paint ) meshes = SeparatePanels( mount, meshes, paint );
 		AddBones( builder, bones, meshes, VehicleShape.BodyBone );
 		AddTraceMeshes( builder, whole );
 		AddDrawnMeshes( builder, meshes, bounds );

@@ -18,8 +18,8 @@ public sealed class FuelWeapon : Firearm
 	/// <summary>The name of <see cref="_loopSound"/> in the weapon's script.</summary>
 	string _loopRole;
 	GameObject _flameEffect;
-	/// <summary>The chainsaw's exhaust or the flamethrower's pilot light.</summary>
-	GameObject _idleEffect;
+	/// <summary>The chainsaw's smoke.</summary>
+	GameObject _exhaust;
 	GameObject _muzzle;
 
 	bool IsZombieVersion =>
@@ -51,8 +51,8 @@ public sealed class FuelWeapon : Firearm
 		{
 			StopEffects();
 			_muzzle = muzzle;
-			var idleEffect = IsChainsaw ? $"vietnam_weaponeffect_chainsaw_smoke_{(view is null ? "tp" : "fp")}" : "lpo50_flame_pilot";
-			_idleEffect = MountedEffects.Attach( idleEffect, muzzle, mount );
+			if ( IsChainsaw )
+				_exhaust = MountedEffects.Attach( $"vietnam_weaponeffect_chainsaw_smoke_{(view is null ? "tp" : "fp")}", muzzle, mount );
 		}
 		if ( IsRunning != _wasRunning ) OnRunningChanged( view, mount );
 		// The animation covers one burst of fuel and repeats while attack1 is held.
@@ -89,14 +89,17 @@ public sealed class FuelWeapon : Firearm
 			return;
 		}
 		var trace = MeleeWeapon.TraceSwing( this, aim, ChainsawReach );
-		if ( trace.Hit ) ShootBullet( trace, Ballistics.Damage, Ballistics.Damage * 10, ["slash"], hitboxTags: false );
+		if ( !trace.Hit ) return;
+		var damage = Ballistics.Damage * GetVictimDamageScale( trace.GameObject );
+		ShootBullet( trace, damage, damage * 10, ["slash"], hitboxTags: false );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void BurnTargets( Vector3 eye, Vector3 forward )
 	{
 		var trace = Scene.Trace.Ray( eye, eye ).IgnoreGameObjectHierarchy( AimIgnoreRoot ).WithoutTags( TraceTags.NonTarget );
-		var burst = new FlameJet.Burst( eye, forward, FlameReach, FlameSpreadDegrees, Ballistics.Damage, PrimaryDelay );
+		var burst = new FlameJet.Burst( eye, forward, FlameReach, FlameSpreadDegrees, Ballistics.Damage, PrimaryDelay )
+			{ GetVictimDamageScale = GetVictimDamageScale };
 		_flames.DamageTargets( trace, burst, AttackInstigator, GameObject );
 	}
 
@@ -131,8 +134,8 @@ public sealed class FuelWeapon : Firearm
 	void StopEffects()
 	{
 		if ( _flameEffect.IsValid() ) ITemporaryEffect.DisableLoopingEffects( _flameEffect );
-		if ( _idleEffect.IsValid() ) ITemporaryEffect.DisableLoopingEffects( _idleEffect );
-		_flameEffect = _idleEffect = _muzzle = null;
+		if ( _exhaust.IsValid() ) ITemporaryEffect.DisableLoopingEffects( _exhaust );
+		_flameEffect = _exhaust = _muzzle = null;
 	}
 
 	void StopAll()

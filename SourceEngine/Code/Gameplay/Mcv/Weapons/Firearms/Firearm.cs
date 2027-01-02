@@ -56,6 +56,7 @@ public partial class Firearm : Csgo.Firearm
 	protected override void OnControl()
 	{
 		if ( IsLocalPlayer && Script is { } script ) HandleUseKeys( script );
+		UpdateTriggerPull();
 		base.OnControl();
 	}
 
@@ -104,6 +105,7 @@ public partial class Firearm : Csgo.Firearm
 	void ResetHandling()
 	{
 		_busyEnds = 0;
+		_hammerFalls = null;
 		_bashImpact = null;
 		_nearWall = false;
 		_bashHeld = _specialHeld = _usePressedAlone = _zoomTapped = false;
@@ -113,5 +115,4 @@ public partial class Firearm : Csgo.Firearm
 	}
 
 	public override bool CanPrimaryAttack() => !IsBusy && !_nearWall && _overheatEnds <= 0 && base.CanPrimaryAttack();
-	protected override bool WantsPrimaryAttack() => !_bashHeld && base.WantsPrimaryAttack();
 }

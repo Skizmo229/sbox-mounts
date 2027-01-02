@@ -29,7 +29,8 @@ public sealed partial class MilitaryConflictVietnam
 		return MakeSet<Firearm>( blueprint, gunClass.Bucket, hold, weapon =>
 		{
 			ConfigureGun( weapon, blueprint.Data );
-			weapon.Npc = GunNpcUsage( blueprint.Type, weapon.PrimaryAutomatic, weapon.Npc );
+			// Firearm.GetNpcSpread has the spread of each gun in a soldier's hands. The engine's default would triple it.
+			weapon.Npc = GunNpcUsage( blueprint.Type, weapon.PrimaryAutomatic, weapon.Npc ) with { SpreadScale = 1 };
 			if ( blueprint.Grenade is not { } grenade ) return;
 			// In the game, an underbarrel launcher is an item of its own that comes with the rifle. A rifle grenade is put on the rifle.
 			if ( IsUnderbarrelLauncher( grenade ) )

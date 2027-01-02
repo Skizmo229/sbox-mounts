@@ -10,6 +10,8 @@ internal sealed partial class VehicleBuilder
 	/// carries most of the weight, and at 0.6 the bike slid around.
 	/// </summary>
 	const float MaxBikeCornering = 0.45f;
+	/// <summary>How far the drawn bars turn at most, in degrees.</summary>
+	const float MaxBarAngle = 38;
 	/// <summary>Speed below which the bars turn all the way. A cyclo's too.</summary>
 	const float BikeFullSteeringSpeedMph = 5;
 
@@ -55,7 +57,8 @@ internal sealed partial class VehicleBuilder
 			.Set( "Steering.TurnThrottleReduceFast", 0f )
 			.Set( "SteeringWheelAxis", axis )
 			// With a raked fork, the front wheel turns less on the ground than the bars do, so the bars have to turn farther.
-			.Set( "SteeringWheelAngle", MaxSteeringAngle / MathF.Max( axis.z, 0.5f ) )
+			// No farther than the rider's arms reach, though.
+			.Set( "SteeringWheelAngle", MathF.Min( MaxSteeringAngle / MathF.Max( axis.z, 0.5f ), MaxBarAngle ) )
 			// The rider sits up and doesn't sway: the whole bike leans.
 			.Set( "DriverTilt", definition.RiderTilt )
 			.Set( "MaxSway", 0f )
@@ -114,6 +117,11 @@ internal sealed partial class VehicleBuilder
 		bike.LeftFoot = leftFoot;
 		bike.RightFoot = rightFoot;
 		bike.FootDown = definition.FootDown;
+		bike.RestLean = definition.RestLean;
+		bike.StandingShift = definition.StandingShift;
+		bike.RiderTilt = definition.RiderTilt;
+		if ( definition.LeftFootRest is { } rest )
+			bike.FootRests = [rest - VehicleBike.AnkleFromSole, rest.WithY( -rest.y ) - VehicleBike.AnkleFromSole];
 	}
 
 	/// <summary>Puts the lamp on the bars, and takes away the second one, which is at the same place.</summary>
@@ -143,6 +151,7 @@ internal sealed partial class VehicleBuilder
 		cyclo.Frame = bones[CycloShape.FrameBone];
 		cyclo.Wheel = bones[CycloShape.WheelBone];
 		cyclo.Crank = bones[CycloShape.CrankBone];
+		cyclo.Crew = _crew;
 		cyclo.Pedals = [.. CycloShape.PedalBones.Select( bone => bones[bone] )];
 		// The rider's hands push the platform, which doesn't turn under them, and their feet go around with the pedals.
 		var rightGrip = shape.LeftGrip.WithY( -shape.LeftGrip.y );

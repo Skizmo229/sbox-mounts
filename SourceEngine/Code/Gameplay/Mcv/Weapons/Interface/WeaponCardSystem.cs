@@ -2,7 +2,8 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// Shows a <see cref="WeaponCard"/> for each of the game's weapons that the local player receives, whoever gives it to them. A new card
-/// replaces the one before.
+/// replaces the one before. With <see cref="StatsKey"/> the player opens the card of the weapon in their hands, which then stays and
+/// follows their choice of weapon until they press the key again.
 /// </summary>
 public sealed class WeaponCardSystem : GameObjectSystem<WeaponCardSystem>
 {
@@ -25,13 +26,18 @@ public sealed class WeaponCardSystem : GameObjectSystem<WeaponCardSystem>
 	RealTimeUntil _spawnGraceEnds;
 	RealTimeUntil _arrivalGroupEnds;
 	WeaponCard _card;
+	/// <summary>Whether the player has asked for the cards to stay.</summary>
+	bool _staysOpen;
+	/// <summary>The weapon that such a card was last shown for, or null if there was none.</summary>
+	Weapon _shownFor;
 
 	public WeaponCardSystem( Scene scene ) : base( scene ) => Listen( Stage.FinishUpdate, 0, ScanInventory, nameof( WeaponCardSystem ) );
 
 	void ScanInventory()
 	{
-		if ( !_nextScan || Application.IsDedicatedServer || !Game.IsPlaying ) return;
-		if ( MilitaryConflictVietnam.Mounted is not { } mount ) return;
+		if ( Application.IsDedicatedServer || !Game.IsPlaying || MilitaryConflictVietnam.Mounted is not { } mount ) return;
+		UpdateOpenCard( mount );
+		if ( !_nextScan ) return;
 		_nextScan = ScanInterval;
 
 		var player = Scene.GetAll<PlayerController>().FirstOrDefault( player => !player.IsProxy );
@@ -52,12 +58,38 @@ public sealed class WeaponCardSystem : GameObjectSystem<WeaponCardSystem>
 			_arrivalGroupEnds = ArrivalGroupTime;
 		}
 		_carried = carried;
+		if ( _staysOpen ) _arrived.Clear();
 		if ( _arrived.Count == 0 || !_arrivalGroupEnds ) return;
 
 		// Of several weapons, the one in the player's hands gets the card.
 		var weapon = _arrived.Find( weapon => weapon == inventory.ActiveItem ) ?? _arrived.FindLast( carried.Contains );
 		_arrived.Clear();
 		if ( weapon.IsValid() ) ShowCard( mount, weapon );
+	}
+
+	/// <summary>Opens and closes the card by the key, and keeps it on the weapon in the player's hands.</summary>
+	void UpdateOpenCard( MilitaryConflictVietnam mount )
+	{
+		if ( !_inventory.IsValid() ) return;
+		// In a vehicle, the key is for the vehicle's facts.
+		var isSeated = _inventory.GetComponentInParent<Sandbox.Movement.ISitTarget>() is not null;
+		if ( StatsKey.IsPressed && !isSeated )
+		{
+			_staysOpen = !_card.IsValid();
+			_shownFor = null;
+			CloseCard();
+		}
+		if ( !_staysOpen || _inventory.ActiveItem as Weapon is var weapon && weapon == _shownFor && (weapon is null || _card.IsValid()) ) return;
+		_shownFor = weapon;
+		CloseCard();
+		if ( !weapon.IsValid() || FindScript( weapon ) is not { } script || mount.WeaponFacts is not { } source ) return;
+		ShowCard( source, weapon, script, source.GetFacts( script ) );
+	}
+
+	void CloseCard()
+	{
+		if ( _card.IsValid() ) _card.GameObject.Destroy();
+		_card = null;
 	}
 
 	/// <summary>A launcher that comes with its rifle gets no card, nor does the gun that is left of a pair.</summary>
@@ -95,10 +127,15 @@ public sealed class WeaponCardSystem : GameObjectSystem<WeaponCardSystem>
 		if ( FindScript( weapon ) is not { } script || mount.WeaponFacts is not { } source ) return;
 		if ( FactsFor( source, weapon, script ) is not { } facts ) return;
 		_sinceShown[script.ClassName] = 0;
-		if ( _card.IsValid() ) _card.GameObject.Destroy();
+		CloseCard();
+		ShowCard( source, weapon, script, facts );
+	}
+
+	void ShowCard( WeaponFacts source, Weapon weapon, WeaponScriptData script, Dictionary<string, string> facts )
+	{
 		var icon = source.GetIcon( script ) ?? weapon.DisplayIcon;
 		var name = source.GetName( script ) ?? weapon.DisplayName;
-		_card = WeaponCard.Show( weapon, icon, name, facts, MilitaryConflictVietnam.IsGun( script ) ? script : null );
+		_card = WeaponCard.Show( weapon, icon, name, facts, MilitaryConflictVietnam.IsGun( script ) ? script : null, _staysOpen );
 	}
 
 	/// <summary>Null for another game's weapon. Looks in the prefab too, as a weapon can arrive before its models have loaded.</summary>

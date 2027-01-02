@@ -11,8 +11,6 @@ namespace Source1.Mcv;
 [Category( "Military Conflict: Vietnam" )]
 public sealed partial class VehicleDisplay : Component
 {
-	/// <summary>The button that opens and closes the facts. It does nothing else in a seat.</summary>
-	const string FactsAction = "Duck";
 	/// <summary>Seconds that the facts stay open when somebody first gets in.</summary>
 	const float IntroductionTime = 12;
 
@@ -49,7 +47,7 @@ public sealed partial class VehicleDisplay : Component
 			_wasIntroduced = _isFactsOpen = true;
 			_factsClose = IntroductionTime;
 		}
-		else if ( Input.Pressed( FactsAction ) )
+		else if ( StatsKey.IsPressed )
 		{
 			_isFactsOpen = !_isFactsOpen;
 			_factsClose = float.PositiveInfinity;
@@ -65,6 +63,7 @@ public sealed partial class VehicleDisplay : Component
 		UpdateSpeed();
 		UpdateHealth();
 		UpdateSeats();
+		UpdateTrailer();
 		_factsBox.SetClass( "closed", !_isFactsOpen );
 	}
 
@@ -120,6 +119,16 @@ public sealed partial class VehicleDisplay : Component
 		_seatNumberText.Text = inside >= 0
 			? $"Seat {inside + 1} of {Crew.Inside.Count}"
 			: $"Seat {Crew.Seats.TakeWhile( seat => seat != mine ).Count() + 1} of {_seatSquares.Length}";
+	}
+
+	void UpdateTrailer()
+	{
+		var hint = Crew.TowingHint;
+		_trailerBox.SetClass( "closed", hint is null );
+		if ( hint is null ) return;
+		_trailerText.Text = hint;
+		_trailerKey.Text = VehicleCrew.HitchKeyLabel;
+		_trailerKey.SetClass( "closed", !Crew.IsHitchKeyReady );
 	}
 
 	string GetSeatText( VehicleSeat seat )

@@ -7,7 +7,7 @@ namespace Source1;
 internal sealed partial class SourceModelBuilder
 {
 	/// <summary>Gives painted panels a material of their own, so that <see cref="VehiclePaint"/> can tint them without the rest.</summary>
-	private static List<VehicleMesh> SeparatePanels( List<VehicleMesh> meshes, PaintShape paint )
+	private static List<VehicleMesh> SeparatePanels( SourceGameMount mount, List<VehicleMesh> meshes, PaintShape paint )
 	{
 		var islands = new MeshIslands( meshes );
 		var islandBounds = islands.ComputeBounds( meshes, _ => true );
@@ -43,7 +43,9 @@ internal sealed partial class SourceModelBuilder
 			// Keeping all triangles still drops the vertices that none of them uses.
 			if ( corners[false].Any() ) separated.Add( Triangles( false ).Filter( _ => true ) );
 			if ( !corners[true].Any() ) continue;
-			panels ??= mesh.Material.CreateCopy( mesh.Material.Name.Replace(
+			// Not a copy: the engine gives a copy a name of its own, and goes back to that once it has cleaned up its memory. VehiclePaint
+			// finds the panels by the name.
+			panels ??= mount.CreateMaterialVariant( mesh.Material, mesh.Material.Name.Replace(
 				paint.MaterialName, $"{paint.MaterialName}{VehiclePaint.PanelSuffix}", StringComparison.OrdinalIgnoreCase ) );
 			separated.Add( Triangles( true ).Filter( _ => true ) with { Material = panels } );
 		}

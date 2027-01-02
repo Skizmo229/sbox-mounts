@@ -56,17 +56,13 @@ public sealed partial class MilitaryConflictVietnam
 	static BaseCombatWeapon.NpcUsage ThrowNpcUsage( BaseCombatWeapon.NpcUsage use, float range ) =>
 		use with { MinRange = 0, MaxRange = range, BurstMin = 1, BurstMax = 1 };
 
-	/// <summary>The game's guns kill in two or three hits. Soldiers do less damage, as in Counter-Strike, so that fights last.</summary>
-	internal override void ApplyWeaponDefaults( BaseCombatWeapon weapon, WeaponSetup setup, string worldModel )
-	{
-		base.ApplyWeaponDefaults( weapon, setup, worldModel );
-		setup.NpcDamageScale = Css.Rules.NpcDamageScale;
-	}
-
 	internal override ViewModel AddWeaponViewModel( GameObject root ) => root.AddComponent<WeaponViewModel>();
 
 	internal override string WeaponHoldName( string name, SourceModelWeaponData script ) =>
-		HumanWeaponPose.FindHold( script?.PlayerAnimationExtension );
+		script is WeaponScriptData data ? HumanWeaponPose.FindHold( data ) : null;
+
+	partial void AddWeaponModels( MountContext context ) =>
+		context.Add( ResourceType.Model, PaperShellLoader.ModelPath, new PaperShellLoader { Flags = ResourceFlags.DeveloperOnly } );
 
 	/// <summary>The M1 Garand and the flamethrowers have a hand bone, but it is nowhere near the grip.</summary>
 	internal override bool IgnoresHandBones => true;

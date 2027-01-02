@@ -51,20 +51,21 @@ public sealed partial class MilitaryConflictVietnam
 		};
 
 	/// <summary>
-	/// The 7.62 mm M60. Damage, rate of fire and its belts of 100 rounds are the game's own, and the loading time is an estimate.
+	/// The 7.62 mm M60. Damage, rate of fire, tracers and its belts of 100 rounds are the game's own, and the loading time is an estimate.
 	/// </summary>
 	static VehicleDefinition.GunDefinition M60MachineGun( int rounds ) =>
 		new( "M60 machine gun", "Weapon_M60.Single", "vietnam_muzzleflash_machinegun_type4_tp" )
 		{
-			Casings = "vietnam_weaponeffect_shelleject_side_mg_m60",
+			Casings = "vietnam_weaponeffect_shelleject_side_mg_m60", Tracer = "vietnam_tracer_machinegun_primary",
 			Capacity = rounds, RoundsPerLoad = 100, ReloadTime = 5, FireRate = 10,
 			Damage = 45, Spread = 0.004f, RecoilImpulse = 20
 		};
 
-	/// <summary>The 7.62 mm machine gun of Soviet vehicles, with the damage and the sound of the game's PK.</summary>
+	/// <summary>The 7.62 mm machine gun of Soviet vehicles, with the damage, the sound and the green tracers of the game's PK.</summary>
 	static VehicleDefinition.GunDefinition PkMachineGun( int rounds ) =>
 		new( "7.62 mm machine gun", "Weapon_PK.Single", "vietnam_turrets_muzzleflash_dshk" )
 		{
+			Tracer = "vietnam_tracer_machinegun_green_primary",
 			Capacity = rounds, RoundsPerLoad = 250, ReloadTime = 8,
 			Damage = 45, Spread = 0.002f
 		};

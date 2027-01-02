@@ -16,7 +16,7 @@ public partial class Firearm
 		if ( Script is not { } script ) return base.TraceVolley( count, spread );
 		var hits = new SceneTraceResult[count];
 		var laterImpacts = new List<ShotEffect>();
-		var aim = AimRay;
+		var aim = NpcControlled ? GetNpcAim( AimRay ) : AimRay;
 		for ( var i = 0; i < count; i++ )
 			hits[i] = FireBullet( script, aim with { Forward = aim.Forward.WithAimCone( spread.x, spread.y ) }, laterImpacts );
 		if ( laterImpacts.Count > 0 ) LaterImpactEffects( [.. laterImpacts] );
@@ -52,10 +52,10 @@ public partial class Firearm
 				var last = BulletTrace( new Ray( hit.HitPosition + hit.Normal * 0.1f, direction ), Ballistics.Range - traveled, 0 ).Run();
 				if ( !last.Hit ) return firstHit;
 				laterImpacts.Add( MakeImpact( last ) );
-				ShootBullet( last, damage * GetBodyDamageScale( script, last ), Ballistics.Force );
+				ShootBullet( last, damage * GetHitDamageScale( script, last ), Ballistics.Force );
 				return firstHit;
 			}
-			ShootBullet( hit, damage * GetBodyDamageScale( script, hit ), Ballistics.Force );
+			ShootBullet( hit, damage * GetHitDamageScale( script, hit ), Ballistics.Force );
 			if ( penetrations == MaxPenetrations ) return firstHit;
 			if ( !TryPenetrate( script, hit, ray.Forward, out var exit, out var divisor ) ) return firstHit;
 			if ( damage / divisor < 1 ) return firstHit;
@@ -110,6 +110,9 @@ public partial class Firearm
 		}
 		return false;
 	}
+
+	float GetHitDamageScale( WeaponScriptData script, in SceneTraceResult hit ) =>
+		GetBodyDamageScale( script, hit ) * GetVictimDamageScale( hit.GameObject );
 
 	/// <summary>The share of a weapon's damage that a hit does to the body part it hit.</summary>
 	internal static float GetBodyDamageScale( WeaponScriptData script, in SceneTraceResult hit )

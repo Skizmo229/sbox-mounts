@@ -10,11 +10,6 @@ public partial class Firearm
 	/// and those from the hip for up to 276.
 	/// </summary>
 	const float AimedMoveScale = 130 / 276f;
-	/// <summary>
-	/// Soldiers fire from the hip, but about as accurately as with the sights half up. With this scale as many of their shots hit a soldier
-	/// as if the box they walk in stopped bullets too. The body alone would catch half as many.
-	/// </summary>
-	const float SoldierSpreadScale = 0.65f;
 	/// <summary>In inches per second.</summary>
 	const float MinMovingSpeed = 20;
 
@@ -33,8 +28,9 @@ public partial class Firearm
 	{
 		get
 		{
-			if ( NpcControlled ) return base.CurrentSpread * SoldierSpreadScale;
-			if ( !HasOwner || ActiveScript is not { } script ) return base.CurrentSpread;
+			if ( ActiveScript is not { } script ) return base.CurrentSpread;
+			if ( NpcControlled ) return GetNpcSpread( script );
+			if ( !HasOwner ) return base.CurrentSpread;
 			// A rifle grenade is as accurate as the weapon that is only that grenade, whatever fire mode the rifle is in.
 			var mode = !GrenadeMode ? FireMode : script.Modes is [var first, ..] ? first : FireModes.Semi;
 			return Vector2.One * (script.GetSpread( mode, AimFraction, BipodDown ) * MovementSpreadScale( script ) * SpreadScale);

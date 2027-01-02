@@ -7,7 +7,7 @@ internal static class GunFire
 {
 	/// <summary>Share of its rounds that a box of ammunition gives a gun back.</summary>
 	const float ResupplyFraction = 0.385f;
-	/// <summary>The game's particles of a tracer.</summary>
+	/// <summary>The game's particles of a tracer, for all of its guns on tripods.</summary>
 	internal const string TracerEffect = "vietnam_turrets_tracer_dshk_primary";
 
 	/// <summary>The rounds that a gun has after a box of ammunition, which gives at least one.</summary>
@@ -29,11 +29,18 @@ internal static class GunFire
 	}
 
 	/// <summary>Shows the tracer and the impact of a bullet on this machine.</summary>
-	internal static void ShowBullet( BaseCombatWeapon.ShotEffect shot, Vector3 muzzle, string mountName )
+	/// <param name="tracer">The game's particles of the tracer.</param>
+	internal static void ShowBullet( BaseCombatWeapon.ShotEffect shot, Vector3 muzzle, string mountName, string tracer = TracerEffect )
 	{
 		BaseCombatWeapon.ImpactEffect( shot, (shot.HitPosition - muzzle).Normal );
-		MountedEffects.Spawn( TracerEffect, new Transform( muzzle ), mountName, shot.HitPosition );
+		ShowTracer( tracer, muzzle, shot.HitPosition, mountName );
 	}
+
+	/// <summary>
+	/// Shows a tracer on this machine. It faces the way that it flies, because the game's tracers start 90 inches ahead of the muzzle.
+	/// </summary>
+	internal static void ShowTracer( string tracer, Vector3 from, Vector3 to, string mountName ) =>
+		MountedEffects.Spawn( tracer, new Transform( from, Rotation.LookAt( to - from ) ), mountName, to );
 
 	/// <summary>On the host, whether the RPC that is being handled comes from a player's own machine, or from the host itself.</summary>
 	internal static bool IsCalledBy( PlayerController player ) =>

@@ -17,7 +17,7 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 	/// <summary>Distance from the tow eye up to which a player can use it, in inches.</summary>
 	const float UseRange = 130;
 	/// <summary>How far beside the tow eye a player can look, in inches.</summary>
-	const float LookTolerance = 34;
+	internal const float LookTolerance = 34;
 	/// <summary>Height at which a drawbar that swings is towed, in inches.</summary>
 	const float DrawbarHeight = 22;
 
@@ -67,9 +67,13 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 	GameObject _separatingFrom;
 	/// <summary>How far each wheel is above its place in the model, in inches.</summary>
 	float[] _wheelOffsets = [];
-	/// <summary>Where the trailer has been for as long as <see cref="_sinceMoved"/> says.</summary>
+	/// <summary>Where the trailer has been for as long as <see cref="_restTime"/> says.</summary>
 	Transform _restTransform;
-	TimeSince _sinceMoved;
+	/// <summary>
+	/// Seconds of simulation that the trailer hasn't moved for. The clock also counts the time that the game hangs while it loads models, and
+	/// a trailer that had just been spawned would fall asleep in the air.
+	/// </summary>
+	float _restTime;
 	/// <summary>Whether the body was asleep in the last tick.</summary>
 	bool _wasAsleep;
 
@@ -77,7 +81,6 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 
 	protected override void OnStart()
 	{
-		_sinceMoved = 0;
 		if ( !Networking.IsHost || GetComponent<Rigidbody>() is not { } body ) return;
 		body.GravityScale = Units.Gravity / MathF.Max( Scene.PhysicsWorld.Gravity.Length, 1 );
 		body.OverrideMassCenter = true;
@@ -116,11 +119,15 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 
 	/// <summary>
 	/// Puts a parked trailer to sleep once it hasn't moved for a while. The engine never does, because the springs push the body in every
-	/// tick, and one on a single axle and a prop keeps shuffling.
+	/// tick, and one on a single axle and a prop keeps shuffling, by up to 5 inches a second.
 	/// </summary>
 	/// <returns>Whether the trailer sleeps.</returns>
 	bool UpdateSleep( PhysicsBody body, bool isTowed )
 	{
+		// A trailer that moves less than this within the time is taken to stand still. In seconds, inches and degrees.
+		const float RestTime = 0.7f;
+		const float MaxRestDistance = 6;
+		const float MaxRestTurn = 5;
 		if ( body.Sleeping )
 		{
 			_wasAsleep = true;
@@ -128,13 +135,14 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 			body.Sleeping = false;
 		}
 		if ( _wasAsleep || isTowed
-			|| WorldPosition.Distance( _restTransform.Position ) > 3 || WorldRotation.Distance( _restTransform.Rotation ) > 2.5f )
+			|| WorldPosition.Distance( _restTransform.Position ) > MaxRestDistance
+			|| WorldRotation.Distance( _restTransform.Rotation ) > MaxRestTurn )
 		{
 			_wasAsleep = false;
 			_restTransform = WorldTransform;
-			_sinceMoved = 0;
+			_restTime = 0;
 		}
-		else if ( _sinceMoved > 0.7f )
+		else if ( (_restTime += Time.Delta) > RestTime )
 		{
 			body.Velocity = body.AngularVelocity = Vector3.Zero;
 			body.Sleeping = true;
@@ -159,24 +167,65 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 		.OrderBy( crew => FindHitchPoint( crew, this ).Distance( ToWorld( TowEye ) ) )
 		.FirstOrDefault();
 
+	/// <summary>The trailer that a vehicle tows, or null.</summary>
+	internal static VehicleTrailer FindTowedBy( VehicleCrew crew ) =>
+		crew.Scene.GetAll<VehicleTrailer>().FirstOrDefault( trailer => trailer.TowVehicle == crew.GameObject );
+
+	/// <summary>The nearest trailer that could be hitched to a vehicle from where it is, or null.</summary>
+	internal static VehicleTrailer FindNear( VehicleCrew crew ) => crew.Scene.GetAll<VehicleTrailer>()
+		.Where( trailer => !trailer.TowVehicle.IsValid() && trailer.FindTowVehicle() == crew )
+		.OrderBy( trailer => FindHitchPoint( crew, trailer ).Distance( trailer.ToWorld( trailer.TowEye ) ) )
+		.FirstOrDefault();
+
+	/// <summary>The nearest free trailer that a vehicle could tow, and how much nearer its tow eye has to come, in inches.</summary>
+	/// <param name="range">How far away it may be, in inches.</param>
+	/// <returns>Null if there is none.</returns>
+	internal static (VehicleTrailer Trailer, float Distance)? FindNearest( VehicleCrew crew, float range )
+	{
+		var (nearest, distance) = crew.Scene.GetAll<VehicleTrailer>()
+			.Where( trailer => trailer.GameObject != crew.GameObject && !trailer.TowVehicle.IsValid()
+				&& (!trailer.IsSemi || crew.FifthWheel is not null) )
+			.Select( trailer => (Trailer: trailer,
+				Distance: (FindHitchPoint( crew, trailer ) - trailer.ToWorld( trailer.TowEye )).WithZ( 0 ).Length - HitchRange) )
+			.OrderBy( found => found.Distance )
+			.FirstOrDefault();
+		return nearest.IsValid() && distance <= range ? (nearest, MathF.Max( distance, 0 )) : null;
+	}
+
+	/// <summary>The trailer that a player on foot can hitch or unhitch where they look, or null.</summary>
+	internal static VehicleTrailer FindAt( IPressable.Event e ) => e.Source is not { } player ? null
+		: player.Scene.GetAll<VehicleTrailer>()
+			.FirstOrDefault( trailer => trailer.IsAtTowEye( e ) && (trailer.TowVehicle.IsValid() || trailer.FindTowVehicle().IsValid()) );
+
 	/// <summary>Whether a player on foot looks at the tow eye from nearby, or at the hinge of a hitched swinging drawbar.</summary>
 	internal bool IsAtTowEye( IPressable.Event e )
 	{
 		if ( e.Source is not PlayerController player || player.GetComponentInParent<ISitTarget>() is not null ) return false;
 		var look = e.Ray ?? player.EyeTransform.ForwardRay;
-		var eye = ToWorld( Drawbar.IsValid() && TowVehicle.IsValid() ? Drawbar.LocalPosition : TowEye );
-		var along = (eye - look.Position).Dot( look.Forward );
-		return along is > 0 and < UseRange && (look.Position + look.Forward * along).Distance( eye ) < LookTolerance;
+		return IsLookingAt( ToWorld( TowEye ) )
+			|| Drawbar.IsValid() && TowVehicle.IsValid() && IsLookingAt( ToWorld( Drawbar.LocalPosition ) );
+
+		bool IsLookingAt( Vector3 point )
+		{
+			var along = (point - look.Position).Dot( look.Forward );
+			return along is > 0 and < UseRange && (look.Position + look.Forward * along).Distance( point ) < LookTolerance;
+		}
 	}
 
 	bool IPressable.CanPress( IPressable.Event e ) => IsAtTowEye( e ) && (TowVehicle.IsValid() || FindTowVehicle().IsValid());
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
 	{
-		if ( !IsAtTowEye( e ) ) return null;
+		return IsAtTowEye( e ) ? GetHitchTooltip() : null;
+	}
+
+	/// <summary>What using the tow eye does now.</summary>
+	internal IPressable.Tooltip GetHitchTooltip()
+	{
 		if ( TowVehicle.IsValid() ) return new( "Unhitch", "link_off", Title );
-		if ( FindTowVehicle() is not { } crew ) return new( "Back a vehicle up to this", "link", Title );
-		return new( $"Hitch to {crew.GetComponent<VehicleDisplay>()?.VehicleName ?? "the vehicle"}", "link", Title );
+		if ( FindTowVehicle() is { } crew )
+			return new( $"Hitch to {crew.GetComponent<VehicleDisplay>()?.VehicleName ?? "the vehicle"}", "link", Title );
+		return new( IsSemi ? "Back a tractor up to this" : "Back a car, truck or tank up to this", "link", Title );
 	}
 
 	bool IPressable.Press( IPressable.Event e )
@@ -186,13 +235,31 @@ public sealed partial class VehicleTrailer : Component, Component.IPressable
 		return true;
 	}
 
+	/// <summary>For a player on foot at the tow eye.</summary>
 	[Rpc.Host]
-	void ToggleHitch( PlayerController player )
+	internal void ToggleHitch( PlayerController player )
 	{
 		if ( !VehicleCrew.IsSender( player ) ) return;
 		if ( player.WorldPosition.Distance( ToWorld( TowEye ) ) > UseRange * 2 ) return;
 		if ( TowVehicle.IsValid() ) Unhitch();
 		else if ( FindTowVehicle() is { } crew ) Hitch( crew );
+	}
+
+	/// <summary>For the driver of a vehicle that is backed up to the trailer, or tows it.</summary>
+	[Rpc.Host]
+	internal void ToggleHitchFromSeat( PlayerController player, VehicleCrew crew )
+	{
+		if ( !VehicleCrew.IsSender( player ) || !crew.IsValid() || crew.Driver?.GetOccupant() != player ) return;
+		if ( TowVehicle == crew.GameObject )
+		{
+			Unhitch();
+			Hint.ShowTo( player, $"Let go of the {Title}" );
+		}
+		else if ( !TowVehicle.IsValid() && FindTowVehicle() == crew )
+		{
+			Hitch( crew );
+			Hint.ShowTo( player, $"Hitched the {Title}. {VehicleCrew.HitchKeyLabel} lets go of it" );
+		}
 	}
 
 	/// <summary>Only for the host.</summary>

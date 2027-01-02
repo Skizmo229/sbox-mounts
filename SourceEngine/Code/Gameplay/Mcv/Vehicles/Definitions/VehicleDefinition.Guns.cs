@@ -20,6 +20,8 @@ internal sealed partial record VehicleDefinition
 		public string StopSound { get; init; }
 		/// <summary>The game's sound when the next load is in.</summary>
 		public string LoadSound { get; init; }
+		/// <summary>The game's particles of a tracer.</summary>
+		public string Tracer { get; init; } = GunFire.TracerEffect;
 		/// <summary>The game's particles of the empty cases.</summary>
 		public string Casings { get; init; }
 

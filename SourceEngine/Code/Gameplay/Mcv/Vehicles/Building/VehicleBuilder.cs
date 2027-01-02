@@ -21,6 +21,8 @@ internal sealed partial class VehicleBuilder
 	/// but not the engine.
 	/// </summary>
 	const string StockPrefab = "vehicles/buggy/buggy.prefab";
+	/// <summary>The button for the horn of a vehicle whose driver needs the mouse buttons for something else.</summary>
+	internal const string HornAction = "Reload";
 
 	readonly VehicleDefinition _definition;
 	readonly VehicleShape _shape;
@@ -33,6 +35,7 @@ internal sealed partial class VehicleBuilder
 	/// <summary>Box around the body's model. It reaches below the ground, for wheels that hang down.</summary>
 	BBox _bounds;
 	SkinnedModelRenderer _renderer;
+	VehicleBulletMarks _bulletMarks;
 	GameObject _bodyBone, _steeringBone;
 	VehicleCrew _crew;
 	VehicleHealth _health;
@@ -113,8 +116,9 @@ internal sealed partial class VehicleBuilder
 		}
 		AddEngineSound();
 		if ( _definition.Exhaust is { } pipe ) AddExhaust( pipe );
-		// The Sandbox game's button for the horn fires the guns here.
-		if ( _definition.Turret is not null || _definition.Mounts.Length > 0 ) _sounds.SetButton( "Horn", "Reload" );
+		// The Sandbox game's button for the horn fires the guns or raises the forks here.
+		if ( _definition.Turret is not null || _definition.Mounts.Length > 0 || _shape.Lift is not null )
+			_sounds.SetButton( "Horn", HornAction );
 		if ( !_definition.HasNoLights ) AddLights( stock );
 		if ( _definition.Bike is { } bike ) FinishBike( bike );
 	}
@@ -152,6 +156,10 @@ internal sealed partial class VehicleBuilder
 			trailer.LegFeet = [.. shape.Feet];
 			trailer.LegRaises = [.. shape.Legs.Select( leg => leg.Raise )];
 		}
+		// The legs of a gun and the tips of some drawbars have no collision, so whoever looks there would be looking at nothing.
+		var towEye = AddPoint( _root, "tow_eye", new( shape.TowEye ) ).AddComponent<BoxCollider>();
+		towEye.IsTrigger = true;
+		towEye.Scale = VehicleTrailer.LookTolerance * 1.5f;
 		AddGunsAndCrew();
 		if ( shape.DrawbarPath is { } drawbarPath )
 			trailer.Drawbar = AddMovingModel( "drawbar_model", shape.DrawbarBones, drawbarPath ).Bones[TrailerShape.DrawbarBone];
@@ -181,6 +189,8 @@ internal sealed partial class VehicleBuilder
 		_renderer.Model = model;
 		_renderer.UseAnimGraph = false;
 		_renderer.CreateBoneObjects = true;
+		_bulletMarks = _root.AddComponent<VehicleBulletMarks>();
+		_bulletMarks.Body = _renderer;
 		var solid = _root.AddComponent<ModelCollider>();
 		solid.Model = model;
 		// Wet and smooth: a boat slides back off a bank that it ran up.

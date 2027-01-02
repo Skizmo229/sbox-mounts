@@ -11,6 +11,21 @@ namespace Source1.Mcv;
 [Category( "Military Conflict: Vietnam" )]
 public sealed partial class Zombie : CreatureNpc, Component.INetworkSpawn, ITeamMember, ITripwireEvader, IBlindInSmoke
 {
+	/// <summary>
+	/// The engine's own property, with a slider in the Sandbox game's menu. Without limits, the menu shows a bare number there. More health
+	/// than the zombie began with counts as full health.
+	/// </summary>
+	[Property, Title( "Health" ), Range( 1, 10000 ), Step( 1 ), ClientEditable]
+	public new float Health
+	{
+		get => base.Health;
+		set
+		{
+			base.Health = value;
+			if ( Networking.IsHost && value > MaxHealth ) MaxHealth = value;
+		}
+	}
+
 	/// <summary>Prefix of the zombie's sound scripts, such as Vietnam_Zombie_Horde.</summary>
 	[Property] public string SoundPrefix { get; set; } = "Vietnam_Zombie_Horde";
 	/// <summary>Models to pick the body from. Empty keeps the prefab's model.</summary>
@@ -193,7 +208,7 @@ public sealed partial class Zombie : CreatureNpc, Component.INetworkSpawn, ITeam
 		base.OnDeath( death );
 	}
 
-	/// <summary>The zombie rat's model has no ragdoll, so its body is a stiff copy.</summary>
+	/// <summary>The body that stays behind: a ragdoll, or a stiff copy if the model has none.</summary>
 	protected override GameObject CreateRagdoll()
 	{
 		if ( Renderer.IsValid() && Renderer.Model is { } model && !(model.Physics?.Parts.Count > 1) )

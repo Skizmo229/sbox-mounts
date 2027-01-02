@@ -18,8 +18,10 @@ internal sealed partial class SourceModelBuilder
 		{
 			// The game's lids are always shut, so they have no inside.
 			meshes = [.. meshes.Select( mesh => AddBackFaces( mesh, IndexOfBone( bones, TurretShape.LidBone ) ) )];
-			var roofGunBone = IndexOfBone( bones, TurretShape.RoofGunElevationBone );
-			meshes.AddRange( ReadAddedPieces( mount, shape, turret.RoofGun.ElevatingPieces, roofGunBone, bones ) );
+			var (ring, roofGun) =
+				(IndexOfBone( bones, TurretShape.RoofGunTraverseBone ), IndexOfBone( bones, TurretShape.RoofGunElevationBone ));
+			meshes.AddRange( ReadAddedPieces( mount, shape, turret.RoofGun.ElevatingPieces, roofGun, bones ) );
+			meshes.AddRange( ReadAddedPieces( mount, shape, turret.RoofGun.TraversingPieces, ring ) );
 		}
 		if ( turret.ModelPitch != 0 )
 		{
@@ -76,6 +78,45 @@ internal sealed partial class SourceModelBuilder
 				else if ( !turret.HasPartBoxes && !IsCoaxialPart( island ) )
 					vertex.blendWeights = CreateBlendWeights(
 						(vertex.position.x - turret.Trunnion.x) / (turret.BarrelStartX - turret.Trunnion.x) );
+			}
+
+		if ( turret.RoofGun?.Cover is not { } cover ) return;
+		var coverIslands = boxes.Where( part => cover.Contains( part.Value ) ).Select( part => part.Key ).ToHashSet();
+		StretchCover( meshes, ( mesh, v ) => coverIslands.Contains( islands.GetIsland( mesh, v ) ),
+			IndexOfBone( bones, TurretShape.RoofGunTraverseBone ), IndexOfBone( bones, TurretShape.RoofGunElevationBone ) );
+	}
+
+	/// <summary>
+	/// Has a canvas cover stretch between the ring of a roof gun and the gun: the nearer a point of it is to the gun, the more it goes up and
+	/// down with that. Where the cover touches the gun, it stays there, and so does all that is near the ring.
+	/// </summary>
+	/// <param name="isCover">Whether a vertex is of the cover, by the numbers of its mesh and its own.</param>
+	private static void StretchCover( List<VehicleMesh> meshes, Func<int, int, bool> isCover, byte ring, byte gun )
+	{
+		// How far from the ring the canvas is still tied to it, in inches.
+		const float SeamWidth = 2.5f;
+		// The triangles of everything that goes with a bone, without the cover itself.
+		Triangle[] FindTriangles( byte bone ) =>
+		[
+			.. meshes.SelectMany( ( mesh, i ) => mesh.Indices.Chunk( 3 )
+				.Where( corners => mesh.Vertices[corners[0]].blendIndices.r == bone && !isCover( i, corners[0] ) )
+				.Select( corners => new Triangle( mesh.Vertices[corners[0]].position, mesh.Vertices[corners[1]].position,
+					mesh.Vertices[corners[2]].position ) ) )
+		];
+		static float GetDistance( Vector3 point, Triangle[] triangles ) =>
+			triangles.Min( triangle => triangle.ClosestPoint( point ).Distance( point ) );
+
+		var (ringTriangles, gunTriangles) = (FindTriangles( ring ), FindTriangles( gun ));
+		if ( ringTriangles.Length == 0 || gunTriangles.Length == 0 ) return;
+		for ( var i = 0; i < meshes.Count; i++ )
+			for ( var v = 0; v < meshes[i].Vertices.Length; v++ )
+			{
+				if ( !isCover( i, v ) ) continue;
+				ref var vertex = ref meshes[i].Vertices[v];
+				var toRing = MathF.Max( GetDistance( vertex.position, ringTriangles ) - SeamWidth, 0 );
+				var toGun = GetDistance( vertex.position, gunTriangles );
+				vertex.blendIndices = new Color32( gun, ring, 0, 0 );
+				vertex.blendWeights = CreateBlendWeights( toRing / MathF.Max( toRing + toGun, 0.001f ) );
 			}
 	}
 }

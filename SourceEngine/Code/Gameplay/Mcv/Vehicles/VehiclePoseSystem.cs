@@ -13,6 +13,8 @@ public sealed class VehiclePoseSystem : GameObjectSystem<VehiclePoseSystem>
 		Listen( Stage.UpdateBones, -1100, PoseBikes, "Pose bikes" );
 		// The vehicles and the soldiers' own animations have moved.
 		Listen( Stage.UpdateBones, -1000, SeatSoldiers, "Seat soldiers in vehicles" );
+		// The Sandbox game's vehicles have posed their drivers, and the bodies haven't read where their hands and feet go yet.
+		Listen( Stage.UpdateBones, -890, PoseRiders, "Fit riders to their bikes" );
 		// The Sandbox game's wheels are in place, and the models haven't read their bones yet.
 		Listen( Stage.UpdateBones, -1000, PoseTandemAxles, "Pose tandem axles" );
 		Listen( Stage.UpdateBones, -900, PoseTrailers, "Pose trailers" );
@@ -52,6 +54,12 @@ public sealed class VehiclePoseSystem : GameObjectSystem<VehiclePoseSystem>
 	void PoseCyclos()
 	{
 		foreach ( var cyclo in Scene.GetAll<VehicleCyclo>() ) cyclo.Pose();
+	}
+
+	void PoseRiders()
+	{
+		foreach ( var bike in Scene.GetAll<VehicleBike>() ) bike.PoseRider();
+		foreach ( var cyclo in Scene.GetAll<VehicleCyclo>() ) cyclo.PoseRider();
 	}
 
 	void PoseTracks()

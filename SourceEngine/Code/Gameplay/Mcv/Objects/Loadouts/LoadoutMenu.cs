@@ -29,7 +29,7 @@ public sealed class LoadoutMenu : StationMenu
 		$"{_crate.Army.Title} Loadout{(_crate.Role is { } role ? $": {_armory.GetClassTitle( role )}" : "")}";
 
 	/// <summary>The cookie with the class that the player last took. Those with the weapons of each class start with this.</summary>
-	string CookieName => $"mcv.loadout.{_crate.ArmyId}";
+	string CookieName => $"mcv.loadout.{(_crate.Army.IsWw2 ? "crate." : "")}{_crate.ArmyId}";
 
 	private protected override bool Prepare( EquipmentStation station ) =>
 		(_crate = station as LoadoutCrate) is not null && (_armory = Armory.Create( station.Army )) is not null;

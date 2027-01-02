@@ -1,3 +1,5 @@
+using System;
+
 namespace Source1.Mcv;
 
 /// <summary>
@@ -22,6 +24,8 @@ public sealed class VehicleCyclo : Component
 	[Property] public List<GameObject> Pedals { get; set; } = [];
 	/// <summary>Where the rider's ankles are, the left one first.</summary>
 	[Property] public List<GameObject> Feet { get; set; } = [];
+	/// <summary>Who sits where.</summary>
+	[Property] public VehicleCrew Crew { get; set; }
 	/// <summary>Turns of the cranks for each turn of the wheel.</summary>
 	[Property] public float CrankRatio { get; set; } = 1;
 	/// <summary>Distance between the axles, in inches.</summary>
@@ -29,6 +33,18 @@ public sealed class VehicleCyclo : Component
 	/// <summary>Highest lateral acceleration that the rider turns with, in g. On its three wheels, the cyclo tips over at about 0.4.</summary>
 	[Property] public float MaxCorneringG { get; set; } = 0.25f;
 
+	/// <summary>How far the rider leans forward at least, in degrees.</summary>
+	const float RiderTilt = 10;
+	/// <summary>Distance of each hand from the middle between them along the bar, in inches.</summary>
+	const float HalfGrip = 6.5f;
+	/// <summary>How far from its middle the bar can be held, in inches.</summary>
+	const float HalfBar = 11.5f;
+	/// <summary>Height of the top of a pedal above its middle, in inches.</summary>
+	const float PedalHalfHeight = 0.9f;
+
+	readonly BikeRider _rider = new();
+	/// <summary>Where the left wrist is while the cyclo goes straight.</summary>
+	Vector3? _leftGrip;
 	readonly CorneringLimit _corneringLimit = new();
 	float _wheelAngle, _crankAngle;
 
@@ -57,7 +73,31 @@ public sealed class VehicleCyclo : Component
 		{
 			// The pedals stay level.
 			Pedals[i].LocalRotation = Rotation.FromPitch( -_crankAngle );
-			if ( i < Feet.Count ) Feet[i].WorldPosition = Pedals[i].WorldPosition + WorldRotation.Up * 3;
+			if ( i >= Feet.Count ) continue;
+			var ankle = VehicleBike.AnkleFromSole + Vector3.Up * PedalHalfHeight;
+			Feet[i].WorldPosition = Pedals[i].WorldPosition + Frame.WorldRotation * ankle;
 		}
+	}
+
+	/// <summary>
+	/// Fits the rider to the cyclo. They swing behind the platform, whose bar doesn't turn, so their hands slide along it to their side.
+	/// </summary>
+	internal void PoseRider()
+	{
+		if ( Application.IsDedicatedServer || !Frame.IsValid() || Pedals.Count < 2 ) return;
+		if ( Crew?.Driver is not { } seat || seat.GetOccupant() is not { } rider || Vehicle.Read<GameObject>( "LeftHand" ) is not { } leftHand
+			|| Vehicle.Read<GameObject>( "RightHand" ) is not { } rightHand )
+		{
+			_rider.Reset();
+			return;
+		}
+		_leftGrip ??= leftHand.LocalPosition;
+		var aside = WorldTransform.PointToLocal( seat.WorldTransform.PointToWorld( seat.Hips ) ).y * 0.8f;
+		leftHand.LocalPosition = _leftGrip.Value.WithY( MathF.Min( aside + HalfGrip, HalfBar ).Clamp( HalfGrip * 2 - HalfBar, HalfBar ) );
+		rightHand.LocalPosition = _leftGrip.Value.WithY( MathF.Max( aside - HalfGrip, -HalfBar ).Clamp( -HalfBar, HalfBar - HalfGrip * 2 ) );
+		_rider.Pose( Vehicle, rider, RiderTilt, Frame.WorldRotation, [leftHand.WorldTransform, rightHand.WorldTransform],
+			[SoleOn( Pedals[0] ), SoleOn( Pedals[1] )] );
+
+		Vector3 SoleOn( GameObject pedal ) => pedal.WorldPosition + Vector3.Up * PedalHalfHeight;
 	}
 }

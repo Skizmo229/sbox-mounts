@@ -123,8 +123,12 @@ public sealed partial class WeaponViewModel : ViewModel
 			case "AE_WPN_CLIP_TO_POSEPARAM" when name is not null:
 				SetAmmoFraction( name, weapon, weapon.Clip1 );
 				break;
-			case "AE_WPN_NEXTCLIP_TO_POSEPARAM" or "AE_WPN_CLIPLOADED_TO_POSEPARAM" when name is not null:
+			case "AE_WPN_NEXTCLIP_TO_POSEPARAM" when name is not null:
 				SetAmmoFraction( name, weapon, loaded );
+				break;
+			// Only the rounds that this reload puts in, such as those on the C96's stripper clip.
+			case "AE_WPN_CLIPLOADED_TO_POSEPARAM" when name is not null:
+				SetAmmoFraction( name, weapon, loaded - weapon.Clip1 );
 				break;
 			case "AE_CL_BODYGROUP_SET_TO_CLIP":
 				ShowBelt( weapon.Clip1 );

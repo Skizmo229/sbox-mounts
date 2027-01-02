@@ -112,7 +112,9 @@ public sealed partial class MilitaryConflictVietnam
 			// the legs go round 80 times a minute at 13 mph.
 			PedalPower = 400,
 			CrankRatio = 0.55f,
-			FootDown = new( -6, 12, 4.5f ),
+			FootDown = new( 0, 14, 0 ),
+			RestLean = 12,
+			StandingShift = new( 2, 1.5f, -2 ),
 			RiderTilt = 8,
 			SmokeScale = 0.35f
 		},
@@ -215,7 +217,7 @@ public sealed partial class MilitaryConflictVietnam
 			GearsFact = "4 forward, changed on the left grip",
 			DriveFact = "Rear wheel, straight from the gearbox",
 			LeftFootRest = new( 1.5f, 5, 11.5f ),
-			FootDown = new( -2, 13, 4.5f ),
+			FootDown = new( 3, 14, 0 ),
 			RiderTilt = 4,
 			SmokeScale = 0.5f
 		},
@@ -307,12 +309,14 @@ public sealed partial class MilitaryConflictVietnam
 			DriveFact = "Rear wheel, by a chain",
 			IsPedalDriven = true,
 			CrankRatio = RoadsterGearRatio,
-			FootDown = new( -4, 12, 4.5f ),
+			FootDown = new( 2, 15, 0 ),
+			RestLean = 14,
+			StandingShift = new( 2, 2, -3.5f ),
 			RiderTilt = 6
 		},
 
 		IsOpenTopped = true,
-		Driver = new( new( -9.5f, 0, 46.6f ), new( -1.9f, 0, 15.5f ) ),
+		Driver = new( new( -8, 0, 45.3f ), new( -1.9f, 0, 15.5f ) ),
 
 		Headlight = new( 26, 0, 30 ),
 		HasNoLights = true

@@ -42,6 +42,8 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	// Particles
 
 	internal override bool SupportsCsgoParticles => true;
+	/// <summary>For the sparks and flames of guns, which would otherwise swing around with the view.</summary>
+	internal override bool LocksParticlesWithoutTurning => true;
 	internal override bool SupportsFractionalEmissionRates => true;
 	/// <summary>For the falling embers on Depot, whose flames would otherwise burn as one ball of fire that follows the view.</summary>
 	internal override bool EndsOrphanedParticles => true;
@@ -110,6 +112,10 @@ public sealed partial class MilitaryConflictVietnam : ValveGameMount
 	internal override string GetBodyGroupTitle( string modelPath, string part ) => SoldierBodyGroups.GetTitle( modelPath, part );
 	internal override string GetBodyGroupChoiceTitle( string modelPath, string part, int choice, int count ) =>
 		SoldierBodyGroups.GetChoiceTitle( modelPath, part, choice, count );
+	internal override void CorrectSequences( string modelPath, SourceModelSequenceData[] sequences ) =>
+		CorrectAnimalSequences( modelPath, sequences );
+	internal override void AddMissingRagdoll( ModelBuilder builder, string modelPath, string[] boneNames, Transform[] bones ) =>
+		AddRatRagdoll( builder, modelPath, boneNames, bones );
 	internal override bool DropsSpawnedNpcs => true;
 
 	/// <summary>

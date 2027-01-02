@@ -12,6 +12,21 @@ namespace Source1.Mcv;
 [Category( "Military Conflict: Vietnam" )]
 public sealed class Animal : CreatureNpc, Component.INetworkSpawn, ITripwireEvader
 {
+	/// <summary>
+	/// The engine's own property, with a slider in the Sandbox game's menu. Without limits, the menu shows a bare number there. More health
+	/// than the animal began with counts as full health.
+	/// </summary>
+	[Property, Title( "Health" ), Range( 1, 1000 ), Step( 1 ), ClientEditable]
+	public new float Health
+	{
+		get => base.Health;
+		set
+		{
+			base.Health = value;
+			if ( Networking.IsHost && value > MaxHealth ) MaxHealth = value;
+		}
+	}
+
 	/// <summary>Prefix of the animal's sound scripts, such as Vietnam_Creature_Chicken.</summary>
 	[Property] public string SoundPrefix { get; set; }
 	/// <summary>Run clip of a model that marks none as ACT_RUN. The walk clip is <see cref="CreatureNpc.Move"/>.</summary>
@@ -53,7 +68,10 @@ public sealed class Animal : CreatureNpc, Component.INetworkSpawn, ITripwireEvad
 	private protected override (string Idle, string Walk, string Run) LocomotionClips( ModelSequences sequences )
 	{
 		var walk = sequences.FindActivity( "ACT_WALK", Move );
-		return (sequences.FindActivity( "ACT_IDLE", Idle ), walk, sequences.FindActivity( "ACT_RUN", Run ?? walk ));
+		var run = sequences.FindActivity( "ACT_RUN", Run ?? walk );
+		// The rat's walk and run are the same animation by two names. With both, it would keep changing between them.
+		if ( sequences.Get( walk ) is { GroundSpeed: > 0 } slow && sequences.Get( run )?.GroundSpeed == slow.GroundSpeed ) run = walk;
+		return (sequences.FindActivity( "ACT_IDLE", Idle ), walk, run);
 	}
 
 	void INetworkSpawn.OnNetworkSpawn( Connection owner ) => PickSkin();

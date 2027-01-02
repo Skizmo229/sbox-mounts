@@ -35,6 +35,7 @@ The game's vehicles have no bones for wheels or guns. But a wheel touches nothin
 - A `VehicleShape.Disc` is the space that a wheel turns in. An island wholly inside of it belongs to the wheel.
 - Most other parts are boxes in the shape, such as `MountShape.ElevatingParts`. An island belongs to a box that it lies wholly in.
 - What stretches between two parts, such as a canvas cover or a strut, is blended between two bones.
+- A cupola on a turret's roof turns with its gun. `RoofGunShape` tells its parts from the turret's by how far they are from the middle of the hatch (`RingRadius`, `PartRadius`) and how high. To check it, turn the gun to a side and look for what stays behind.
 
 The body, the turret, each gun, the tracks and other moving parts become models of their own. `VehicleShape.Whole` has all of them in one model, for the picture in the spawn menu.
 
@@ -70,7 +71,7 @@ pitch = atan2( height, reach ) - asin( BoreHeight / distance from the trunnion )
 
 **Belts.** Machine guns with a moving belt are the game's guns on tripods. `FiringClip` reads how the rounds and the barrel move from the gun's own "fire" animation, and `VehicleGunBelt` plays that on the vehicle.
 
-**Shared by all guns.** `GunFire` has the spread (even over the area of the cone), the fire rate (what a tick overshoots is carried over) and the refill (a box gives 38.5% of the capacity).
+**Shared by all guns.** `GunFire` has the spread (even over the area of the cone), the fire rate (what a tick overshoots is carried over) and the refill (a box gives 38.5% of the capacity). `GunFire.ShowTracer` draws a tracer. It has to face the way that it flies, because the game's tracers start 90 inches ahead of the muzzle.
 
 ## Guns on tripods
 

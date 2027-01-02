@@ -38,6 +38,8 @@ public sealed partial class VehicleGun : Component
 	[Property] public string LoadSound { get; set; }
 	/// <summary>The game's particles at the muzzle, or the flame of a flamethrower.</summary>
 	[Property] public string MuzzleFlash { get; set; }
+	/// <summary>The game's particles of a tracer.</summary>
+	[Property] public string Tracer { get; set; } = GunFire.TracerEffect;
 	/// <summary>The game's particles of the empty cases.</summary>
 	[Property] public string Casings { get; set; }
 	/// <summary>Where the empty cases come out, facing the way that they go.</summary>

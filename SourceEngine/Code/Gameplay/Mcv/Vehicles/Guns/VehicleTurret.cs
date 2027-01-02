@@ -151,7 +151,8 @@ public sealed partial class VehicleTurret : Component, ICameraModifier, ITakesAm
 		// The same buttons are used in menus.
 		var triggers = Guns.Select( gun => !Input.MouseCursorVisible && Input.Down( gun.Action ) ).ToArray();
 		if ( !triggers.SequenceEqual( _sentTriggers ) ) SetTriggers( aimer, _sentTriggers = triggers );
-		if ( _nextTargetSend )
+		// While the player only looks around, the guns keep their target.
+		if ( _nextTargetSend && Scene.GetSystem<LookAroundSystem>()?.IsTurned != true )
 		{
 			_nextTargetSend = TargetSendInterval;
 			SetTarget( aimer, FindTarget() );

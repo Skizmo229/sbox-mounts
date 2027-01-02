@@ -77,9 +77,19 @@ The Sandbox game's vehicle stands on two points for each wheel of the bike, a li
 
 The cyclo has the same limit at 0.25 g. It stands on three wheels, isn't held upright, and tips over at about 0.4 g.
 
+`BikeRider` fits the player to a bike. The Sandbox game seats them as in a car, and the game's bikes are bigger than real ones. So it searches for the least lean at which both hands reach the bars, turns the shoulders with the bars, and points the toes down where a leg is too short. Each frame it runs after the Sandbox game has posed the driver. On a cyclo, the hands also slide along the bar to the side that the rider has swung to.
+
 ## Trailers
 
 Without a swinging drawbar, a trailer hangs on a ball joint. With one, `ApplyDrawbarForces` keeps trailer and vehicle at the drawbar's length, and the drawbar steers the front wheels. The engine never sees a parked trailer as still, because its springs push it in every tick, so `UpdateSleep` puts it to sleep.
+
+A player hitches a trailer by using its tow eye, or from the driver's seat with the key in `mcv_hitch_key` (H). `VehicleTrailer.FindAt` finds the tow eye that someone looks at, even if the vehicle in front of it covers it. Every tow eye has a trigger around it, because the use key only finds colliders, and a gun's legs have none. `VehicleCrew.TowingHint` is what the driver reads about it: how far to back up, or what the key does now.
+
+## Wheels and bullet marks
+
+The engine makes the objects of a model's bones and puts them back in every frame, unless a component has taken them over (`VehiclePoseSystem.TakeOverBones`). The Sandbox game's vehicle does that for its four wheels, and `VehicleTrailer` for its own.
+
+The engine also hangs a bullet mark on the nearest bone of what was hit, which on a vehicle is mostly a wheel. `VehicleBulletMarks` moves each mark to the body, or to the turret if it is on that. Otherwise, marks would bounce with the springs.
 
 ## What a definition turns on
 
@@ -93,4 +103,4 @@ Most vehicles need no code here. The components follow from what the definition'
 
 - Vehicles can only be driven in the Sandbox game. Other games get them as props.
 - Belts have no collision of their own. They only touch what the sweeps find, and the vehicle's underside rises at both ends so that the belts meet a wall first.
-- Hitching only works within 90 inches, and a vehicle tows one trailer.
+- Hitching only works within 90 inches, and a vehicle tows one trailer. Boats, bikes and the cyclo tow none, and only the tractor takes the semi-trailer.

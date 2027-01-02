@@ -17,6 +17,21 @@ public sealed class Fish : CreatureNpc, Component.INetworkSpawn
 	/// </summary>
 	const float MinHalfWidth = 1.5f;
 
+	/// <summary>
+	/// The engine's own property, with a slider in the Sandbox game's menu. Without limits, the menu shows a bare number there. More health
+	/// than the fish began with counts as full health.
+	/// </summary>
+	[Property, Title( "Health" ), Range( 1, 100 ), Step( 1 ), ClientEditable]
+	public new float Health
+	{
+		get => base.Health;
+		set
+		{
+			base.Health = value;
+			if ( Networking.IsHost && value > MaxHealth ) MaxHealth = value;
+		}
+	}
+
 	/// <summary>Models of different sizes, one of which is picked when the fish spawns. Empty keeps the prefab's model.</summary>
 	[Property] public List<string> ModelChoices { get; set; } = [];
 	/// <summary>In inches per second.</summary>

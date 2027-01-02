@@ -13,6 +13,16 @@ Admins find the Server settings in the Sandbox game's server settings, under Mil
 | `mcv_menu_names` | on | Player | Shows the names under this mount's icons in the spawn menu, and on an addon's spawnlist that needs this mount. Off shows a name while you point at its icon |
 | `mcv_own_arms` | on | Server | Weapons show your own player model's arms in first person. Off shows a soldier's, as anyone in one of the game's uniforms always has |
 
+## Keys
+
+Each holds the name of a key or a mouse button, such as `H` or `mouse3` for the middle one. An empty setting turns the key off.
+
+| Setting | Default | Whose | What it does |
+| --- | --- | --- | --- |
+| `mcv_look_key` | mouse3 | Player | Held in third person, turns the camera around you or your vehicle while you keep facing and aiming where you did |
+| `mcv_stats_key` | I | Player | Opens and closes the facts about the weapon in your hands, or the vehicle you are in |
+| `mcv_hitch_key` | H | Player | Hitches a trailer or towed gun from the driver's seat, and lets go of it |
+
 ## Maps
 
 | Setting | Default | Whose | What it does |

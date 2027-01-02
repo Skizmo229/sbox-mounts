@@ -15,6 +15,12 @@ public static class AnimalDefinitions
 	/// <summary>Keeps the animals together in the Sandbox game's list of NPCs, which is sorted by title.</summary>
 	internal const string TitlePrefix = "Animal: ";
 
+	/// <summary>
+	/// In inches per second. The walk clip's own speed is 11, but s&amp;box takes anything below 20 for standing still, so they take quicker
+	/// steps.
+	/// </summary>
+	const float PoultryWalkSpeed = 28;
+
 	[Entities.Definitions]
 	public static IEnumerable<EntityDefinition> All()
 	{
@@ -30,6 +36,7 @@ public static class AnimalDefinitions
 				chicken.Friendly = true;
 				chicken.GibsOnExplosion = true;
 				chicken.ShyDistance = 100;
+				chicken.WalkSpeed = PoultryWalkSpeed;
 			}
 		}.CreateDefinition();
 
@@ -45,6 +52,7 @@ public static class AnimalDefinitions
 				rooster.Friendly = true;
 				rooster.GibsOnExplosion = true;
 				rooster.ShyDistance = 100;
+				rooster.WalkSpeed = PoultryWalkSpeed;
 			}
 		}.CreateDefinition();
 
@@ -78,6 +86,7 @@ public static class AnimalDefinitions
 				rat.FitsUnderTripwires = true;
 				rat.ShyDistance = 180;
 				rat.WanderRadius = 192;
+				rat.WalkSpeed = 80;
 			}
 		}.CreateDefinition();
 

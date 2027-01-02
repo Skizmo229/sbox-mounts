@@ -5,7 +5,8 @@ namespace Source1.Mcv;
 
 /// <summary>
 /// The card about a weapon that the local player has just picked up: picture, name, facts from the game's files, and below it a window with
-/// the weapon's special keys. It closes by itself, or as soon as the player does anything but move and look around.
+/// the weapon's special keys. It closes by itself, or as soon as the player does anything but move and look around. A card that the player
+/// has asked for (<see cref="StatsKey"/>) stays.
 /// </summary>
 [Hide]
 public sealed class WeaponCard : Component
@@ -22,6 +23,8 @@ public sealed class WeaponCard : Component
 
 	/// <summary>For the panels that <see cref="WriteFacts"/> adds.</summary>
 	internal const string FactsStyle = """
+		.foot { flex-direction: row; align-items: center; margin-top: 10px; font-size: 13px; }
+		.foot .stats { padding-left: 7px; padding-right: 7px; margin-right: 8px; font-weight: 700; border-radius: 4px; background-color: rgba( 255, 255, 255, 0.2 ); }
 		.icon { width: 100%; height: 88px; margin-bottom: 10px; background-size: contain; background-position: center; background-repeat: no-repeat; }
 		.name { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
 		.line { flex-direction: row; }
@@ -42,12 +45,16 @@ public sealed class WeaponCard : Component
 	/// <summary>Seconds that the card has been visible, not counting the time with a menu open.</summary>
 	float _visibleTime;
 	bool _wasVisible;
+	/// <summary>Whether the card stays until <see cref="WeaponCardSystem"/> takes it away.</summary>
+	bool _staysOpen;
 
 	internal bool IsAbout( Weapon weapon ) => _weapon == weapon;
 
 	/// <param name="facts">The facts by their names, in order.</param>
 	/// <param name="gun">The script of a gun, to show its accuracy on targets. Null for other weapons.</param>
-	internal static WeaponCard Show( Weapon weapon, Texture icon, string name, Dictionary<string, string> facts, WeaponScriptData gun )
+	/// <param name="staysOpen">Whether the player has asked for the card, so that it doesn't close by itself.</param>
+	internal static WeaponCard Show( Weapon weapon, Texture icon, string name, Dictionary<string, string> facts, WeaponScriptData gun,
+		bool staysOpen )
 	{
 		var go = new GameObject( weapon.Scene, true, "MCV weapon card" ) { NetworkMode = NetworkMode.Never };
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
@@ -59,8 +66,13 @@ public sealed class WeaponCard : Component
 
 		var card = go.AddComponent<WeaponCard>();
 		(card._weapon, card._inventory, card._column) = (weapon, weapon.Inventory, new Panel( overlay, "cards" ));
+		card._staysOpen = staysOpen;
 		card._column.Style.Opacity = 0;
-		WriteFacts( new Panel( card._column, "weapon" ), icon, name, facts, gun );
+		var facing = new Panel( card._column, "weapon" );
+		WriteFacts( facing, icon, name, facts, gun );
+		var foot = new Panel( facing, "foot" );
+		AddLabel( foot, "stats", StatsKey.Label );
+		AddLabel( foot, "", "closes and opens this" );
 		card.UpdateKeys();
 		return card;
 	}
@@ -87,7 +99,7 @@ public sealed class WeaponCard : Component
 	{
 		// A weapon that has been used up no longer exists, but its card stays so that the player can finish reading.
 		var isGivenUp = _weapon.IsValid() && _weapon.Inventory != _inventory;
-		if ( _visibleTime > VisibleDuration || isGivenUp || !_inventory.IsValid() )
+		if ( _visibleTime > VisibleDuration && !_staysOpen || isGivenUp || !_inventory.IsValid() )
 		{
 			GameObject.Destroy();
 			return;
@@ -97,7 +109,8 @@ public sealed class WeaponCard : Component
 		{
 			_visibleTime += RealTime.Delta;
 			// If the card is still fading in, it fades out from where it is.
-			if ( _wasVisible && IsPlayerActing() )
+			if ( _staysOpen ) _visibleTime = MathF.Min( _visibleTime, FadeTime );
+			else if ( _wasVisible && IsPlayerActing() )
 				_visibleTime = MathF.Max( _visibleTime, VisibleDuration - MathF.Min( _visibleTime, FadeTime ) );
 		}
 		// The key that closes a menu isn't meant for the weapon, so it doesn't close the card either.

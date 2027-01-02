@@ -17,6 +17,11 @@ public abstract partial class SourceGameMount
 	/// </summary>
 	internal virtual bool SupportsCsgoParticles => false;
 	/// <summary>
+	/// Whether particles that are locked to a control point only follow its position, unless their file says that they turn with it too, as
+	/// in Source. Otherwise they always do both.
+	/// </summary>
+	internal virtual bool LocksParticlesWithoutTurning => false;
+	/// <summary>
 	/// Emits particles for systems that make less than one a second. Otherwise they make none, because s&amp;box drops the fraction.
 	/// </summary>
 	internal virtual bool SupportsFractionalEmissionRates => false;
@@ -83,6 +88,11 @@ public abstract partial class SourceGameMount
 	internal virtual string GetBodyGroupTitle( string modelPath, string part ) => null;
 	/// <summary>A readable name for a choice of a bodygroup, or null to keep the one in the model's file.</summary>
 	internal virtual string GetBodyGroupChoiceTitle( string modelPath, string part, int choice, int count ) => null;
+	/// <summary>Changes what a model's file says about its animations, where that is wrong or missing.</summary>
+	internal virtual void CorrectSequences( string modelPath, SourceModelSequenceData[] sequences ) { }
+	/// <summary>Adds bodies and joints to a model whose game has no collision file for it.</summary>
+	/// <param name="bones">The bones' places in the model, in the order of their names.</param>
+	internal virtual void AddMissingRagdoll( ModelBuilder builder, string modelPath, string[] boneNames, Transform[] bones ) { }
 	/// <summary>Registers models that the mount makes itself, beside those in the game's files.</summary>
 	private protected virtual void MountExtraModels( MountContext context, IEnumerable<string> models ) { }
 

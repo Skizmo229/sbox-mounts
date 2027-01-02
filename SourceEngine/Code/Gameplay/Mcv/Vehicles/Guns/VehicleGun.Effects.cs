@@ -35,9 +35,24 @@ public sealed partial class VehicleGun
 		{
 			PlaySound( FireSound );
 			_flameEffect = MountedEffects.Attach( MuzzleFlash, Muzzle, MountName );
-			if ( _flameEffect.IsValid() ) _flameEffect.LocalScale *= FlameReach / FlameEffectLength;
+			if ( _flameEffect.IsValid() ) EnlargeFlame( _flameEffect, FlameReach / FlameEffectLength );
 		}
 		_fireLoop = Sounds.Sound( LoopSound, MountName ) is { } loop ? Muzzle.PlaySound( loop ) : null;
+	}
+
+	/// <summary>
+	/// Makes a flame longer. Its streaks are as long as they fly in a certain time. The engine reckons that from their speed, which is
+	/// higher by then, and enlarges the result again. That made them so long that they began far behind the muzzle.
+	/// </summary>
+	static void EnlargeFlame( GameObject effect, float scale )
+	{
+		effect.LocalScale *= scale;
+		foreach ( var sprite in effect.GetComponentsInChildren<ParticleSpriteRenderer>( true ).Where( sprite => sprite.VelocityStretch ) )
+		{
+			var time = sprite.StretchTime;
+			(time.ConstantA, time.ConstantB) = (time.ConstantA / scale, time.ConstantB / scale);
+			sprite.StretchTime = time;
+		}
 	}
 
 	void StopContinuousEffects()
@@ -64,14 +79,14 @@ public sealed partial class VehicleGun
 		if ( BlastRadius > 0 )
 		{
 			Turret?.RecoilBarrel( isSecond );
-			if ( ShellsGlow ) MountedEffects.Spawn( GunFire.TracerEffect, new Transform( barrel.WorldPosition ), MountName, end );
+			if ( ShellsGlow ) GunFire.ShowTracer( Tracer, barrel.WorldPosition, end, MountName );
 			return;
 		}
 		var belt = isSecond ? SecondBelt : Belt;
 		belt?.StartShot();
 		Turret?.StartMuzzleRise( belt );
 		var muzzle = barrel.WorldPosition;
-		GunFire.ShowBullet( new( end, isHit, normal, hitObject, surface, muzzle ), muzzle, MountName );
+		GunFire.ShowBullet( new( end, isHit, normal, hitObject, surface, muzzle ), muzzle, MountName, Tracer );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]

@@ -26,6 +26,7 @@ The host decides everything: targets, paths, weapon choice, attacks and damage. 
 
 - `Soldier.OutfitJson` is the outfit as JSON. Every machine dresses its own copy of the soldier.
 - `Zombie.AppearanceSeed`, `HatModel` and `ClothesColor`, `Animal.SkinSeed` and `Fish.Skin` do the same for creatures.
+- `ClothesDye.ClothesColor` does it for a zombie's or civilian's model that a player spawned as a prop. `ClothesDyeSystem` adds it to those whose textures mark the cloth.
 - Zombie abilities sync what they are doing, such as `ZombieGun.State`. Animations and looping effects follow from that.
 - `PlayVoice` and `ZombieEffects.PlayEffect` play sounds and effects everywhere.
 
@@ -74,7 +75,7 @@ A fish looks for open water ten times per second. If the way ahead is blocked, i
 | `resource/loadouts/mcv_weapon_by_year.csv` | The year that each weapon was first made, for the setting with all weapons of the Second World War |
 | `cfg/zombie_skill.cfg` | Health, speed and damage of the zombies |
 
-If the installed game lacks one of the zombies' settings, the number in `ZombieDefinitions` is used. The game has no loadout for the Soviets. `Army.SovietLoadout` stands in for one.
+If the installed game lacks one of the zombies' settings, the number in `ZombieDefinitions` is used. The game has no loadout for the Soviets. `Army.SovietLoadout` stands in for one. The crates of that war offer more than its soldiers carry: see `Ww2CrateLoadouts`.
 
 ## Adding something
 
@@ -87,6 +88,6 @@ If the installed game lacks one of the zombies' settings, the number in `ZombieD
 
 - NPCs use s&box's own AI, not that of the game's bots.
 - The game has the rooster and the water buffalo only as props, so what they do is made for this mount.
-- The models of the rooster, buffalo, rat, zombie rat and fish have no real ragdoll. They leave a stiff body.
+- The models of the rooster, buffalo and fish have no real ragdoll. They leave a stiff body. The rats' ragdoll is made by this mount (`AnimalModels.cs`).
 - Only zombies of the horde can be dyed. The textures of the others don't mark their cloth.
 - A shot that hits within 120 inches counts as a melee stroke for animals, and is only heard from 300 inches.

@@ -69,6 +69,7 @@ public partial class Firearm
 
 	public override void PrimaryAttack()
 	{
+		_hammerFalls = null;
 		if ( GrenadeMode ) FireRound( Launcher.RoundTypes.Explosive );
 		else base.PrimaryAttack();
 	}

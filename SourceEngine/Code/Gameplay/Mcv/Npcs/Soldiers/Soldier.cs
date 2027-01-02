@@ -10,6 +10,21 @@ namespace Source1.Mcv;
 [Category( "Military Conflict: Vietnam" )]
 public sealed partial class Soldier : CombatNpc
 {
+	/// <summary>
+	/// The engine's own property, with a slider in the Sandbox game's menu. Without limits, the menu shows a bare number there. More health
+	/// than the soldier began with counts as full health.
+	/// </summary>
+	[Property, Title( "Health" ), Range( 1, 1000 ), Step( 1 ), ClientEditable]
+	public new float Health
+	{
+		get => base.Health;
+		set
+		{
+			base.Health = value;
+			if ( Networking.IsHost && value > MaxHealth ) MaxHealth = value;
+		}
+	}
+
 	/// <summary>The army: US, VC, WW2_US, WW2_GER or WW2_SOV.</summary>
 	[Property] public string Side { get; set; }
 	/// <summary>The class, one of <see cref="Loadouts.Roles"/>. If empty, a class is picked that can carry the soldier's weapon.</summary>

@@ -13,7 +13,7 @@ internal static class HumanHoldGraph
 	internal readonly record struct MovingHold( string Walk, float WalkSpeed, string Run, float RunSpeed, string CrouchWalk, float CrouchSpeed );
 
 	internal static Graph Build( Model donor, string idleName, string crouch, string shot, string load, bool aimed,
-		string weaponBone = null, string crouchShot = null, string crouchLoad = null, SourceAnimations source = null, string lowerIdle = null, string lowerCrouch = null, bool invertAim = false, bool parentPitch = false, TimedAction[] actions = null, (string Standing, string Crouching)? alternateHold = null, (string Idle, string Moving)? alternateAttack = null, bool leftHandWeapon = false, System.Action<ClipBuilder, string> gestureEvents = null, string heldGesture = null, string deploy = null, (string Idle, string Moving)[] swings = null, (string Idle, string Moving)? readyGesture = null, string movingShot = null, MovingHold? alternateMovement = null, Model holdModel = null, string leftWeaponBone = "weapon_hand_L", bool aimsOnce = false )
+		string weaponBone = null, string crouchShot = null, string crouchLoad = null, SourceAnimations source = null, string lowerIdle = null, string lowerCrouch = null, bool invertAim = false, bool parentPitch = false, TimedAction[] actions = null, (string Standing, string Crouching)? alternateHold = null, (string Idle, string Moving)? alternateAttack = null, bool leftHandWeapon = false, System.Action<ClipBuilder, string> gestureEvents = null, string heldGesture = null, string deploy = null, (string Idle, string Moving)[] swings = null, (string Idle, string Moving)? readyGesture = null, string movingShot = null, MovingHold? alternateMovement = null, Model holdModel = null, string leftWeaponBone = "weapon_hand_L", bool aimsOnce = false, bool followsHandTargets = false )
 	{
 		var human = Skeleton.Load( "models/citizen_human/animgraphs/human.skel" );
 		var sequences = ModelSequences.Of( donor );
@@ -26,6 +26,12 @@ internal static class HumanHoldGraph
 		var reload = builder.BoolParameter( "b_reload" );
 		var duck = builder.FloatParameter( "duck", 0, 1 );
 		var yaw = builder.FloatParameter( "aim_body_yaw", -180, 180 );
+		// The human graph applies its hand targets beneath the hold.
+		(string Bone, GraphBuilder.Node Target, GraphBuilder.Node Enabled)[] handTargets = !followsHandTargets ? [] :
+		[
+			("hand_L", builder.TargetParameter( "ik.hand_left" ), builder.BoolParameter( "ik.hand_left.enabled" )),
+			("hand_R", builder.TargetParameter( "ik.hand_right" ), builder.BoolParameter( "ik.hand_right.enabled" ))
+		];
 		var holdPose = actions is { Length: > 0 } || alternateHold.HasValue || heldGesture is not null ? builder.FloatParameter( "holdtype_pose", -1, 16 ) : default;
 		var attackVariant = alternateAttack is not null || swings is not null ? builder.FloatParameter( "holdtype_attack", 0, System.Math.Max( 8, (swings?.Length ?? 0) + AlternateAttackVariant ) ) : default;
 		var variation = swings is null ? default : builder.FloatParameter( "variation_seed", 0, 100000 );
@@ -266,6 +272,8 @@ internal static class HumanHoldGraph
 		}
 		var grip = builder.TwoBoneIK( result, "hand_L", builder.BoneTarget( "hand_L_to_R_ikrule" ),
 			new() { WorldSpace = false, BlendTime = 0 } );
+		foreach ( var (bone, target, enabled) in handTargets )
+			grip = builder.TwoBoneIK( grip, bone, target, new() { WorldSpace = false, Enabled = enabled, BlendTime = 0.2f } );
 		return builder.Create( grip );
 	}
 }

@@ -63,7 +63,7 @@ internal sealed class Armory
 
 	/// <summary>Null if the game isn't mounted.</summary>
 	internal static Armory Create( Army army ) => army is not null && MilitaryConflictVietnam.Mounted is { } mount
-		&& mount.GetLoadouts( army ) is { } loadouts ? new( mount, army, loadouts ) : null;
+		&& mount.GetCrateLoadouts( army ) is { } loadouts ? new( mount, army, loadouts ) : null;
 
 	/// <summary>
 	/// The nearest that the game allows. What the class can't have becomes the first thing that it can have in that slot.

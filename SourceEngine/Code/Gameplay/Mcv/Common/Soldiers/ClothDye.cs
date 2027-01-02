@@ -66,7 +66,7 @@ static class ClothDye
 	}
 
 	/// <summary>Dyes every material of a body that has a mask of its cloth. White brings back the game's own materials.</summary>
-	internal static void Apply( SkinnedModelRenderer renderer, Color color, string mountName )
+	internal static void Apply( ModelRenderer renderer, Color color, string mountName )
 	{
 		if ( !renderer.IsValid() || renderer.Model is not { IsError: false }
 			|| Sandbox.Mounting.Directory.Get( mountName ) is not SourceGameMount mount ) return;
@@ -87,6 +87,15 @@ static class ClothDye
 			}
 			materials.SetOverride( i, isWhite ? null : GetDyedCopy( mount, original, tint ) );
 		}
+	}
+
+	/// <summary>Whether any material of a model has a mask of its cloth.</summary>
+	internal static bool CanDye( Model model, string mountName )
+	{
+		if ( model is not { IsError: false } || Sandbox.Mounting.Directory.Get( mountName ) is not SourceGameMount mount ) return false;
+		var prefix = $"source1/{mountName}/";
+		return model.Materials.Any( material => material.IsValid()
+			&& material.Name.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) && IsTintable( mount, material.Name[prefix.Length..] ) );
 	}
 
 	static Material GetDyedCopy( SourceGameMount mount, Material original, Color32 tint )

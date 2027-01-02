@@ -51,8 +51,9 @@ public sealed class VehicleLift : Component
 		var isLocalDriver = driver.IsValid() && !driver.IsProxy;
 		if ( isLocalDriver && !_wasLocalDriver )
 		{
-			var (up, down) = (Input.GetButtonOrigin( RaiseAction ) ?? RaiseAction, Input.GetButtonOrigin( LowerAction ) ?? LowerAction);
-			Hint.Show( Scene, $"{up} raises the forks, {down} lowers them" );
+			static string KeyFor( string action ) => Input.GetButtonOrigin( action ) ?? action;
+			Hint.Show( Scene, $"{KeyFor( RaiseAction )} raises the forks, {KeyFor( LowerAction )} lowers them, "
+				+ $"{KeyFor( VehicleBuilder.HornAction )} sounds the horn" );
 		}
 		_wasLocalDriver = isLocalDriver;
 		var direction = !isLocalDriver || Input.MouseCursorVisible

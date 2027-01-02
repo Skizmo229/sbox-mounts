@@ -13,6 +13,12 @@ public sealed partial class MilitaryConflictVietnam
 
 	static ThumbnailView GetWeaponThumbnail( Blueprint blueprint )
 	{
+		var view = GetThumbnailByType( blueprint );
+		return blueprint.Data.AddOn?.PictureTilt is { } tilt ? view with { Roll = tilt } : view;
+	}
+
+	static ThumbnailView GetThumbnailByType( Blueprint blueprint )
+	{
 		if ( blueprint.IsPair ) return ThumbnailView.GunPair;
 		return blueprint.Type switch
 		{

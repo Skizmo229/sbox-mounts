@@ -41,9 +41,20 @@ public sealed partial class CaptureFlag
 		};
 		if ( usesWw2Model != (model == _ww2Model) ) Renderer.Model = model = usesWw2Model ? _ww2Model : _vietnamModel;
 		if ( skin == _shownSkin && Owner == _shownOwner && model == _shownModel ) return;
+		if ( model != _shownModel ) Wave( model );
 		(_shownSkin, _shownOwner, _shownModel) = (skin, Owner, model);
 		ModelSkins.Set( Renderer, skin );
 		Renderer.Tint = Owner == FlagSide.Zombies ? ZombieTint : Color.White;
+	}
+
+	/// <summary>Plays the cloth's only animation. Each model needs its own, so this runs again whenever the model changes.</summary>
+	void Wave( Model model )
+	{
+		if ( Application.IsDedicatedServer ) return;
+		var clips = model.AnimationClips();
+		if ( ModelSequences.Of( model ).Get( "idle" ) is not { } sequence || clips.SequenceGraph( sequence ) is not { } graph ) return;
+		Renderer.Animation.Graph = graph;
+		Renderer.UseAnimGraph = true;
 	}
 
 	/// <summary>Loads the same kind of flag, tripod or pole, with the flags of the Second World War.</summary>

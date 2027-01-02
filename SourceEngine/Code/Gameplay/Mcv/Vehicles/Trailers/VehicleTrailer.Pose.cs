@@ -40,9 +40,11 @@ public sealed partial class VehicleTrailer
 		{
 			_drawnOffsets[i] += (_wheelOffsets[i] - _drawnOffsets[i]) * (1 - MathF.Exp( -30 * Time.Delta ));
 			_wheelAngles[i] = (_wheelAngles[i] + rolled) % 360;
-			if ( Renderer.GetBoneObject( WheelBones[i] ) is { IsValid: true } bone )
-				bone.LocalPosition = WheelCenter( i ) + Vector3.Up * _drawnOffsets[i];
-			if ( Renderer.GetBoneObject( WheelBones[i] + "_spin" ) is { IsValid: true } spin )
+			var (bone, spin) = (Renderer.GetBoneObject( WheelBones[i] ), Renderer.GetBoneObject( $"{WheelBones[i]}_spin" ));
+			// The engine makes these objects, and may make them again. It would put the wheels back in every frame.
+			VehiclePoseSystem.TakeOverBones( [bone, spin] );
+			if ( bone.IsValid() ) bone.LocalPosition = WheelCenter( i ) + Vector3.Up * _drawnOffsets[i];
+			if ( spin.IsValid() )
 			{
 				var turn = Rotation.FromYaw( i < 2 && Axles.Count > 1 ? steering : 0 );
 				spin.WorldRotation = WorldRotation * turn * Rotation.FromPitch( _wheelAngles[i] );

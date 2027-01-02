@@ -9,7 +9,8 @@ public sealed partial class WeaponScriptData
 	/// <param name="Heading">Where the spawn menu lists the weapon.</param>
 	/// <param name="RoundModel">What it fires, for a launcher or a rifle grenade. Null for the same as the base weapon.</param>
 	/// <param name="HasVietnameseArms">Whose arms hold it, for a player who doesn't look like one of the game's soldiers.</param>
-	internal sealed record AddOnSettings( string Base, string Heading, string RoundModel, bool HasVietnameseArms );
+	/// <param name="PictureTilt">Tilt of its picture in the spawn menu, in degrees. Null for the same as others of its type.</param>
+	internal sealed record AddOnSettings( string Base, string Heading, string RoundModel, bool HasVietnameseArms, float? PictureTilt );
 
 	/// <summary>Null for the game's own weapons.</summary>
 	internal AddOnSettings AddOn { get; private set; }
@@ -25,6 +26,7 @@ public sealed partial class WeaponScriptData
 			ReadName( values, "base" ),
 			ReadName( values, "heading" ) ?? "Other",
 			ReadName( values, "round" ),
-			"vietnamese".Equals( values.String( "arms" ), StringComparison.OrdinalIgnoreCase ) );
+			"vietnamese".Equals( values.String( "arms" ), StringComparison.OrdinalIgnoreCase ),
+			values.String( "tilt" ) is null ? null : values.Float( "tilt" ) );
 	}
 }
